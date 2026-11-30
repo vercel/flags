@@ -8,4 +8,4 @@ Without `VERCEL_PROJECT_KEY`, precompute falls back to `VERCEL_DEPLOYMENT_KEY` a
 
 A deployment which gains `VERCEL_PROJECT_KEY` signs with a new key. This is fine, because the build and the runtime of one deployment always see the same variables.
 
-In a Turborepo task, add `VERCEL_PROJECT_KEY` and `VERCEL_DEPLOYMENT_KEY` to the `env` of the task in `turbo.json`. When the project has `VERCEL_PROJECT_KEY`, list only that one, so that the hash of the task is the same across deployments and the cached output is reused.
+In a Turborepo task, add `VERCEL_PROJECT_KEY` and `VERCEL_DEPLOYMENT_KEY` to the `env` of the task in `turbo.json`. Listing both is always correct. When every build of the task has `VERCEL_PROJECT_KEY`, list only that one, so that the hash of the task is the same across deployments and the cached output is reused.
