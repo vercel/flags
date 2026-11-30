@@ -584,7 +584,7 @@ describe('prepareFlagsDefinitions', () => {
 
       expect(result).toEqual({ created: true, entryCount: 2 });
 
-      const expected = { flag_a: { value: true }, fetchedAt: FETCH_TIME };
+      const expected = { flag_a: { value: true } };
       await expect(
         readFile(join(snapshotsDir, 'prj_oidc_test.json'), 'utf8').then(
           JSON.parse,
@@ -596,6 +596,41 @@ describe('prepareFlagsDefinitions', () => {
           'utf8',
         ).then(JSON.parse),
       ).resolves.toEqual(expected);
+    });
+
+    it('writes the same snapshot when only the fetch time changes', async () => {
+      const cwd = await mkdtemp(join(tmpdir(), 'flags-snapshots-cwd-'));
+      const snapshotPath = join(snapshotsDir, 'prj_oidc_test.json');
+      const prepare = () =>
+        prepareFlagsDefinitions({
+          cwd,
+          env: { VERCEL_OIDC_TOKEN: createOidcToken('prj_oidc_test') },
+          fetch: mockFetchWithSources(okJson({ flag_a: { value: true } })),
+          snapshotsDir,
+        });
+
+      try {
+        await prepare();
+        const first = await readFile(snapshotPath, 'utf8');
+        vi.setSystemTime(FETCH_TIME + 60_000);
+        await prepare();
+
+        await expect(readFile(snapshotPath, 'utf8')).resolves.toBe(first);
+        await expect(
+          readFile(
+            join(
+              cwd,
+              'node_modules',
+              '@vercel',
+              'flags-definitions',
+              'index.js',
+            ),
+            'utf8',
+          ),
+        ).resolves.toContain(String(FETCH_TIME + 60_000));
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
     });
 
     it('replaces a symlink at a snapshot path instead of writing through it', async () => {
@@ -616,7 +651,7 @@ describe('prepareFlagsDefinitions', () => {
       expect((await lstat(snapshotPath)).isSymbolicLink()).toBe(false);
       await expect(
         readFile(snapshotPath, 'utf8').then(JSON.parse),
-      ).resolves.toEqual({ flag_a: { value: true }, fetchedAt: FETCH_TIME });
+      ).resolves.toEqual({ flag_a: { value: true } });
       await expect(readdir(snapshotsDir)).resolves.toEqual([
         'prj_oidc_test.json',
       ]);

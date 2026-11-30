@@ -441,7 +441,8 @@ export async function prepareFlagsDefinitions(options: {
   /**
    * When set, each datafile is also written to `<snapshotsDir>/<key>.json`,
    * keyed by project ID or SDK key hash like the generated module, so build
-   * tools can embed it into the deployment's functions.
+   * tools can embed it into the deployment's functions. Snapshots leave out
+   * `fetchedAt`, so they only change when the datafile does.
    *
    * The datafiles are authenticated. Use a directory owned by the build that
    * other users cannot read or modify, including its parent directories, such
@@ -583,10 +584,8 @@ async function writeSnapshots(
       .filter((entry) => SNAPSHOT_KEY_REGEX.test(entry.key))
       .map(async (entry) => {
         const snapshotPath = join(snapshotsDir, `${entry.key}.json`);
-        await writeFileAtomically(
-          snapshotPath,
-          JSON.stringify(entry.definitions),
-        );
+        const { fetchedAt: _fetchedAt, ...definitions } = entry.definitions;
+        await writeFileAtomically(snapshotPath, JSON.stringify(definitions));
         output?.debug(`  → ${snapshotPath}`);
       }),
   );
