@@ -279,7 +279,7 @@ export const load: PageServerLoad = async ({ params }) => {
 ```
 
 <Callout type="warn">
-  A build cache that restores the output of another deployment reuses its codes, and they are not valid in the new deployment. This affects Turborepo, which Vercel runs with Remote Cache, because `VERCEL_DEPLOYMENT_KEY` is not part of the hash of a task. Add it to the `env` of the build task, as shown below, or set a `FLAGS_PRECOMPUTE_SECRET`.
+  A build cache that restores the output of another deployment reuses its codes, and they are not valid in the new deployment when the key that Vercel provides is the deployment key. This affects Turborepo, which Vercel runs with Remote Cache, because `VERCEL_PROJECT_KEY` and `VERCEL_DEPLOYMENT_KEY` are not part of the hash of a task. Add both to the `env` of the build task, as shown below, or set a `FLAGS_PRECOMPUTE_SECRET`. When your project has `VERCEL_PROJECT_KEY`, remove `VERCEL_DEPLOYMENT_KEY` from the list: the deployment key changes the hash in every deployment, and with only the project key the hash stays the same, so the cached output is reused and its codes stay valid.
 
   For the same reason, do not cache the result of `generatePermutations`.
 </Callout>
@@ -288,7 +288,7 @@ export const load: PageServerLoad = async ({ params }) => {
 {
   "tasks": {
     "build": {
-      "env": ["VERCEL_DEPLOYMENT_KEY"]
+      "env": ["VERCEL_PROJECT_KEY", "VERCEL_DEPLOYMENT_KEY"]
     }
   }
 }
