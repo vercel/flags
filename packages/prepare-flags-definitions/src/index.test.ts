@@ -167,7 +167,7 @@ describe('generateDefinitionsModule', () => {
 });
 
 describe('prepareFlagsDefinitions', () => {
-  it('embeds fetch completion time and preserves it when loaded later', async () => {
+  it('does not embed a fetch time', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'flags-fetched-at-'));
     try {
       await prepareFlagsDefinitions({
@@ -175,20 +175,19 @@ describe('prepareFlagsDefinitions', () => {
         env: { FLAGS: 'vf_server_timestamp' },
         fetch: vi.fn().mockResolvedValue({
           ok: true,
-          json: async () => {
-            vi.setSystemTime(FETCH_TIME + 5_000);
-            return { configUpdatedAt: 123, fetchedAt: 456, definitions: {} };
-          },
+          json: async () => ({
+            configUpdatedAt: 123,
+            fetchedAt: 456,
+            definitions: {},
+          }),
         }),
       });
-      vi.setSystemTime(FETCH_TIME + 365 * 24 * 60 * 60 * 1_000);
       const url = pathToFileURL(
         join(cwd, 'node_modules/@vercel/flags-definitions/index.js'),
       ).href;
       const bundle = await import(/* @vite-ignore */ url);
       expect(bundle.get(hashSdkKey('vf_server_timestamp'))).toEqual({
         configUpdatedAt: 123,
-        fetchedAt: FETCH_TIME + 5_000,
         definitions: {},
       });
     } finally {
@@ -226,7 +225,7 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true},\\"fetchedAt\\":1700000000000}"));
+      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
 
       const map = {
         "faab116281fa4201059a73f3ca8b7cad7fce9e1132988008784883fa2c78d64a": _d0,
@@ -320,7 +319,7 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true},\\"fetchedAt\\":1700000000000}"));
+      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
 
       const map = {
         "3790790d2dc9b23c4539a9f3c49eb5820e4216daebdd7eeee9136f3ceccc31a3": _d0,
@@ -407,8 +406,8 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true},\\"fetchedAt\\":1700000000000}"));
-      const _d1 = memo(() => JSON.parse("{\\"flag_b\\":{\\"value\\":\\"from-source\\"},\\"fetchedAt\\":1700000000000}"));
+      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
+      const _d1 = memo(() => JSON.parse("{\\"flag_b\\":{\\"value\\":\\"from-source\\"}}"));
 
       const map = {
         "prj_consumer": _d0,
@@ -501,7 +500,7 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true},\\"fetchedAt\\":1700000000000}"));
+      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
 
       const map = {
         "prj_oidc_test": _d0,
@@ -538,7 +537,7 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true},\\"fetchedAt\\":1700000000000}"));
+      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
 
       const map = {
         "faab116281fa4201059a73f3ca8b7cad7fce9e1132988008784883fa2c78d64a": _d0,
@@ -598,9 +597,16 @@ describe('prepareFlagsDefinitions', () => {
       ).resolves.toEqual(expected);
     });
 
-    it('writes the same snapshot when only the fetch time changes', async () => {
+    it('writes the same snapshot and module when only the fetch time changes', async () => {
       const cwd = await mkdtemp(join(tmpdir(), 'flags-snapshots-cwd-'));
       const snapshotPath = join(snapshotsDir, 'prj_oidc_test.json');
+      const modulePath = join(
+        cwd,
+        'node_modules',
+        '@vercel',
+        'flags-definitions',
+        'index.js',
+      );
       const prepare = () =>
         prepareFlagsDefinitions({
           cwd,
@@ -612,22 +618,12 @@ describe('prepareFlagsDefinitions', () => {
       try {
         await prepare();
         const first = await readFile(snapshotPath, 'utf8');
+        const firstModule = await readFile(modulePath, 'utf8');
         vi.setSystemTime(FETCH_TIME + 60_000);
         await prepare();
 
         await expect(readFile(snapshotPath, 'utf8')).resolves.toBe(first);
-        await expect(
-          readFile(
-            join(
-              cwd,
-              'node_modules',
-              '@vercel',
-              'flags-definitions',
-              'index.js',
-            ),
-            'utf8',
-          ),
-        ).resolves.toContain(String(FETCH_TIME + 60_000));
+        await expect(readFile(modulePath, 'utf8')).resolves.toBe(firstModule);
       } finally {
         await rm(cwd, { recursive: true, force: true });
       }
@@ -817,8 +813,8 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true},\\"fetchedAt\\":1700000000000}"));
-      const _d1 = memo(() => JSON.parse("{\\"flag_b\\":{\\"value\\":true},\\"fetchedAt\\":1700000000000}"));
+      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
+      const _d1 = memo(() => JSON.parse("{\\"flag_b\\":{\\"value\\":true}}"));
 
       const map = {
         "faab116281fa4201059a73f3ca8b7cad7fce9e1132988008784883fa2c78d64a": _d0,

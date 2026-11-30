@@ -199,9 +199,11 @@ async function fetchDatafile(
     }
 
     if (res.ok) {
-      const definitions = (await res.json()) as BundledDefinitions;
-      // Preserve fetch time so loading the bundle does not make old data fresh.
-      return { ...definitions, fetchedAt: Date.now() };
+      // No fetch time is embedded, so the output only changes when the
+      // datafile does and builds stay deterministic.
+      const { fetchedAt: _fetchedAt, ...definitions } =
+        (await res.json()) as BundledDefinitions;
+      return definitions;
     }
 
     if (res.status === 404) {
@@ -441,8 +443,7 @@ export async function prepareFlagsDefinitions(options: {
   /**
    * When set, each datafile is also written to `<snapshotsDir>/<key>.json`,
    * keyed by project ID or SDK key hash like the generated module, so build
-   * tools can embed it into the deployment's functions. Snapshots leave out
-   * `fetchedAt`, so they only change when the datafile does.
+   * tools can embed it into the deployment's functions.
    *
    * The datafiles are authenticated. Use a directory owned by the build that
    * other users cannot read or modify, including its parent directories, such
@@ -584,8 +585,10 @@ async function writeSnapshots(
       .filter((entry) => SNAPSHOT_KEY_REGEX.test(entry.key))
       .map(async (entry) => {
         const snapshotPath = join(snapshotsDir, `${entry.key}.json`);
-        const { fetchedAt: _fetchedAt, ...definitions } = entry.definitions;
-        await writeFileAtomically(snapshotPath, JSON.stringify(definitions));
+        await writeFileAtomically(
+          snapshotPath,
+          JSON.stringify(entry.definitions),
+        );
         output?.debug(`  → ${snapshotPath}`);
       }),
   );

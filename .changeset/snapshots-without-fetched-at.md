@@ -1,5 +1,5 @@
 ---
-'@vercel/prepare-flags-definitions': patch
+'@vercel/prepare-flags-definitions': minor
 ---
 
-Leave `fetchedAt` out of the datafile snapshots written to `snapshotsDir`, so a snapshot only changes when its datafile does. The generated `@vercel/flags-definitions` module still includes it.
+Stop embedding `fetchedAt` in the generated `@vercel/flags-definitions` module and the datafile snapshots, so the output only changes when a datafile does and builds stay deterministic. Bundled definitions now have an unknown age in `@vercel/flags-core`.
