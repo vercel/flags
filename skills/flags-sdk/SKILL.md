@@ -107,7 +107,7 @@ Check the project state to adapt commands and decide which steps you can skip:
 - you created the project's first flag; activating Vercel Flags creates a `FLAGS_SECRET` per environment
 - local evaluation fails with an authentication error; the SDK refreshes an expired token through the linked project, re-pulling is the fallback
 
-Use SDK keys (`FLAGS`) for apps outside Vercel or to select an environment explicitly ([SDK Keys](https://vercel.com/docs/flags/vercel-flags/dashboard/sdk-keys)). To read another same-team project's flags on Vercel, use [Project Connections](references/providers.md#project-connections) with your project's OIDC token. If `FLAGS_SECRET` is still missing after the pull, generate it per [FLAGS_SECRET](#flags_secret).
+Use SDK keys (`FLAGS`) for apps outside Vercel or to select an environment explicitly ([SDK Keys](https://vercel.com/docs/flags/vercel-flags/dashboard/sdk-keys)). To read another same-team project's flags on Vercel, use [Project Connections](references/providers.md#project-connections) with your project's OIDC token. If the project needs a `FLAGS_SECRET` and it is still missing after the pull, generate it per [FLAGS_SECRET](#flags_secret).
 
 ## Create a flag
 
