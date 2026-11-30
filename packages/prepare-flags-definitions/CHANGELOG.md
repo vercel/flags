@@ -1,5 +1,11 @@
 # @vercel/prepare-flags-definitions
 
+## 0.8.0
+
+### Minor Changes
+
+- [#658](https://github.com/vercel/flags/pull/658) [`10d7707`](https://github.com/vercel/flags/commit/10d77072248689897c3a1c750fc9d3f5f5994c76) Thanks [@AndyBitz](https://github.com/AndyBitz)! - Stop embedding `fetchedAt` in the generated `@vercel/flags-definitions` module and the datafile snapshots, so the output only changes when a datafile does and builds stay deterministic. Bundled definitions now have an unknown age in `@vercel/flags-core`.
+
 ## 0.7.0
 
 ### Minor Changes
