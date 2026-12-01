@@ -1,0 +1,28 @@
+{
+  "name": "@flags-sdk/hono",
+  "version": "0.0.1",
+  "description": "The Hono integration of the Flags SDK",
+  "keywords": [
+    "hono",
+    "flags",
+    "flags sdk",
+    "feature flags"
+  ],
+  "license": "MIT",
+  "author": "Dominik Ferber <dominik@vercel.com>",
+  "homepage": "https://flags-sdk.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vercel/flags.git",
+    "directory": "packages/framework-hono"
+  },
+  "bugs": {
+    "url": "https://github.com/vercel/flags/issues"
+  },
+  "files": [
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

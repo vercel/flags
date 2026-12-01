@@ -1173,6 +1173,8 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.14.0)(msw@2.6.4(@types/node@22.14.0)(typescript@5.9.3))(vite@8.1.7(@types/node@22.14.0)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
 
+  packages/conformance: {}
+
   packages/flags:
     dependencies:
       '@edge-runtime/cookies':
@@ -1230,6 +1232,20 @@ importers:
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.14.0)(msw@2.6.4(@types/node@22.14.0)(typescript@5.9.3))(vite@8.1.7(@types/node@22.14.0)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
+
+  packages/framework-express: {}
+
+  packages/framework-hono: {}
+
+  packages/framework-next: {}
+
+  packages/framework-nuxt: {}
+
+  packages/framework-sveltekit: {}
+
+  packages/framework-tanstack-start: {}
+
+  packages/framework-vite: {}
 
   packages/prepare-flags-definitions:
     devDependencies:
