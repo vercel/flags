@@ -89,8 +89,13 @@ describe('flags()', () => {
     const plugin = flags();
     hook(plugin, 'configResolved')({ root, command: 'serve' });
     let middleware: Hook = () => undefined;
+    const handlers = new Map<string, (path: string) => void>();
     const server = {
       middlewares: { use: (fn: Hook) => (middleware = fn) },
+      watcher: {
+        on: (event: string, handler: (path: string) => void) =>
+          handlers.set(event, handler),
+      },
       environments: {
         ssr: {
           runner: {
@@ -128,5 +133,18 @@ describe('flags()', () => {
 
     await middleware({ url: '/' }, {}, next);
     expect(next).toHaveBeenCalledWith();
+
+    // A new flags module, which the watcher of Vite reports
+    writeFileSync(join(root, 'src/lib/more-flags.ts'), "'use flags';");
+    handlers.get('add')?.(join(root, 'src/lib/more-flags.ts'));
+    await middleware(
+      { url: '/.well-known/flags/manifest.json' },
+      { setHeader: () => {}, end: (text: string) => (body = text) },
+      next,
+    );
+    expect(JSON.parse(body).definitions.banner.declarations).toEqual([
+      { module: 'src/lib/flags.ts', export: 'banner' },
+      { module: 'src/lib/more-flags.ts', export: 'banner' },
+    ]);
   });
 });

@@ -264,7 +264,7 @@ app.use((c, next) => runtime.onInvoke(c.req.raw, next));
 
 A flag gets its request in this order: the request which the call passes, e.g. `flag(request)`, then the request of `runtime.onInvoke`, then the binding. The SDK identifies a request by its `headers` object, so the framework must give the same `headers` object during one request. Each request has one state: the cache of the flag values, the argument of `identify`, the overrides, and the cache of `dedupe`.
 
-The manifest of the flags is a public contract too. `flags/tooling` has `hasUseFlagsDirective`, `findFlagsModules` and `writeManifestFromBuild`, and `flags/manifest` has `createManifest` and `validateFlagsManifest`. A build plugin finds the flags modules, imports them with the bundler of the framework, and gives their exports to `createManifest`.
+The manifest of the flags is a public contract too. `flags/tooling` has `hasUseFlagsDirective`, `findFlagsModules`, `createFlagsModulesIndex` (the flags modules, updated from the changed paths of a watcher), `watchFlagsModules` (for a dev server without a watcher of its own) and `writeManifestFromBuild`, and `flags/manifest` has `createManifest` and `validateFlagsManifest`. A build plugin finds the flags modules, imports them with the bundler of the framework, and gives their exports to `createManifest`.
 
 ## Documentation
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasUseFlagsDirective } from './directive';
+import { hasUseFlagsDirective, readDirective } from './directive';
 
 describe('hasUseFlagsDirective', () => {
   it.each([
@@ -20,5 +20,17 @@ describe('hasUseFlagsDirective', () => {
     "'use flagsx';",
   ])('does not find the directive in %j', (source) => {
     expect(hasUseFlagsDirective(source)).toBe(false);
+  });
+});
+
+describe('readDirective', () => {
+  it.each([
+    ["'use flags';", 'found'],
+    ["import x from 'y';", 'absent'],
+    ['/* a license which goes on', 'incomplete'],
+    ["// comment\n'use fl", 'incomplete'],
+    ['// only a comment', 'incomplete'],
+  ])('reads %j as %s', (source, result) => {
+    expect(readDirective(source)).toBe(result);
   });
 });
