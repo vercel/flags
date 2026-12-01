@@ -1,0 +1,62 @@
+name: Publish package previews
+
+on:
+  workflow_run:
+    workflows: [Build package previews]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  publish:
+    # Check the source again on the default branch, before accessing Blob.
+    if: >-
+      github.repository == 'vercel/flags' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.head_branch != 'main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/preview.yml' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'standard'))
+    runs-on: ubuntu-latest
+    env:
+      PREVIEW_SHA: ${{ github.event.workflow_run.head_sha }}
+      BUILD_RUN: ${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+    steps:
+      # workflow_run uses the default branch. Never check out the PR here.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix scripts/previews --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: packages-${{ github.event.workflow_run.run_attempt }}
+          path: ${{ runner.temp }}/packages
+      - name: Upload tarballs and list install links
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.PREVIEW_BLOB_READ_WRITE_TOKEN }}
+          PREVIEW_BLOB_ORIGIN: ${{ vars.PREVIEW_BLOB_ORIGIN }}
+        run: |
+          node scripts/previews/publish.mjs "$RUNNER_TEMP/packages" "flags-previews/$PREVIEW_SHA/$BUILD_RUN" "$PREVIEW_SHA"
+          cp "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/preview-comment.md"
+      - name: Comment on the open PR for this commit
+        if: github.event.workflow_run.event == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" \
+            | jq -r --arg sha "$PREVIEW_SHA" '.[] | select(.head.sha == $sha) | .number' |
+          while read -r number; do
+            gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/preview-comment.md"
+          done
