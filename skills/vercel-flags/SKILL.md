@@ -76,9 +76,9 @@ Always `inspect` first so you know what each environment serves today, and match
 - **Targeting rules and segments**: `rules`, `segments`, and `targeting enable <key>` to switch an environment from a static value back to targets and rules (CLI versions before 65 call it `use-targeting <key>`).
 - **Verify**: `inspect` for the served state, `versions` for history, `evaluations` to confirm traffic reaches the new variant.
 - **Datafile**: `datafile --environment <production|preview|development> --json` shows the current datafile used by SDKs for debugging.
-- **Retire**: remove the code first ([references/cleanup.md](references/cleanup.md)), verify no evaluations, then `archive`; `rm` only for archived flags. Follow [Lifecycle and safety](references/cli.md#lifecycle-and-safety).
+- **Retire**: remove the code first ([references/cleanup.md](references/cleanup.md)), verify no evaluations, then `archive`. Leave permanent deletion of archived flags to the user in the dashboard or CLI after the observation period. Follow [Lifecycle and safety](references/cli.md#lifecycle-and-safety).
 
-`archive`, `unarchive`, `rm`, and `update --remove-variant` prompt for confirmation. Pass `--yes` when the user has approved the action.
+`archive`, `unarchive`, and `update --remove-variant` prompt for confirmation. Pass `--yes` only after the user has explicitly approved the action. Do not run `vercel flags rm` autonomously; permanent deletion is irreversible and should be run by the user.
 
 ## Credentials
 
