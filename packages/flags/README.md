@@ -253,7 +253,7 @@ export const binding: FrameworkBinding = {
 };
 ```
 
-The manifest of the flags is a public contract too. `flags/tooling` has `hasUseFlagsDirective`, `findFlagsModules` and `writeManifestFromBuild`, and `flags/manifest` has `createManifest` and `validateFlagsManifest`. A build plugin finds the flags modules, imports them with the bundler of the framework, and gives their exports to `createManifest`.
+The manifest of the flags is a public contract too. `flags/tooling` has `hasUseFlagsDirective`, `findFlagsModules`, `createFlagsModulesIndex` (the flags modules, updated from the changed paths of a watcher), `watchFlagsModules` (for a dev server without a watcher of its own) and `writeManifestFromBuild`, and `flags/manifest` has `createManifest` and `validateFlagsManifest`. A build plugin finds the flags modules, imports them with the bundler of the framework, and gives their exports to `createManifest`.
 
 ## Documentation
 

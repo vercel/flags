@@ -1,24 +1,66 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NextConfig } from 'next';
-import { describe, expect, it, vi } from 'vitest';
-import { withFlags, writeManifest } from './plugin';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  modulesFileOf,
+  withFlags,
+  writeManifest,
+  writeModulesFile,
+} from './plugin';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// A phase in which withFlags finds no flags modules
+const START = 'phase-production-server';
+
+function resolveConfig(
+  config: ReturnType<typeof withFlags<NextConfig>>,
+  phase = START,
+): Promise<NextConfig> {
+  return Promise.resolve(config(phase, { defaultConfig: {} }));
+}
+
+function project(files: Record<string, string>) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'flags-next-')));
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(join(dir, file, '..'), { recursive: true });
+    writeFileSync(join(dir, file), content);
+  }
+  return dir;
+}
+
+function readModules(file: string): string[] {
+  return JSON.parse(readFileSync(file, 'utf8')).modules;
+}
 
 describe('withFlags', () => {
-  it('points flags/framework to the binding of Next.js', () => {
-    const config = withFlags<NextConfig>({});
+  it('points flags/framework to the binding of Next.js', async () => {
+    const config = await resolveConfig(withFlags<NextConfig>({}));
 
     expect(config.turbopack?.resolveAlias).toEqual({
       'flags/framework': '@flags-sdk/next/binding',
     });
   });
 
-  it('keeps the configuration and its aliases', () => {
-    const config = withFlags<NextConfig>({
-      reactStrictMode: true,
-      turbopack: { resolveAlias: { 'my-module': './my-module.ts' } },
-    });
+  it('keeps the configuration and its aliases', async () => {
+    const config = await resolveConfig(
+      withFlags<NextConfig>({
+        reactStrictMode: true,
+        turbopack: { resolveAlias: { 'my-module': './my-module.ts' } },
+      }),
+    );
 
     expect(config.reactStrictMode).toBe(true);
     expect(config.turbopack?.resolveAlias).toEqual({
@@ -29,28 +71,28 @@ describe('withFlags', () => {
 
   it('takes a configuration function of the phase', async () => {
     const config = withFlags<NextConfig>(async (phase) => ({
-      distDir: phase === 'phase-production-build' ? 'out' : '.next',
+      distDir: phase === START ? 'out' : '.next',
     }));
 
-    const resolved = await config('phase-production-build', {
-      defaultConfig: {},
-    });
+    const resolved = await resolveConfig(config);
     expect(resolved.distDir).toBe('out');
     expect(resolved.turbopack?.resolveAlias).toEqual({
       'flags/framework': '@flags-sdk/next/binding',
     });
   });
 
-  it('throws for a build with webpack', () => {
-    const config = withFlags<NextConfig>({});
+  it('throws for a build with webpack', async () => {
+    const config = await resolveConfig(withFlags<NextConfig>({}));
 
     expect(() => (config.webpack as () => unknown)()).toThrow(
       'flags: withFlags supports only Turbopack.',
     );
   });
 
-  it('runs the loader of the manifest only for the route of this package', () => {
-    const config = withFlags<NextConfig>({}, { dir: '/app' });
+  it('runs the loader of the manifest only for the route of this package', async () => {
+    const config = await resolveConfig(
+      withFlags<NextConfig>({}, { dir: '/app' }),
+    );
 
     const rules = config.turbopack?.rules;
     expect(Object.keys(rules ?? {})).toEqual(['*.js', '*.cjs']);
@@ -65,18 +107,23 @@ describe('withFlags', () => {
         loaders: [
           {
             loader: '@flags-sdk/next/manifest-loader',
-            options: { projectDir: '/app' },
+            options: {
+              projectDir: '/app',
+              modulesFile: modulesFileOf(process.cwd()),
+            },
           },
         ],
       },
     ]);
   });
 
-  it('keeps the rules of the configuration', () => {
+  it('keeps the rules of the configuration', async () => {
     const own = { loaders: ['my-loader'] };
-    const config = withFlags<NextConfig>({
-      turbopack: { rules: { '*.js': own, '*.svg': own } },
-    });
+    const config = await resolveConfig(
+      withFlags<NextConfig>({
+        turbopack: { rules: { '*.js': own, '*.svg': own } },
+      }),
+    );
 
     const rules = config.turbopack?.rules;
     expect(rules?.['*.svg']).toBe(own);
@@ -84,11 +131,51 @@ describe('withFlags', () => {
     expect(rules?.['*.js']).toHaveLength(2);
   });
 
+  it('writes the list of the flags modules for next build', async () => {
+    const dir = project({
+      'flags.ts': "'use flags';",
+      'node_modules/pkg/flags.js': "'use flags';",
+    });
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+    await resolveConfig(withFlags<NextConfig>({}), 'phase-production-build');
+
+    expect(readModules(modulesFileOf(dir))).toEqual(['flags.ts']);
+  });
+
+  it('keeps the list up to date in next dev', async () => {
+    const dir = project({ 'src/page.ts': 'export {};' });
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    await resolveConfig(withFlags<NextConfig>({}), 'phase-development-server');
+    const file = modulesFileOf(dir);
+    expect(readModules(file)).toEqual([]);
+
+    // The watch of macOS starts a moment after the call
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    writeFileSync(join(dir, 'src/flags.ts'), "'use flags';");
+
+    await vi.waitFor(
+      () => expect(readModules(file)).toEqual(['src/flags.ts']),
+      { timeout: 5000 },
+    );
+  });
+
+  it('writes nothing in the other phases', async () => {
+    const dir = project({ 'flags.ts': "'use flags';" });
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+    await resolveConfig(withFlags<NextConfig>({}));
+
+    expect(existsSync(modulesFileOf(dir))).toBe(false);
+  });
+
   it('writes the manifest after the compile of the build', async () => {
     const own = vi.fn();
-    const config = withFlags<NextConfig>({
-      compiler: { runAfterProductionCompile: own },
-    });
+    const config = await resolveConfig(
+      withFlags<NextConfig>({
+        compiler: { runAfterProductionCompile: own },
+      }),
+    );
     // Without the route of the manifest, there is no file
     const distDir = mkdtempSync(join(tmpdir(), 'flags-next-'));
     const metadata = { distDir, projectDir: distDir };
@@ -96,6 +183,22 @@ describe('withFlags', () => {
     await config.compiler?.runAfterProductionCompile?.(metadata);
 
     expect(own).toHaveBeenCalledWith(metadata);
+  });
+});
+
+describe('writeModulesFile', () => {
+  it('does not write an equal list again', () => {
+    const file = join(
+      mkdtempSync(join(tmpdir(), 'flags-next-')),
+      'a/list.json',
+    );
+    writeModulesFile(file, ['flags.ts']);
+    const written = statSync(file).mtimeMs;
+
+    writeModulesFile(file, ['flags.ts']);
+
+    expect(statSync(file).mtimeMs).toBe(written);
+    expect(readModules(file)).toEqual(['flags.ts']);
   });
 });
 

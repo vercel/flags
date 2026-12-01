@@ -8,4 +8,9 @@
  */
 export { MANIFEST_FILE, writeManifestFromBuild } from './lib/build-manifest';
 export { hasUseFlagsDirective } from './lib/directive';
-export { findFlagsModules } from './lib/find-flags-modules';
+export {
+  createFlagsModulesIndex,
+  type FlagsModulesIndex,
+  findFlagsModules,
+  watchFlagsModules,
+} from './lib/find-flags-modules';

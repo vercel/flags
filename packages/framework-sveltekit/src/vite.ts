@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createManifest } from 'flags/manifest';
 import {
+  createFlagsModulesIndex,
+  type FlagsModulesIndex,
   findFlagsModules,
   hasUseFlagsDirective,
   MANIFEST_FILE,
@@ -162,6 +164,27 @@ export function flags(): Plugin {
     configureServer: {
       order: 'pre',
       handler(server) {
+        // The flags modules: one scan, then only the files which the watcher
+        // of Vite reports. It does not watch node_modules.
+        let index: FlagsModulesIndex | undefined;
+        const modulesOf = () => {
+          if (!index) {
+            const created = createFlagsModulesIndex(root);
+            for (const event of [
+              'add',
+              'change',
+              'unlink',
+              'addDir',
+              'unlinkDir',
+            ]) {
+              server.watcher?.on(event, (path: string) => {
+                created.update(path);
+              });
+            }
+            index = created;
+          }
+          return index.modules();
+        };
         server.middlewares.use(async (request, response, next) => {
           if (request.url?.split('?')[0] !== MANIFEST_PATH) {
             next();
@@ -169,7 +192,7 @@ export function flags(): Plugin {
           }
           try {
             const modules = await Promise.all(
-              findFlagsModules(root).map(async (id) => ({
+              modulesOf().map(async (id) => ({
                 id,
                 exports: { ...(await importForServer(server, join(root, id))) },
               })),

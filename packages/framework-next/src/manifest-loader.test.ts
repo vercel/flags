@@ -13,7 +13,9 @@ function project(files: Record<string, string>) {
   return dir;
 }
 
-function run(projectDir: string, source: string) {
+const marked = 'const modules = /* flags:use-flags-modules */ [];';
+
+function run(projectDir: string, source: string, modulesFile?: string) {
   const dependencies: string[] = [];
   const code = manifestLoader.call(
     {
@@ -21,8 +23,8 @@ function run(projectDir: string, source: string) {
         projectDir,
         'node_modules/@flags-sdk/next/dist/manifest.js',
       ),
-      getOptions: () => ({ projectDir }),
-      addContextDependency: (dir) => dependencies.push(dir),
+      getOptions: () => ({ projectDir, modulesFile }),
+      addDependency: (file: string) => dependencies.push(file),
     },
     source,
   );
@@ -30,25 +32,40 @@ function run(projectDir: string, source: string) {
 }
 
 describe('manifestLoader', () => {
-  it('imports each module with the directive', () => {
+  it('imports the modules of the list of withFlags', () => {
     const dir = project({
-      'flags.ts': "'use flags';\nexport {};",
-      'src/lib/more-flags.ts': "'use flags';\nexport {};",
-      'src/page.tsx': 'export default function Page() {}',
+      '.next/cache/flags-modules.json': JSON.stringify({
+        modules: ['flags.ts', 'src/lib/more-flags.ts'],
+      }),
     });
+    const list = join(dir, '.next/cache/flags-modules.json');
 
-    const { code, dependencies } = run(
-      dir,
-      'const modules = /* flags:use-flags-modules */ [];',
-    );
+    const { code, dependencies } = run(dir, marked, list);
 
     expect(code).toBe(
       'const modules = [' +
         '{ id: "flags.ts", load: () => import("../../../../flags.ts") }, ' +
         '{ id: "src/lib/more-flags.ts", load: () => import("../../../../src/lib/more-flags.ts") }];',
     );
-    // A new flags module in next dev runs the loader again
-    expect(dependencies).toEqual([dir]);
+    // Only the list: a new flags module in next dev changes it
+    expect(dependencies).toEqual([list]);
+  });
+
+  it('finds the modules itself without the list', () => {
+    const dir = project({
+      'flags.ts': "'use flags';\nexport {};",
+      'src/page.tsx': 'export default function Page() {}',
+    });
+
+    const { code, dependencies } = run(
+      dir,
+      marked,
+      join(dir, '.next/cache/flags-modules.json'),
+    );
+
+    expect(code).toContain('{ id: "flags.ts"');
+    expect(code).not.toContain('page.tsx');
+    expect(dependencies).toEqual([join(dir, '.next/cache/flags-modules.json')]);
   });
 
   it('keeps a module without the marker', () => {

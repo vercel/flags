@@ -1,8 +1,19 @@
 import { execFile } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { MANIFEST_FILE } from 'flags/tooling';
+import {
+  createFlagsModulesIndex,
+  MANIFEST_FILE,
+  watchFlagsModules,
+} from 'flags/tooling';
 import type { NextConfig } from 'next';
 
 /**
@@ -26,6 +37,81 @@ type NextConfigFunction<T> = (
   phase: string,
   context: { defaultConfig: T },
 ) => T | Promise<T>;
+
+// The phases of Next.js, as in next/constants
+const PHASE_DEVELOPMENT_SERVER = 'phase-development-server';
+const PHASE_PRODUCTION_BUILD = 'phase-production-build';
+
+/**
+ * The file with the list of the flags modules, which the loader of the
+ * manifest reads: in `node_modules/.cache` of the project. Not in
+ * `distDir`, because Turbopack does not watch the files of `distDir`, so a
+ * new list there would not run the loader again.
+ *
+ * @internal
+ */
+export function modulesFileOf(projectDir: string): string {
+  return resolve(
+    projectDir,
+    'node_modules',
+    '.cache',
+    '@flags-sdk',
+    'next',
+    'flags-modules.json',
+  );
+}
+
+/**
+ * Writes the list of the flags modules, if it changed. A changed file makes
+ * Turbopack run the loader of the manifest again, so an equal list is not
+ * written. Through a rename, so that the loader never reads half a file.
+ *
+ * @internal
+ */
+export function writeModulesFile(file: string, modules: string[]): void {
+  const content = `${JSON.stringify({ modules }, null, 2)}\n`;
+  try {
+    if (readFileSync(file, 'utf8') === content) {
+      return;
+    }
+  } catch {
+    // Not written yet
+  }
+  mkdirSync(dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, content);
+  renameSync(temporary, file);
+}
+
+// One watch for each list file in the process. Next.js can load the
+// configuration more than once.
+const watches = new Map<string, () => void>();
+
+/**
+ * Finds the flags modules one time for the phase, and writes their list
+ * for the loader of the manifest. In `next dev`, a watch keeps the list up
+ * to date. It reads only the files which change, and never node_modules.
+ */
+function prepareModules(phase: string, dir: string, file: string): void {
+  if (phase !== PHASE_DEVELOPMENT_SERVER && phase !== PHASE_PRODUCTION_BUILD) {
+    return;
+  }
+  if (watches.has(file)) {
+    return;
+  }
+  const index = createFlagsModulesIndex(dir);
+  writeModulesFile(file, index.modules());
+  if (phase === PHASE_DEVELOPMENT_SERVER) {
+    watches.set(
+      file,
+      watchFlagsModules(
+        dir,
+        (modules) => writeModulesFile(file, modules),
+        index,
+      ),
+    );
+  }
+}
 
 type TurbopackRules = NonNullable<
   NonNullable<NextConfig['turbopack']>['rules']
@@ -110,6 +196,7 @@ function asArray<T>(value: T | readonly T[] | undefined): T[] {
 function turbopackRules(
   existing: TurbopackRules | undefined,
   projectDir: string,
+  modulesFile: string,
 ): TurbopackRules {
   const rules: TurbopackRules = { ...existing };
   for (const glob of ['*.js', '*.cjs']) {
@@ -122,14 +209,20 @@ function turbopackRules(
             { content: /flags:use-flags-modules/ },
           ],
         },
-        loaders: [{ loader: MANIFEST_LOADER, options: { projectDir } }],
+        loaders: [
+          { loader: MANIFEST_LOADER, options: { projectDir, modulesFile } },
+        ],
       },
     ] as TurbopackRules[string];
   }
   return rules;
 }
 
-function addFlags<T extends object>(input: T, dir: string): T {
+function addFlags<T extends object>(
+  input: T,
+  dir: string,
+  modulesFile: string,
+): T {
   // Typed loosely, so that a `next` version other than ours does not clash
   const config: NextConfig = input;
   const result: NextConfig = {
@@ -149,7 +242,7 @@ function addFlags<T extends object>(input: T, dir: string): T {
         // of Next.js from the binding
         'flags/framework': BINDING,
       },
-      rules: turbopackRules(config.turbopack?.rules, dir),
+      rules: turbopackRules(config.turbopack?.rules, dir, modulesFile),
     },
     // Next.js calls it only for a build with webpack
     webpack() {
@@ -171,9 +264,14 @@ function addFlags<T extends object>(input: T, dir: string): T {
  *   `'use flags'` directive, and `next build` writes `flags-manifest.json`
  *   into `distDir`.
  *
+ * `next dev` and `next build` find the flags modules one time. In `next dev`,
+ * a watch keeps their list up to date, without node_modules, the output of
+ * builds and hidden directories.
+ *
  * It supports only Turbopack, and keeps the aliases and the rules of the
- * configuration. A build with webpack throws. The configuration can also be
- * a function of the phase, as in `next.config.ts`.
+ * configuration. A build with webpack throws. It returns a function of the
+ * phase, and the configuration can also be a function of the phase, as in
+ * `next.config.ts`.
  *
  * @example
  * ```ts
@@ -184,21 +282,18 @@ function addFlags<T extends object>(input: T, dir: string): T {
  * ```
  */
 export function withFlags<T extends object>(
-  config: T,
-  options?: FlagsPluginOptions,
-): T;
-export function withFlags<T extends object>(
-  config: NextConfigFunction<T>,
-  options?: FlagsPluginOptions,
-): NextConfigFunction<T>;
-export function withFlags<T extends object>(
   config: T | NextConfigFunction<T>,
   options: FlagsPluginOptions = {},
-): T | NextConfigFunction<T> {
+): NextConfigFunction<T> {
   const dir = options.dir ?? process.cwd();
-  if (typeof config === 'function') {
-    return async (phase, context) =>
-      addFlags(await config(phase, context), dir);
-  }
-  return addFlags(config, dir);
+  return async (phase, context) => {
+    const resolved =
+      typeof config === 'function'
+        ? await (config as NextConfigFunction<T>)(phase, context)
+        : config;
+    // The project of Next.js: Next.js loads the configuration there
+    const modulesFile = modulesFileOf(process.cwd());
+    prepareModules(phase, dir, modulesFile);
+    return addFlags(resolved, dir, modulesFile);
+  };
 }
