@@ -18,7 +18,7 @@ Vercel Flags is Vercel's feature flags platform. Flags are created and managed i
 - Docs: https://vercel.com/docs/flags
 - CLI reference: https://vercel.com/docs/cli/flags
 
-Use this skill to decide how a feature should be flagged, to create and change flags, and to run rollouts and experiments. Write app code with the skill that matches the stack (see [Choose an approach](#choose-an-approach)). Do not leave CLI steps as "next steps" for the user; execute them yourself.
+Use this skill to decide how a feature should be flagged, to create and change flags, and to run rollouts and experiments. Write app code with the skill that matches the stack (see [Choose an approach](#choose-an-approach)). Do not leave non-destructive CLI steps as "next steps" for the user; execute them yourself, and ask for explicit user approval before destructive operations.
 
 ## Route the request
 
@@ -76,16 +76,16 @@ Always `inspect` first so you know what each environment serves today, and match
 - **Targeting rules and segments**: `rules`, `segments`, and `targeting enable <key>` to switch an environment from a static value back to targets and rules (CLI versions before 65 call it `use-targeting <key>`).
 - **Verify**: `inspect` for the served state, `versions` for history, `evaluations` to confirm traffic reaches the new variant.
 - **Datafile**: `datafile --environment <production|preview|development> --json` shows the current datafile used by SDKs for debugging.
-- **Retire**: remove the code first ([references/cleanup.md](references/cleanup.md)), verify no evaluations, then `archive`. Leave permanent deletion of archived flags to the user in the dashboard or CLI after the observation period. Follow [Lifecycle and safety](references/cli.md#lifecycle-and-safety).
+- **Retire**: remove the code first ([references/cleanup.md](references/cleanup.md)), verify no evaluations, then `archive`. Prefer leaving retired flags archived; delete an archived flag (`delete` / `rm`) only when the user explicitly requests permanent deletion. Follow [Lifecycle and safety](references/cli.md#lifecycle-and-safety).
 
-`archive`, `unarchive`, and `update --remove-variant` prompt for confirmation. Pass `--yes` only after the user has explicitly approved the action. Do not run `vercel flags rm` autonomously; permanent deletion is irreversible and should be run by the user.
+Destructive operations (`archive`, `delete`/`rm`, `update --remove-variant`, and resource deletes under `segments`, `entities`, `sdk-keys`, `connections`) and `unarchive` require explicit user approval. Never pass an approval flag before the user approves the action; then pass the confirmation option the CLI requires (`--confirm-name <target>` on current CLI versions, where agents cannot approve with `--yes`, or `--yes` where `--help` specifies it).
 
 ## Credentials
 
 - **OIDC**: on Vercel, the app authenticates with the project's OIDC token and evaluates the configuration of the current environment. `vercel env pull` writes the Development token to `.env.local` for local development ([Getting started](https://vercel.com/docs/flags/vercel-flags/quickstart#pull-local-openid-connect-credentials)).
 - **Project Connections**: read another same-team project's flags with the consumer project's OIDC token, without an SDK key. Follow [Project Connections](references/cli.md#project-connections) for setup and minimum versions.
 - **SDK keys (`FLAGS`)**: for apps outside Vercel, selecting an environment explicitly, or reading flags across teams. Each key is scoped to one environment and shown once, at creation ([SDK Keys](https://vercel.com/docs/flags/vercel-flags/dashboard/sdk-keys)). Not a recovery path for failed CLI authentication.
-- **`FLAGS_SECRET`**: created per environment when Vercel Flags is activated for a project. It signs Flags Explorer overrides and precompute codes, and `vercel flags override` reads it from the environment or `.env.local`. Preserve existing values and never rotate them as part of routine setup; a missing local value does not mean the remote value is missing, so check the target environment before generating one. The `flags-sdk` skill documents how to generate a missing value. Do not print secrets to the terminal, logs, or chat.
+- **`FLAGS_SECRET`**: created per environment when Vercel Flags is activated for a project. It signs Flags Explorer overrides and precompute codes, and `vercel flags override` reads it from the environment or `.env.local`. Preserve existing values and never rotate them as part of routine setup; a missing local value does not mean the remote value is missing, so check the target environment with `vercel env ls` (do not read `.env.local` contents into context) before generating one. The `flags-sdk` skill documents how to generate a missing value. Do not print secrets to the terminal, logs, or chat.
 
 ## Flags Explorer
 
