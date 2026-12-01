@@ -53,9 +53,11 @@ export { GET } from '@flags-sdk/next/manifest';
 ```
 
 - In `next dev`, the route returns the manifest of the flags of all flags modules of the project. A new flags module shows up without a restart.
+- `next dev` and `next build` find the flags modules one time, and write their list into `node_modules/.cache/@flags-sdk/next/flags-modules.json`. In `next dev`, a watch keeps the list up to date. It reads only the files which change, and never watches `node_modules`, the output of builds, or hidden directories. It does not follow symbolic links.
+- `withFlags` returns a function of the phase. Use it as the outer plugin, e.g. `withFlags(withOtherPlugin({}))`.
 - `next build` writes the manifest into `.next/flags-manifest.json` (in `distDir`). In production, the route returns 404.
 - A plugin of Next.js can not add a route, so the route file is necessary. Without it, there is no manifest.
-- If `next.config.ts` is not in the root of the project, give the directory: `withFlags(config, { dir })`.
+- `withFlags(config, { dir })` looks for flags modules only in `dir`, e.g. `dir: 'src'`. The paths in the manifest are then relative to `dir`.
 
 ## Flags Explorer
 
