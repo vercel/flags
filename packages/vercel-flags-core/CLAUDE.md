@@ -79,9 +79,23 @@ type FlagsClient = {
   shutdown(): Promise<void>;
   getDatafile(): Promise<Datafile>;
   getFallbackDatafile(): Promise<BundledDefinitions>;
-  evaluate<T, E>(flagKey, defaultValue?, entities?): Promise<EvaluationResult<T>>;
+  evaluate<T, E>(flagKey, defaultValue?, entities?: E | EntitiesLoader<E>): Promise<EvaluationResult<T>>;
 }
 ```
+
+### Entities loaders
+
+`evaluate()` and `bulkEvaluate()` accept a function (`EntitiesLoader<E>`) instead of the
+entities. The client first calls `evaluateWithoutEntities()` / `bulkEvaluateWithoutEntities()`
+in `controller-fns.ts`. They read the datafile and check `dependsOnEntities(definition,
+environment)` from `evaluate.ts` before any reporting or tracking. If a definition can read
+entities they return `null`, and the client calls the loader once and then the regular
+`evaluate()` / `bulkEvaluate()`. Otherwise they evaluate without entities in the same read,
+so a datafile update cannot make a flag that reads entities evaluate without them.
+`dependsOnEntities` returns true for a flag linked to an experiment (exposure reports carry
+the entities), for non-empty targets, for rules, and for a fallthrough that is not a fixed
+variant; it follows `reuse`. The loader never crosses a `'use cache'` boundary: the Next.js
+entry wraps the two new controller functions, which take only serializable arguments.
 
 ### Evaluation Flow
 
