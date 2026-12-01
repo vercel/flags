@@ -1,0 +1,43 @@
+name: Build package previews
+
+on:
+  pull_request:
+  push:
+    branches: [standard]
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    if: >-
+      github.repository == 'vercel/flags' &&
+      (github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.event.pull_request.head.ref != 'main'))
+    runs-on: ubuntu-latest
+    env:
+      PREVIEW_BLOB_ORIGIN: ${{ vars.PREVIEW_BLOB_ORIGIN }}
+      PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PREVIEW_SHA }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - name: Version preview packages from pending changesets
+        run: node scripts/previews/version.mjs
+      - run: pnpm build
+      - name: Pack packages with commit-specific dependency URLs
+        run: |
+          node scripts/previews/pack.mjs "${PREVIEW_BLOB_ORIGIN%/}/flags-previews/$PREVIEW_SHA/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/" "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+          retention-days: 3
