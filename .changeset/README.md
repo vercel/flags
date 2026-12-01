@@ -6,3 +6,45 @@ find the full documentation for it [in our repository](https://github.com/change
 
 We have a quick list of common questions to get you started engaging with this project in
 [our documentation](https://github.com/changesets/changesets/blob/main/docs/common-questions.md)
+
+## Install a commit preview
+
+Pull requests from branches in `vercel/flags` other than `main` get previews.
+PRs that target `main` are eligible. Commits on `main` use the npm release
+workflow and do not get Blob previews. Forks do not get previews either,
+including personal forks owned by Vercel members. To get a preview, push
+the branch to `vercel/flags` and open the pull request from there.
+
+Each preview build packs all public packages from its head commit. The
+publisher adds the install links to the pull request. Pushes to `standard`
+also get previews; find their links in the **Publish package previews** run
+summary. To install a package, copy its link and run `pnpm add <link>`.
+
+Before the build, Changesets applies pending version bumps in the preview
+checkout. For example, a minor bump from `1.2.3` produces
+`1.3.0-preview-<sha>`. In pre mode, Changesets calculates the next
+prerelease first: `5.0.0-standard.1` becomes
+`5.0.0-standard.1.preview-<sha>`. Both forms use the full commit SHA.
+
+Packages without a version bump keep their current version as the base and
+also get the preview suffix. Two commits with the same pending changeset
+therefore produce distinct versions. A rerun of the same commit produces the
+same versions. Preview builds do not consume changesets on the branch or
+change an npm dist-tag.
+
+Sibling dependencies use tarballs from the same build. For a workspace peer,
+install its preview URL alongside the dependent package.
+
+## Set up preview publishing
+
+1. Create a dedicated **public** Vercel Blob store for preview tarballs.
+2. In GitHub Actions repository settings, set the variable
+   `PREVIEW_BLOB_ORIGIN` to the store origin, for example
+   `https://<store-id>.public.blob.vercel-storage.com`. Set the secret
+   `PREVIEW_BLOB_READ_WRITE_TOKEN` to the read-write token for that store.
+3. Merge both workflows and the scripts into the default branch. Bring the
+   build workflow and preview scripts into `standard` to enable push previews there.
+
+PR builds run without the Blob token. The publisher on the default branch
+checks the source repository before uploading the archives. Blob links stay
+valid until the tarballs are deleted from the store.
