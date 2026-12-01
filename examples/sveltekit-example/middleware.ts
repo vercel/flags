@@ -1,6 +1,6 @@
 import { normalizeUrl } from '@sveltejs/kit';
 import { rewrite } from '@vercel/edge';
-import { parse } from 'cookie';
+import { parseCookie } from 'cookie';
 import { marketingABTestManualApproach } from './src/lib/flags';
 import {
   computeInternalRoute,
@@ -24,7 +24,8 @@ export default async function middleware(request: Request) {
 
   if (url.pathname === '/examples/marketing-pages-manual-approach') {
     // Retrieve cookies which contain the feature flags.
-    let flag = parse(request.headers.get('cookie') ?? '').marketingManual || '';
+    let flag =
+      parseCookie(request.headers.get('cookie') ?? '').marketingManual || '';
 
     if (!flag) {
       flag = String(Math.random() < 0.5);
@@ -48,7 +49,8 @@ export default async function middleware(request: Request) {
 
   if (url.pathname === '/examples/marketing-pages') {
     // Retrieve cookies which contain the feature flags.
-    let visitorId = parse(request.headers.get('cookie') ?? '').visitorId || '';
+    let visitorId =
+      parseCookie(request.headers.get('cookie') ?? '').visitorId || '';
 
     if (!visitorId) {
       visitorId = createVisitorId();
