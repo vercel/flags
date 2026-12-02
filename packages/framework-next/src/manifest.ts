@@ -18,12 +18,12 @@ interface FlagsModuleImport {
   load(): Promise<Record<string, unknown>>;
 }
 
-// The loader of withFlags replaces the list with an import of each module
-// with the 'use flags' directive. Without withFlags, the list is empty.
-const modules: readonly FlagsModuleImport[] = /* flags:use-flags-modules */ [];
+// The loader of withFlags replaces the list with an import of each flags
+// module. Without withFlags, the list is empty.
+const modules: readonly FlagsModuleImport[] = /* flags:flags-modules */ [];
 
 /**
- * Imports the modules with `'use flags'`, and creates the manifest from
+ * Imports the flags modules, and creates the manifest from
  * their exports.
  *
  * @internal

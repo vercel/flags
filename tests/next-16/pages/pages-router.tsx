@@ -1,5 +1,5 @@
 import type { GetServerSideProps, InferGetServerSidePropsType } from 'next';
-import { cookieFlag, exampleFlag, hostFlag } from '../flags';
+import { cookieFlag, exampleFlag, hostFlag } from '../example.flags';
 
 export const getServerSideProps = (async ({ req }) => {
   const example = await exampleFlag(req);

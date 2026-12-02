@@ -11,6 +11,8 @@ import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   createFlagsModulesIndex,
+  describeConflicts,
+  FlagsModuleConflictError,
   MANIFEST_FILE,
   watchFlagsModules,
 } from 'flags/tooling';
@@ -27,8 +29,9 @@ const manifestModule = /[\\/]dist[\\/]manifest\.c?js$/;
 
 export interface FlagsPluginOptions {
   /**
-   * The directory of the application, where the plugin looks for modules
-   * with the `'use flags'` directive. The default is the current directory.
+   * The directory of the application, where the plugin looks for flags
+   * modules (`*.flags.ts`, `*.flags.js`, …). The default is the current
+   * directory.
    */
   readonly dir?: string;
 }
@@ -68,8 +71,13 @@ export function modulesFileOf(projectDir: string): string {
  *
  * @internal
  */
-export function writeModulesFile(file: string, modules: string[]): void {
-  const content = `${JSON.stringify({ modules }, null, 2)}\n`;
+export function writeModulesFile(
+  file: string,
+  modules: string[],
+  conflicts: string[][] = [],
+): void {
+  const list = conflicts.length > 0 ? { modules, conflicts } : { modules };
+  const content = `${JSON.stringify(list, null, 2)}\n`;
   try {
     if (readFileSync(file, 'utf8') === content) {
       return;
@@ -91,6 +99,10 @@ const watches = new Map<string, () => void>();
  * Finds the flags modules one time for the phase, and writes their list
  * for the loader of the manifest. In `next dev`, a watch keeps the list up
  * to date. It reads only the files which change, and never node_modules.
+ *
+ * A flags module with two formats, e.g. `shop.flags.ts` and `shop.flags`,
+ * fails `next build`. In `next dev`, it is logged, and the loader shows it
+ * as the error of the manifest route.
  */
 function prepareModules(phase: string, dir: string, file: string): void {
   if (phase !== PHASE_DEVELOPMENT_SERVER && phase !== PHASE_PRODUCTION_BUILD) {
@@ -100,16 +112,18 @@ function prepareModules(phase: string, dir: string, file: string): void {
     return;
   }
   const index = createFlagsModulesIndex(dir);
-  writeModulesFile(file, index.modules());
+  if (phase === PHASE_PRODUCTION_BUILD && index.conflicts().length > 0) {
+    throw new FlagsModuleConflictError(index.conflicts());
+  }
+  const write = (modules: string[], conflicts: string[][]) => {
+    if (conflicts.length > 0) {
+      console.error(describeConflicts(conflicts));
+    }
+    writeModulesFile(file, modules, conflicts);
+  };
+  write(index.modules(), index.conflicts());
   if (phase === PHASE_DEVELOPMENT_SERVER) {
-    watches.set(
-      file,
-      watchFlagsModules(
-        dir,
-        (modules) => writeModulesFile(file, modules),
-        index,
-      ),
-    );
+    watches.set(file, watchFlagsModules(dir, write, index));
   }
 }
 
@@ -204,10 +218,7 @@ function turbopackRules(
       ...asArray(rules[glob]),
       {
         condition: {
-          all: [
-            { path: manifestModule },
-            { content: /flags:use-flags-modules/ },
-          ],
+          all: [{ path: manifestModule }, { content: /flags:flags-modules/ }],
         },
         loaders: [
           { loader: MANIFEST_LOADER, options: { projectDir, modulesFile } },
@@ -260,8 +271,8 @@ function addFlags<T extends object>(
  * - It points the alias `flags/framework` to the binding of Next.js, so
  *   that a flag gets the current request of the App Router from `headers()`
  *   and `cookies()`.
- * - The route `@flags-sdk/next/manifest` gets the modules with the
- *   `'use flags'` directive, and `next build` writes `flags-manifest.json`
+ * - The route `@flags-sdk/next/manifest` gets the flags modules
+ *   (`*.flags.ts`, `*.flags.js`, …), and `next build` writes `flags-manifest.json`
  *   into `distDir`.
  *
  * `next dev` and `next build` find the flags modules one time. In `next dev`,

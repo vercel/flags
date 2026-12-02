@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { createManifest } from 'flags/manifest';
 import {
   createFlagsModulesIndex,
+  describeConflicts,
+  FlagsModuleConflictError,
   type FlagsModulesIndex,
   findFlagsModules,
-  hasUseFlagsDirective,
   MANIFEST_FILE,
   writeManifestFromBuild,
 } from 'flags/tooling';
@@ -32,16 +33,6 @@ const BUNDLED = ['flags', '@flags-sdk/sveltekit'];
  * The path of the manifest in development.
  */
 export const MANIFEST_PATH = '/.well-known/flags/manifest.json';
-
-const sourceFile = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-
-/**
- * Replaces the directive with spaces. The bundler would warn about an
- * unknown directive, and the positions in the module stay the same.
- */
-function removeDirective(code: string): string {
-  return code.replace(/(['"])use flags\1/, (match) => ' '.repeat(match.length));
-}
 
 interface EnvironmentContext {
   readonly environment?: { readonly config?: { readonly consumer?: string } };
@@ -76,8 +67,8 @@ function importForServer(
  * - It points the alias `flags/framework` to the binding of SvelteKit, so
  *   that a flag gets the current request from `getRequestEvent()` of
  *   `$app/server`.
- * - The manifest of the flags in the modules with the `'use flags'`
- *   directive, e.g. for Flags Explorer: in development at
+ * - The manifest of the flags in the flags modules (`*.flags.ts`,
+ *   `*.flags.js`, …), e.g. for Flags Explorer: in development at
  *   `/.well-known/flags/manifest.json`, and after a build as
  *   `flags-manifest.json` in the directory of the server output.
  *
@@ -94,7 +85,7 @@ function importForServer(
 export function flags(): Plugin {
   let root = process.cwd();
   let isBuild = false;
-  // The emitted chunk of each module with 'use flags', by its id
+  // The emitted chunk of each flags module, by its id
   const chunks = new Map<string, string>();
 
   return {
@@ -112,26 +103,25 @@ export function flags(): Plugin {
       root = config.root;
       isBuild = config.command === 'build';
     },
-    transform(code, id) {
-      const file = id.split('?')[0] ?? id;
-      if (
-        file.includes('/node_modules/') ||
-        !sourceFile.test(file) ||
-        !code.includes('use flags') ||
-        !hasUseFlagsDirective(code)
-      ) {
-        return null;
-      }
-      return { code: removeDirective(code), map: null };
-    },
     buildStart() {
       chunks.clear();
       if (!isBuild || !isServer(this)) {
         return;
       }
+      // A flags module with two formats, e.g. shop.flags.ts and shop.flags,
+      // fails the build
+      let modules: string[];
+      try {
+        modules = findFlagsModules(root);
+      } catch (error) {
+        if (error instanceof FlagsModuleConflictError) {
+          this.error(error.message);
+        }
+        throw error;
+      }
       // Each module becomes its own chunk with all its exports, so that the
       // manifest can import it after the build
-      for (const id of findFlagsModules(root)) {
+      for (const id of modules) {
         const hash = createHash('sha256').update(id).digest('hex').slice(0, 8);
         chunks.set(
           id,
@@ -182,6 +172,10 @@ export function flags(): Plugin {
               });
             }
             index = created;
+          }
+          const conflicts = index.conflicts();
+          if (conflicts.length > 0) {
+            throw new Error(describeConflicts(conflicts));
           }
           return index.modules();
         };

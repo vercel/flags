@@ -30,7 +30,7 @@ try {
 `;
 
 /**
- * Writes the manifest from the built modules with `'use flags'`. In a
+ * Writes the manifest from the built flags modules. In a
  * separate process, so that the modules do not run in the process of the
  * build, and so that each build imports them again.
  */

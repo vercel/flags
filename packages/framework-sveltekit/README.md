@@ -44,10 +44,11 @@ In `reroute` and outside of a request, pass the request, e.g. `precompute(flags,
 
 ## The manifest of the flags
 
-Put `'use flags'` at the start of each module which exports only flags (see the README of `flags`). `flags()` then makes the manifest of the flags, with no more code:
+Declare your flags in flags modules, e.g. `src/lib/shop.flags.ts` (see the README of `flags`). `flags()` then makes the manifest of the flags, with no more code:
 
 - In `vite dev`, the manifest is at `/.well-known/flags/manifest.json`.
 - `vite build` writes it into `.svelte-kit/output/server/flags-manifest.json`. In production, there is no public endpoint.
+- A flags module with two files in one directory, e.g. `shop.flags.ts` and `shop.flags`, fails the build. In `vite dev`, the manifest route shows the error.
 
 ## The handle hook
 
