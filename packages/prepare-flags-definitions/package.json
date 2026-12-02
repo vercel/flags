@@ -1,6 +1,6 @@
 {
   "name": "@vercel/prepare-flags-definitions",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A utility for preparing flags definitions for embedding",
   "keywords": [
     "flags",

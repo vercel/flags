@@ -50,6 +50,14 @@ export interface FrameworkBinding {
    */
   isFrameworkSignal(error: unknown): boolean;
   /**
+   * The SDK calls and awaits it before a synchronous read of the clock which
+   * follows the request data, e.g. the check of the expiry of an override
+   * token. A framework which prerenders with the request data, e.g. Next.js
+   * with Cache Components, can suspend the prerender here, instead of
+   * aborting it.
+   */
+  beforeSyncIO?(): Promise<void>;
+  /**
    * Environment variables which the framework has, but `process.env` has
    * not, e.g. `$env` of SvelteKit during `vite dev`. The SDK calls it one
    * time, before it reads a secret.
@@ -121,6 +129,18 @@ export function requireFramework(): FrameworkBinding {
  */
 export function isFrameworkSignal(error: unknown): boolean {
   return getFramework()?.isFrameworkSignal(error) ?? false;
+}
+
+/**
+ * Calls `beforeSyncIO` of the framework, if it has one.
+ *
+ * @internal
+ */
+export async function beforeSyncIO(): Promise<void> {
+  const binding = getFramework();
+  if (binding?.beforeSyncIO) {
+    await binding.beforeSyncIO();
+  }
 }
 
 /**

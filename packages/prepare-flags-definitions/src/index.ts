@@ -199,9 +199,11 @@ async function fetchDatafile(
     }
 
     if (res.ok) {
-      const definitions = (await res.json()) as BundledDefinitions;
-      // Preserve fetch time so loading the bundle does not make old data fresh.
-      return { ...definitions, fetchedAt: Date.now() };
+      // No fetch time is embedded, so the output only changes when the
+      // datafile does and builds stay deterministic.
+      const { fetchedAt: _fetchedAt, ...definitions } =
+        (await res.json()) as BundledDefinitions;
+      return definitions;
     }
 
     if (res.status === 404) {
