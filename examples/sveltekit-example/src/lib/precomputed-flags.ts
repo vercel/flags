@@ -1,5 +1,5 @@
 import { precompute } from 'flags/sveltekit';
-import { firstMarketingABTest, secondMarketingABTest } from './flags';
+import { firstMarketingABTest, secondMarketingABTest } from './flags.js';
 
 export const marketingFlags = [firstMarketingABTest, secondMarketingABTest];
 
