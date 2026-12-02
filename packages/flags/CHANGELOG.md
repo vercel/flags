@@ -1,5 +1,15 @@
 # @vercel/flags
 
+## 5.0.0-standard.1
+
+### Minor Changes
+
+- [#655](https://github.com/vercel/flags/pull/655) [`c3b56fd`](https://github.com/vercel/flags/commit/c3b56fd01e47719ac5ed99b52685751e0ba0f421) Thanks [@dferber90](https://github.com/dferber90)! - Read the overrides also from the cookie `flag-overrides`, the cookie of the standard. The SDK still reads `vercel-flag-overrides`, the cookie of v4. If both are set, `flag-overrides` wins, and the overrides of the two cookies are not merged.
+
+- [#653](https://github.com/vercel/flags/pull/653) [`13465b9`](https://github.com/vercel/flags/commit/13465b925bbdbf33014d41efc8819ed779eaf1fd) Thanks [@dferber90](https://github.com/dferber90)! - Add flags modules: each export of a module whose name ends in `.flags.ts` (or `.flags.js`, `.flags.tsx`, …) is a flag. The new `flags/manifest` creates the manifest of the flags from these modules (`createManifest`, `validateFlagsManifest`), and `flags/tooling` has the functions for build plugins (`isFlagsModuleName`, `findFlagsModules`, `createFlagsModulesIndex`, `watchFlagsModules`, `writeManifestFromBuild`). The plugins find the flags modules by their name, and skip `node_modules`, the output of builds, hidden directories and symbolic links. Two files of one flags module in one directory, e.g. `shop.flags.ts` and `shop.flags`, fail the build.
+
+- [#654](https://github.com/vercel/flags/pull/654) [`af54755`](https://github.com/vercel/flags/commit/af547550da32650053c82f1f9a291ecdd0a36dc3) Thanks [@dferber90](https://github.com/dferber90)! - Add the runtime of the SDK, one for all frameworks. `runtime.onInvoke(request, next)` of the new `flags/runtime` gives the flags of a request its state, for frameworks with a middleware which wraps the handler. A flag gets its request from the call, then from `runtime.onInvoke`, then from the framework binding. Each request has one state: the cache of the flag values, the argument of `identify`, the overrides, and the cache of `dedupe`. The types `FlagsRequest` and `FlagsRequestInit` describe the request.
+
 ## 5.0.0-standard.0
 
 ### Major Changes
