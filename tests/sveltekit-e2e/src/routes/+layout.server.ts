@@ -1,4 +1,4 @@
-import { showDashboard } from '$lib/flags';
+import { showDashboard } from '$lib/example.flags';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async () => {

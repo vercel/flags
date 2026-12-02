@@ -12,7 +12,7 @@
 import { error, json } from '@sveltejs/kit';
 import { getProviderData, verifyAccess } from 'flags';
 import { FLAGS_SECRET } from '$env/static/private';
-import * as flags from '$lib/flags';
+import * as flags from '$lib/example.flags';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ request }) => {

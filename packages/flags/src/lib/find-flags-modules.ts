@@ -1,22 +1,20 @@
 import {
-  closeSync,
   type Dirent,
   type FSWatcher,
-  openSync,
   readdirSync,
-  readFileSync,
-  readSync,
   statSync,
   watch,
 } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { readDirective } from './directive';
 
-const extensions = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+/**
+ * The name of a flags module: `<name>.flags` with the extension of a
+ * JavaScript or TypeScript module, e.g. `shop.flags.ts`. A declaration file,
+ * e.g. `shop.d.flags.ts`, is not a flags module.
+ */
+const flagsModuleName = /\.flags\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 // Dependencies and the output of builds
 const skipped = new Set(['node_modules', 'out', 'build', 'dist', 'coverage']);
-// Most modules show in their first bytes that they have no directive
-const PREFIX_BYTES = 4096;
 
 /**
  * Whether the scan skips a file or a directory of this name: dependencies,
@@ -26,37 +24,30 @@ function isSkipped(name: string): boolean {
   return name.startsWith('.') || skipped.has(name);
 }
 
-function isSourceFile(name: string): boolean {
-  return extensions.test(name) && !name.includes('.d.');
+/**
+ * Whether a file name is the name of a flags module, e.g. `shop.flags.ts`.
+ * The name alone counts: the content of the file is not read.
+ */
+export function isFlagsModuleName(name: string): boolean {
+  return flagsModuleName.test(name) && !name.includes('.d.');
 }
 
 /**
- * Whether a file starts with the directive. Reads only the first bytes,
- * unless the directive prologue goes on after them, e.g. after a long
- * license comment.
+ * Whether a file is a flags module in one of its formats: a module, e.g.
+ * `shop.flags.ts`, or a flags file, e.g. `shop.flags`. The SDK does not
+ * compile flags files yet, but a flags file and a module of the same name
+ * must not be in one directory.
  */
-function hasDirective(path: string): boolean {
-  let fd: number;
-  try {
-    fd = openSync(path, 'r');
-  } catch {
-    return false;
-  }
-  try {
-    const buffer = Buffer.alloc(PREFIX_BYTES);
-    const length = readSync(fd, buffer, 0, PREFIX_BYTES, 0);
-    const result = readDirective(buffer.toString('utf8', 0, length));
-    if (result !== 'incomplete' || length < PREFIX_BYTES) {
-      return result === 'found';
-    }
-  } finally {
-    closeSync(fd);
-  }
-  try {
-    return readDirective(readFileSync(path, 'utf8')) === 'found';
-  } catch {
-    return false;
-  }
+function isFlagsFormat(name: string): boolean {
+  return isFlagsModuleName(name) || name.endsWith('.flags');
+}
+
+/**
+ * The import of a flags module, without its format: `lib/shop.flags` for
+ * `lib/shop.flags.ts` and for `lib/shop.flags`.
+ */
+function importPathOf(id: string): string {
+  return id.replace(/\.flags(\.[^./]+)?$/, '.flags');
 }
 
 function idOf(projectDir: string, path: string): string {
@@ -64,8 +55,9 @@ function idOf(projectDir: string, path: string): string {
 }
 
 /**
- * Calls `visit` for each source file below `dir`, and `enter` for each
- * directory, `dir` included. Does not follow symbolic links.
+ * Calls `visit` for each file of a flags format below `dir`, and `enter`
+ * for each directory, `dir` included. Reads only the directories, and does
+ * not follow symbolic links.
  */
 function walk(
   dir: string,
@@ -86,29 +78,94 @@ function walk(
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       walk(path, visit, enter);
-    } else if (entry.isFile() && isSourceFile(entry.name)) {
+    } else if (entry.isFile() && isFlagsFormat(entry.name)) {
       visit(path);
     }
   }
 }
 
 /**
- * Returns the paths of the modules of the project with the `'use flags'`
- * directive, relative to the project and with `/`, in a fixed order. Skips
- * dependencies, the output of builds, hidden directories, declaration
- * files, and symbolic links.
+ * Two or more files which are the same flags module, e.g. `shop.flags.ts`
+ * and `shop.flags`: the import `./shop.flags` would not be clear.
+ */
+export type FlagsModuleConflict = readonly string[];
+
+/**
+ * The error for flags modules with more than one format in one directory.
+ */
+export class FlagsModuleConflictError extends Error {
+  readonly conflicts: readonly FlagsModuleConflict[];
+
+  constructor(conflicts: readonly FlagsModuleConflict[]) {
+    super(describeConflicts(conflicts));
+    this.name = 'FlagsModuleConflictError';
+    this.conflicts = conflicts;
+  }
+}
+
+/**
+ * The message for flags modules with more than one format.
+ */
+export function describeConflicts(
+  conflicts: readonly FlagsModuleConflict[],
+): string {
+  const lines = conflicts.map((files) => {
+    const path = importPathOf(files[0] as string);
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    return `- ${files.join(' and ')} are the same flags module "./${name}".`;
+  });
+  return `flags: Keep one file for each flags module. A flags module has one format, e.g. shop.flags.ts or shop.flags, so that the import ./shop.flags is clear.\n${lines.join('\n')}`;
+}
+
+/**
+ * The flags modules and the conflicts among a set of files.
+ */
+function classify(files: Iterable<string>): {
+  modules: string[];
+  conflicts: string[][];
+} {
+  const byImport = new Map<string, string[]>();
+  for (const id of files) {
+    const path = importPathOf(id);
+    byImport.set(path, [...(byImport.get(path) ?? []), id]);
+  }
+  const conflicts = [...byImport.values()]
+    .filter((group) => group.length > 1)
+    .map((group) => group.sort())
+    .sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1));
+  const modules = [...files]
+    .filter((id) => isFlagsModuleName(id.slice(id.lastIndexOf('/') + 1)))
+    .sort();
+  return { modules, conflicts };
+}
+
+function scan(projectDir: string): Set<string> {
+  const files = new Set<string>();
+  walk(projectDir, (path) => {
+    files.add(idOf(projectDir, path));
+  });
+  return files;
+}
+
+/**
+ * Returns the paths of the flags modules of the project (`*.flags.ts`,
+ * `*.flags.js`, …), relative to the project and with `/`, in a fixed order.
+ * Skips dependencies, the output of builds, hidden directories, declaration
+ * files, and symbolic links. It reads no file, only the directories.
  *
  * It is a scan of the files, so it also finds the flags modules which no
  * route imports.
+ *
+ * Throws a `FlagsModuleConflictError` if a flags module has more than one
+ * format in one directory, e.g. `shop.flags.ts` and `shop.flags`, or
+ * `shop.flags.ts` and `shop.flags.js`.
  */
 export function findFlagsModules(projectDir: string): string[] {
-  const found: string[] = [];
-  walk(projectDir, (path) => {
-    if (hasDirective(path)) {
-      found.push(idOf(projectDir, path));
-    }
-  });
-  return found.sort();
+  const { modules, conflicts } = classify(scan(projectDir));
+  if (conflicts.length > 0) {
+    throw new FlagsModuleConflictError(conflicts);
+  }
+  return modules;
 }
 
 /**
@@ -122,15 +179,21 @@ export interface FlagsModulesIndex {
    */
   modules(): string[];
   /**
+   * The flags modules with more than one format. A dev server shows them as
+   * an error, and a build fails (see `findFlagsModules`).
+   */
+  conflicts(): string[][];
+  /**
    * Reads a path of the project again after a change: a file, a directory
-   * whose files are read, or a path which is gone. Returns whether the list
-   * of the flags modules changed.
+   * which is read with all its subdirectories, or a path which is gone.
+   * Returns whether the flags modules or their conflicts changed.
    */
   update(path: string): boolean;
 }
 
 export function createFlagsModulesIndex(projectDir: string): FlagsModulesIndex {
-  const modules = new Set(findFlagsModules(projectDir));
+  const files = scan(projectDir);
+  const state = () => JSON.stringify(classify(files));
 
   function isInProject(id: string): boolean {
     return (
@@ -141,17 +204,18 @@ export function createFlagsModulesIndex(projectDir: string): FlagsModulesIndex {
   }
 
   return {
-    modules: () => [...modules].sort(),
+    modules: () => classify(files).modules,
+    conflicts: () => classify(files).conflicts,
     update(path) {
       const id = idOf(projectDir, path);
       if (!isInProject(id)) {
         return false;
       }
-      const before = [...modules].sort().join('\n');
+      const before = state();
       // The path is gone, or it was replaced: remove it and all below it
-      for (const module of modules) {
-        if (module === id || module.startsWith(`${id}/`)) {
-          modules.delete(module);
+      for (const file of files) {
+        if (file === id || file.startsWith(`${id}/`)) {
+          files.delete(file);
         }
       }
       let stats: ReturnType<typeof statSync> | undefined;
@@ -160,33 +224,27 @@ export function createFlagsModulesIndex(projectDir: string): FlagsModulesIndex {
       } catch {
         stats = undefined;
       }
-      if (!stats) {
-        return [...modules].sort().join('\n') !== before;
-      }
-      if (stats.isDirectory()) {
+      if (stats?.isDirectory()) {
         walk(path, (file) => {
-          if (hasDirective(file)) {
-            modules.add(idOf(projectDir, file));
-          }
+          files.add(idOf(projectDir, file));
         });
       } else if (
-        stats.isFile() &&
-        isSourceFile(id.slice(id.lastIndexOf('/') + 1)) &&
-        hasDirective(path)
+        stats?.isFile() &&
+        isFlagsFormat(id.slice(id.lastIndexOf('/') + 1))
       ) {
-        modules.add(id);
+        files.add(id);
       }
-      // The same modules again are no change
-      return [...modules].sort().join('\n') !== before;
+      // The same files again are no change
+      return state() !== before;
     },
   };
 }
 
 /**
  * Watches the flags modules of a project, e.g. for a dev server without a
- * watcher of its own. Calls `onChange` with the new list when a flags
- * module is added or removed, or a module gets or loses the directive.
- * Changes of other files only read the changed file.
+ * watcher of its own. Calls `onChange` with the new list and the conflicts
+ * (see `FlagsModulesIndex.conflicts`) when a flags module is added, renamed
+ * or removed. It reads no file: the name of a changed path is enough.
  *
  * It never watches dependencies, the output of builds, or hidden
  * directories, and does not follow symbolic links. Returns the function
@@ -194,7 +252,7 @@ export function createFlagsModulesIndex(projectDir: string): FlagsModulesIndex {
  */
 export function watchFlagsModules(
   projectDir: string,
-  onChange: (modules: string[]) => void,
+  onChange: (modules: string[], conflicts: string[][]) => void,
   index: FlagsModulesIndex = createFlagsModulesIndex(projectDir),
 ): () => void {
   // macOS and Windows watch a tree natively. On Linux, a recursive watch
@@ -221,7 +279,7 @@ export function watchFlagsModules(
     }
     pending.clear();
     if (changed && !closed) {
-      onChange(index.modules());
+      onChange(index.modules(), index.conflicts());
     }
   };
 

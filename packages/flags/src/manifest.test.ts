@@ -96,7 +96,7 @@ describe('createManifest', () => {
     expect(() =>
       createManifest([{ id: 'flags.ts', exports: { all: [1, 2] } }]),
     ).toThrow(
-      `Export "all" of flags.ts is not a flag. A module with 'use flags' exports only flags.`,
+      `Export "all" of flags.ts is not a flag. A flags module exports only flags.`,
     );
   });
 
@@ -163,5 +163,27 @@ describe('validateFlagsManifest', () => {
     ],
   ])('rejects %j', (value, message) => {
     expect(() => validateFlagsManifest(value)).toThrow(message);
+  });
+});
+
+describe('createManifest with two formats of one module', () => {
+  it('throws for shop.flags.ts next to shop.flags.js', () => {
+    expect(() =>
+      createManifest([
+        { id: 'lib/shop.flags.js', exports: {} },
+        { id: 'lib/shop.flags.ts', exports: {} },
+      ]),
+    ).toThrow(
+      'flags: lib/shop.flags.js and lib/shop.flags.ts are the same flags module "./shop.flags". Keep one of them.',
+    );
+  });
+
+  it('accepts modules with the same name in different directories', () => {
+    expect(() =>
+      createManifest([
+        { id: 'a/shop.flags.ts', exports: {} },
+        { id: 'b/shop.flags.ts', exports: {} },
+      ]),
+    ).not.toThrow();
   });
 });

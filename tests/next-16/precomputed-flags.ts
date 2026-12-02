@@ -1,4 +1,4 @@
-import { cookieFlag, exampleFlag, hostFlag } from './flags';
+import { cookieFlag, exampleFlag, hostFlag } from './example.flags';
 
-// Not in flags.tsx, because a module with 'use flags' exports only flags
+// Not in example.flags.tsx, because a flags module exports only flags
 export const precomputedFlags = [exampleFlag, hostFlag, cookieFlag];

@@ -1,7 +1,5 @@
-// Each export is a flag. The route app/.well-known/flags/manifest.json
-// lists them in the manifest of the flags.
-'use flags';
-
+// A flags module: each export is a flag. The route
+// app/.well-known/flags/manifest.json lists them in the manifest of the flags.
 import { flag } from 'flags';
 
 export const exampleFlag = flag<boolean>({
