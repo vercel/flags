@@ -1,13 +1,16 @@
 import { normalizeUrl } from '@sveltejs/kit';
 import { rewrite } from '@vercel/edge';
 import { parseCookie } from 'cookie';
-import { marketingABTestManualApproach } from './src/lib/flags';
+import { marketingABTestManualApproach } from './src/lib/flags.js';
 import {
   computeInternalRoute,
   createVisitorId,
-} from './src/lib/precomputed-flags';
+} from './src/lib/precomputed-flags.js';
 
 export const config = {
+  // The Node.js runtime resolves the package.json `imports` of SvelteKit 3,
+  // which Edge middleware does not support.
+  runtime: 'nodejs',
   // Either run middleware on all but the internal asset paths ...
   // matcher: '/((?!_app/|favicon.ico|favicon.png).*)'
   // ... or only run it where you actually need it (more performant).
