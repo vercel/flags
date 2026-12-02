@@ -136,14 +136,12 @@ const banner = await showBanner(code, marketingFlags);
 const codes = await generatePermutations(marketingFlags);
 ```
 
-### The `'use flags'` directive
+### Flags modules
 
-A module which starts with `'use flags'` is a flags module: each of its exports is a flag.
+A module whose name ends in `.flags` with a module extension, e.g. `shop.flags.ts`, is a flags module: each of its exports is a flag. The extension can be `.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts`, `.mjs` or `.cjs`.
 
 ```ts
-// flags.ts
-'use flags';
-
+// shop.flags.ts
 import { flag } from 'flags';
 
 export const showBanner = flag<boolean>({
@@ -164,8 +162,10 @@ Rules:
 
 - A flags module exports only flags. Put other values, e.g. a list of flags for `precompute`, into a different module. Otherwise the manifest fails with an error.
 - Importing a flags module must have no side effects, e.g. no network connections, because the plugins import it to read the exports.
-- The directive must be at the start of the module. Comments can come before it.
+- Import a flags module without its extension, e.g. `import { showBanner } from './shop.flags'`.
+- A flags module has one file. Two files of the same flags module in one directory, e.g. `shop.flags.ts` and `shop.flags.js`, or `shop.flags.ts` and a flags file `shop.flags`, fail the build: the import `./shop.flags` would not be clear. In development, the manifest route shows the error.
 - Two exports with the same key must declare the same flag.
+- The plugins find the flags modules by their name, and read no file for it. They skip `node_modules`, the output of builds (`dist`, `build`, `out`, `coverage`), hidden directories, and symbolic links.
 
 The manifest reads only the exports, and evaluates no flag:
 
@@ -180,7 +180,7 @@ The manifest reads only the exports, and evaluates no flag:
       "defaultValue": false,
       "description": "Shows the banner on the home page",
       "declaredInCode": true,
-      "declarations": [{ "module": "flags.ts", "export": "showBanner" }]
+      "declarations": [{ "module": "shop.flags.ts", "export": "showBanner" }]
     }
   }
 }
@@ -264,7 +264,7 @@ app.use((c, next) => runtime.onInvoke(c.req.raw, next));
 
 A flag gets its request in this order: the request which the call passes, e.g. `flag(request)`, then the request of `runtime.onInvoke`, then the binding. The SDK identifies a request by its `headers` object, so the framework must give the same `headers` object during one request. Each request has one state: the cache of the flag values, the argument of `identify`, the overrides, and the cache of `dedupe`.
 
-The manifest of the flags is a public contract too. `flags/tooling` has `hasUseFlagsDirective`, `findFlagsModules`, `createFlagsModulesIndex` (the flags modules, updated from the changed paths of a watcher), `watchFlagsModules` (for a dev server without a watcher of its own) and `writeManifestFromBuild`, and `flags/manifest` has `createManifest` and `validateFlagsManifest`. A build plugin finds the flags modules, imports them with the bundler of the framework, and gives their exports to `createManifest`.
+The manifest of the flags is a public contract too. `flags/tooling` has `isFlagsModuleName`, `findFlagsModules` (which throws a `FlagsModuleConflictError` for a flags module with two files), `createFlagsModulesIndex` (the flags modules, updated from the changed paths of a watcher), `watchFlagsModules` (for a dev server without a watcher of its own) and `writeManifestFromBuild`, and `flags/manifest` has `createManifest` and `validateFlagsManifest`. A build plugin finds the flags modules, imports them with the bundler of the framework, and gives their exports to `createManifest`.
 
 ## Documentation
 

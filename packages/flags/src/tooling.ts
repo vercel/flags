@@ -7,10 +7,13 @@
  * Flags SDK itself uses them in the same way.
  */
 export { MANIFEST_FILE, writeManifestFromBuild } from './lib/build-manifest';
-export { hasUseFlagsDirective } from './lib/directive';
 export {
   createFlagsModulesIndex,
+  describeConflicts,
+  type FlagsModuleConflict,
+  FlagsModuleConflictError,
   type FlagsModulesIndex,
   findFlagsModules,
+  isFlagsModuleName,
   watchFlagsModules,
 } from './lib/find-flags-modules';

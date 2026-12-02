@@ -1,4 +1,4 @@
-import { cookieFlag, hostFlag, showDashboard } from '$lib/flags';
+import { cookieFlag, hostFlag, showDashboard } from '$lib/example.flags';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {

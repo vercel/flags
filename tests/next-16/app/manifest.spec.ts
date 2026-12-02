@@ -9,7 +9,7 @@ test('serves the manifest of the flags in development', async ({ request }) => {
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toBe('no-store');
   const manifest = await response.json();
-  // The flags of flags.tsx, which has the 'use flags' directive
+  // The flags of the flags module example.flags.tsx
   expect(Object.keys(manifest.definitions)).toEqual([
     'cookie',
     'example-flag',
@@ -20,6 +20,6 @@ test('serves the manifest of the flags in development', async ({ request }) => {
     options: [{ value: false }, { value: true }],
     defaultValue: false,
     declaredInCode: true,
-    declarations: [{ module: 'flags.tsx', export: 'exampleFlag' }],
+    declarations: [{ module: 'example.flags.tsx', export: 'exampleFlag' }],
   });
 });

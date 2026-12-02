@@ -101,7 +101,7 @@ describe('withFlags', () => {
         condition: {
           all: [
             { path: /[\\/]dist[\\/]manifest\.c?js$/ },
-            { content: /flags:use-flags-modules/ },
+            { content: /flags:flags-modules/ },
           ],
         },
         loaders: [
@@ -133,14 +133,14 @@ describe('withFlags', () => {
 
   it('writes the list of the flags modules for next build', async () => {
     const dir = project({
-      'flags.ts': "'use flags';",
-      'node_modules/pkg/flags.js': "'use flags';",
+      'shop.flags.ts': '',
+      'node_modules/pkg/shop.flags.js': '',
     });
     vi.spyOn(process, 'cwd').mockReturnValue(dir);
 
     await resolveConfig(withFlags<NextConfig>({}), 'phase-production-build');
 
-    expect(readModules(modulesFileOf(dir))).toEqual(['flags.ts']);
+    expect(readModules(modulesFileOf(dir))).toEqual(['shop.flags.ts']);
   });
 
   it('keeps the list up to date in next dev', async () => {
@@ -152,16 +152,42 @@ describe('withFlags', () => {
 
     // The watch of macOS starts a moment after the call
     await new Promise((resolve) => setTimeout(resolve, 200));
-    writeFileSync(join(dir, 'src/flags.ts'), "'use flags';");
+    writeFileSync(join(dir, 'src/shop.flags.ts'), '');
 
     await vi.waitFor(
-      () => expect(readModules(file)).toEqual(['src/flags.ts']),
+      () => expect(readModules(file)).toEqual(['src/shop.flags.ts']),
       { timeout: 5000 },
     );
   });
 
+  it('fails next build for a flags module with two formats', async () => {
+    const dir = project({ 'shop.flags.ts': '', 'shop.flags': '' });
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+    await expect(
+      resolveConfig(withFlags<NextConfig>({}), 'phase-production-build'),
+    ).rejects.toThrow(
+      '- shop.flags and shop.flags.ts are the same flags module "./shop.flags".',
+    );
+  });
+
+  it('logs a flags module with two formats in next dev', async () => {
+    const dir = project({ 'cart.flags.ts': '', 'cart.flags.js': '' });
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await resolveConfig(withFlags<NextConfig>({}), 'phase-development-server');
+
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('are the same flags module "./cart.flags"'),
+    );
+    expect(
+      JSON.parse(readFileSync(modulesFileOf(dir), 'utf8')).conflicts,
+    ).toEqual([['cart.flags.js', 'cart.flags.ts']]);
+  });
+
   it('writes nothing in the other phases', async () => {
-    const dir = project({ 'flags.ts': "'use flags';" });
+    const dir = project({ 'shop.flags.ts': '' });
     vi.spyOn(process, 'cwd').mockReturnValue(dir);
 
     await resolveConfig(withFlags<NextConfig>({}));

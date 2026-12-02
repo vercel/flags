@@ -9,7 +9,7 @@ test('serves the manifest of the flags in development', async ({ request }) => {
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toBe('no-store');
   const manifest = await response.json();
-  // The flags of src/lib/flags.ts, which has the 'use flags' directive
+  // The flags of the flags module src/lib/example.flags.ts
   expect(Object.keys(manifest.definitions)).toEqual([
     'cookie',
     'host',
@@ -21,6 +21,8 @@ test('serves the manifest of the flags in development', async ({ request }) => {
     options: [{ value: true }, { value: false }],
     description: 'Show the dashboard',
     declaredInCode: true,
-    declarations: [{ module: 'src/lib/flags.ts', export: 'showDashboard' }],
+    declarations: [
+      { module: 'src/lib/example.flags.ts', export: 'showDashboard' },
+    ],
   });
 });

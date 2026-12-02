@@ -13,7 +13,7 @@ function project(files: Record<string, string>) {
   return dir;
 }
 
-const marked = 'const modules = /* flags:use-flags-modules */ [];';
+const marked = 'const modules = /* flags:flags-modules */ [];';
 
 function run(projectDir: string, source: string, modulesFile?: string) {
   const dependencies: string[] = [];
@@ -35,7 +35,7 @@ describe('manifestLoader', () => {
   it('imports the modules of the list of withFlags', () => {
     const dir = project({
       '.next/cache/flags-modules.json': JSON.stringify({
-        modules: ['flags.ts', 'src/lib/more-flags.ts'],
+        modules: ['shop.flags.ts', 'src/lib/more.flags.ts'],
       }),
     });
     const list = join(dir, '.next/cache/flags-modules.json');
@@ -44,8 +44,8 @@ describe('manifestLoader', () => {
 
     expect(code).toBe(
       'const modules = [' +
-        '{ id: "flags.ts", load: () => import("../../../../flags.ts") }, ' +
-        '{ id: "src/lib/more-flags.ts", load: () => import("../../../../src/lib/more-flags.ts") }];',
+        '{ id: "shop.flags.ts", load: () => import("../../../../shop.flags.ts") }, ' +
+        '{ id: "src/lib/more.flags.ts", load: () => import("../../../../src/lib/more.flags.ts") }];',
     );
     // Only the list: a new flags module in next dev changes it
     expect(dependencies).toEqual([list]);
@@ -53,7 +53,7 @@ describe('manifestLoader', () => {
 
   it('finds the modules itself without the list', () => {
     const dir = project({
-      'flags.ts': "'use flags';\nexport {};",
+      'shop.flags.ts': 'export {};',
       'src/page.tsx': 'export default function Page() {}',
     });
 
@@ -63,14 +63,27 @@ describe('manifestLoader', () => {
       join(dir, '.next/cache/flags-modules.json'),
     );
 
-    expect(code).toContain('{ id: "flags.ts"');
+    expect(code).toContain('{ id: "shop.flags.ts"');
     expect(code).not.toContain('page.tsx');
     expect(dependencies).toEqual([join(dir, '.next/cache/flags-modules.json')]);
   });
 
   it('keeps a module without the marker', () => {
-    const dir = project({ 'flags.ts': "'use flags';" });
+    const dir = project({ 'shop.flags.ts': '' });
 
     expect(run(dir, 'const modules = [];').code).toBe('const modules = [];');
+  });
+
+  it('fails with the conflicts of the list', () => {
+    const dir = project({
+      'list.json': JSON.stringify({
+        modules: ['shop.flags.ts'],
+        conflicts: [['shop.flags', 'shop.flags.ts']],
+      }),
+    });
+
+    expect(() => run(dir, marked, join(dir, 'list.json'))).toThrow(
+      'shop.flags and shop.flags.ts are the same flags module "./shop.flags".',
+    );
   });
 });

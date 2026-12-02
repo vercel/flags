@@ -44,22 +44,9 @@ describe('flags()', () => {
     });
   });
 
-  it('removes the directive, and keeps the positions in the module', () => {
-    const transform = hook(flags(), 'transform');
-    const code = "'use flags';\nexport const a = 1;";
-
-    const result = transform(code, '/app/src/lib/flags.ts') as {
-      code: string;
-    };
-
-    expect(result.code).toBe('           ;\nexport const a = 1;');
-    expect(transform(code, '/app/node_modules/x/flags.js')).toBeNull();
-    expect(transform('export const a = 1;', '/app/a.ts')).toBeNull();
-  });
-
   it('emits a chunk for each flags module in the server build', () => {
     const root = project({
-      'src/lib/flags.ts': "'use flags';\nexport {};",
+      'src/lib/shop.flags.ts': 'export {};',
       'src/routes/+page.ts': 'export {};',
     });
     const plugin = flags();
@@ -78,14 +65,35 @@ describe('flags()', () => {
     expect(emitFile).toHaveBeenCalledTimes(1);
     expect(emitFile).toHaveBeenCalledWith({
       type: 'chunk',
-      id: join(root, 'src/lib/flags.ts'),
+      id: join(root, 'src/lib/shop.flags.ts'),
       name: expect.stringMatching(/^flags-[0-9a-f]{8}$/),
       preserveSignature: 'strict',
     });
   });
 
+  it('fails the server build for a flags module with two formats', () => {
+    const root = project({
+      'src/lib/shop.flags.ts': '',
+      'src/lib/shop.flags': '',
+    });
+    const plugin = flags();
+    hook(plugin, 'configResolved')({ root, command: 'build' });
+    const error = vi.fn((message: string) => {
+      throw new Error(message);
+    });
+
+    expect(() =>
+      hook(plugin, 'buildStart').call({
+        emitFile: vi.fn(),
+        error,
+        environment: { config: { consumer: 'server' } },
+      }),
+    ).toThrow('are the same flags module "./shop.flags"');
+    expect(error).toHaveBeenCalledOnce();
+  });
+
   it('serves the manifest in the dev server', async () => {
-    const root = project({ 'src/lib/flags.ts': "'use flags';\nexport {};" });
+    const root = project({ 'src/lib/shop.flags.ts': 'export {};' });
     const plugin = flags();
     hook(plugin, 'configResolved')({ root, command: 'serve' });
     let middleware: Hook = () => undefined;
@@ -127,7 +135,7 @@ describe('flags()', () => {
         type: 'string',
         defaultValue: 'Welcome',
         declaredInCode: true,
-        declarations: [{ module: 'src/lib/flags.ts', export: 'banner' }],
+        declarations: [{ module: 'src/lib/shop.flags.ts', export: 'banner' }],
       },
     });
 
@@ -135,16 +143,28 @@ describe('flags()', () => {
     expect(next).toHaveBeenCalledWith();
 
     // A new flags module, which the watcher of Vite reports
-    writeFileSync(join(root, 'src/lib/more-flags.ts'), "'use flags';");
-    handlers.get('add')?.(join(root, 'src/lib/more-flags.ts'));
+    writeFileSync(join(root, 'src/lib/more.flags.ts'), '');
+    handlers.get('add')?.(join(root, 'src/lib/more.flags.ts'));
     await middleware(
       { url: '/.well-known/flags/manifest.json' },
       { setHeader: () => {}, end: (text: string) => (body = text) },
       next,
     );
     expect(JSON.parse(body).definitions.banner.declarations).toEqual([
-      { module: 'src/lib/flags.ts', export: 'banner' },
-      { module: 'src/lib/more-flags.ts', export: 'banner' },
+      { module: 'src/lib/more.flags.ts', export: 'banner' },
+      { module: 'src/lib/shop.flags.ts', export: 'banner' },
     ]);
+
+    // The same module in a second format is the error of the route
+    writeFileSync(join(root, 'src/lib/more.flags'), '');
+    handlers.get('add')?.(join(root, 'src/lib/more.flags'));
+    await middleware({ url: '/.well-known/flags/manifest.json' }, {}, next);
+    expect(next).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining(
+          'src/lib/more.flags and src/lib/more.flags.ts are the same flags module',
+        ),
+      }),
+    );
   });
 });

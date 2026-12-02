@@ -1,6 +1,6 @@
 /**
  * The manifest of the flags of an application, e.g. for Flags Explorer. A
- * framework plugin imports the modules with the `'use flags'` directive and
+ * framework plugin imports the flags modules (`*.flags.ts`, `*.flags.js`, …) and
  * gives their exports to `createManifest`.
  *
  * The manifest comes only from the exported objects. It does not evaluate
@@ -8,7 +8,7 @@
  */
 
 /**
- * A module with the `'use flags'` directive, and its exports.
+ * A flags module, e.g. `shop.flags.ts`, and its exports.
  */
 export interface FlagsModule {
   /**
@@ -229,11 +229,35 @@ function compare(a: string, b: string): number {
 }
 
 /**
- * Creates the manifest from the exports of the modules with the
- * `'use flags'` directive.
+ * The import of a flags module, without its format: `lib/shop.flags` for
+ * `lib/shop.flags.ts`.
+ */
+function importPathOf(id: string): string {
+  return id.replace(/\.flags\.[^./]+$/, '.flags');
+}
+
+function assertOneFormat(modules: readonly FlagsModule[]): void {
+  const seen = new Map<string, string>();
+  for (const { id } of modules) {
+    const path = importPathOf(id);
+    const other = seen.get(path);
+    if (other !== undefined) {
+      throw new Error(
+        `flags: ${other} and ${id} are the same flags module "./${path.slice(path.lastIndexOf('/') + 1)}". Keep one of them.`,
+      );
+    }
+    seen.set(path, id);
+  }
+}
+
+/**
+ * Creates the manifest from the exports of the flags modules
+ * (`*.flags.ts`, `*.flags.js`, …).
  *
- * Throws if an export is not a flag, because such a module exports only
- * flags. Two exports with the same key must declare the same flag.
+ * Throws if an export is not a flag, because a flags module exports only
+ * flags. Two exports with the same key must declare the same flag. Throws
+ * if a flags module has two formats, e.g. `shop.flags.ts` and
+ * `shop.flags.js`: both are the module `./shop.flags`.
  *
  * @example
  * ```ts
@@ -250,11 +274,12 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
       declarations: FlagDeclaration[];
     }
   >();
+  assertOneFormat(modules);
   for (const module of modules) {
     for (const [name, value] of Object.entries(module.exports)) {
       if (!isExportedFlag(value)) {
         throw new Error(
-          `flags: Export "${name}" of ${module.id} is not a flag. A module with 'use flags' exports only flags.`,
+          `flags: Export "${name}" of ${module.id} is not a flag. A flags module exports only flags.`,
         );
       }
       const where = `flag "${value.key}" (export "${name}" of ${module.id})`;
