@@ -1,5 +1,5 @@
 import { generatePermutations } from 'flags';
-import { precomputedFlag } from '$lib/flags';
+import { precomputedFlag } from '$lib/example.flags';
 import { precomputedFlags } from '$lib/precomputed-flags';
 import type { PageServerLoad } from './$types';
 

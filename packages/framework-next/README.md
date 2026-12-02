@@ -43,6 +43,23 @@ export default async function Page() {
 - In the Pages Router and in routing middleware, pass the request, e.g. `showBanner(request)` or `precompute(flags, request)`.
 - A flag inside `"use cache"` fails with a clear error: evaluate it outside of the cached function, and pass the value in.
 
+## The manifest of the flags
+
+Declare your flags in flags modules, e.g. `shop.flags.ts` (see the README of `flags`). Then add this route:
+
+```ts
+// app/.well-known/flags/manifest.json/route.ts
+export { GET } from '@flags-sdk/next/manifest';
+```
+
+- In `next dev`, the route returns the manifest of the flags of all flags modules of the project. A new flags module shows up without a restart.
+- `next dev` and `next build` find the flags modules one time, and write their list into `node_modules/.cache/@flags-sdk/next/flags-modules.json`. In `next dev`, a watch keeps the list up to date. It reads no file, only the names of the changed paths, and never watches `node_modules`, the output of builds, or hidden directories. It does not follow symbolic links.
+- `withFlags` returns a function of the phase. Use it as the outer plugin, e.g. `withFlags(withOtherPlugin({}))`.
+- `next build` writes the manifest into `.next/flags-manifest.json` (in `distDir`). In production, the route returns 404.
+- A flags module with two files in one directory, e.g. `shop.flags.ts` and `shop.flags`, fails `next build`. In `next dev`, it is logged, and the route shows the error.
+- A plugin of Next.js can not add a route, so the route file is necessary. Without it, there is no manifest.
+- `withFlags(config, { dir })` looks for flags modules only in `dir`, e.g. `dir: 'src'`. The paths in the manifest are then relative to `dir`.
+
 ## Flags Explorer
 
 `createFlagsDiscoveryEndpoint` creates the endpoint `/.well-known/vercel/flags`:

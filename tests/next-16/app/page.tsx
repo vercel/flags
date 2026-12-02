@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { cookieFlag, exampleFlag, hostFlag } from '../flags';
+import { cookieFlag, exampleFlag, hostFlag } from '../example.flags';
 
 async function Home() {
   const example = await exampleFlag();

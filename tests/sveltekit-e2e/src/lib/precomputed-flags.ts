@@ -1,5 +1,5 @@
 import { precompute } from 'flags';
-import { precomputedFlag } from './flags';
+import { precomputedFlag } from './example.flags';
 
 export const precomputedFlags = [precomputedFlag];
 
