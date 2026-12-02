@@ -18,9 +18,9 @@ The Flags SDK (`flags` npm package) is a feature flags toolkit for Next.js and S
 - Docs: https://flags-sdk.dev
 - Repo: https://github.com/vercel/flags
 
-This skill covers the code. Planning a flag, choosing between the Flags SDK, `@vercel/flags-core`, and OpenFeature, and managing flags in the dashboard or with the `vercel flags` CLI belong to the `vercel-flags` skill. Archiving a flag, deleting it, or removing a variant requires the checks in that skill (remove the code first, confirm no evaluations over the Skew Protection window, archive before `rm`); do not run those commands without it. If it is not available, suggest `npx skills add vercel/flags@vercel-flags` (do not auto-install) and run `vercel flags <cmd> --help` in the meantime. For a project on another framework, `@vercel/flags-core` replaces this SDK ([Core SDK](https://vercel.com/docs/flags/vercel-flags/sdks/core)).
+This skill covers the code. Planning a flag, choosing between the Flags SDK, `@vercel/flags-core`, and OpenFeature, and managing flags in the dashboard or with the `vercel flags` CLI belong to the `vercel-flags` skill. Archiving a flag, removing a variant, or deleting an archived flag requires the checks and explicit user approval in that skill (remove the code first, confirm no evaluations over the Skew Protection window, archive first); do not run destructive flag commands without it. If it is not available, suggest `npx skills add vercel/flags@vercel-flags` (do not auto-install) and run `vercel flags <cmd> --help` for non-destructive commands in the meantime. For a project on another framework, `@vercel/flags-core` replaces this SDK ([Core SDK](https://vercel.com/docs/flags/vercel-flags/sdks/core)).
 
-When the user asks to install, configure, or set up the SDK, follow [Set up the SDK](#set-up-the-sdk) (including `vercel env pull` when `.env.local` is missing). When they ask to add a flag to the code, follow [Create a flag](#create-a-flag) or [Add a flag that already exists on Vercel](#add-a-flag-that-already-exists-on-vercel). Inside an app repository, treat an ambiguous request as the full flow. Do not leave CLI steps as "next steps" for the user; execute them yourself.
+When the user asks to install, configure, or set up the SDK, follow [Set up the SDK](#set-up-the-sdk) (including `vercel env pull` when `.env.local` is missing). When they ask to add a flag to the code, follow [Create a flag](#create-a-flag) or [Add a flag that already exists on Vercel](#add-a-flag-that-already-exists-on-vercel). Inside an app repository, treat an ambiguous request as the full flow. Do not leave non-destructive CLI steps as "next steps" for the user; execute them yourself (ask before destructive commands or overwriting a non-Vercel `.env.local`).
 
 ## Core concepts
 
@@ -70,7 +70,7 @@ Check the project state to adapt commands and decide which steps you can skip:
 - Which lockfile is present (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lockb`)? → Adapt all package manager commands accordingly (`pnpm add`, `npm install`, `yarn add`, `bun add`).
 - Is `flags` in `package.json`? → Skip install (step 1)
 - Is the project linked? → Skip `vercel link` in step 2
-- Does `.env.local` contain `VERCEL_OIDC_TOKEN=` (or a `FLAGS=` SDK key)? → Env vars already pulled, skip step 3
+- Are local Development credentials already pulled (step 3)? Never read `.env.local` contents into context; run `vercel env pull` during initial SDK setup or if `.env.local` is missing (see [Pull environment variables](#pull-environment-variables))
 - Is `@vercel/toolbar` in `package.json`? → Skip toolbar setup (step 4)
 - Does `flags.ts` (or `lib/flags.ts`, `src/flags.ts`) exist? → Skip creating it (step 5)
 - Does `app/.well-known/vercel/flags/route.ts` exist? → Flags Explorer already set up, skip step 6
@@ -87,7 +87,7 @@ Check the project state to adapt commands and decide which steps you can skip:
 
    Verify the link with `vercel project inspect --non-interactive` and check the reported owner and project name; a `.vercel/` directory alone does not prove a link. If it reports `link_required`, run `vercel link`. If the user named a project or team and the output differs, stop and ask instead of relinking.
 
-3. **Pull environment variables**: If `.env.local` lacks `VERCEL_OIDC_TOKEN=`, follow [Pull environment variables](#pull-environment-variables).
+3. **Pull environment variables**: Run [Pull environment variables](#pull-environment-variables) during initial SDK setup (even if `.env.local` already exists from another service), or whenever `.env.local` is missing or local evaluation fails with an authentication error.
 
 4. **Set up the Vercel Toolbar** (if not already present):
    - Run `pnpm i @vercel/toolbar`
@@ -101,13 +101,13 @@ Check the project state to adapt commands and decide which steps you can skip:
 
 ## Pull environment variables
 
-`vercel env pull` writes the Development credentials to `.env.local`: the Vercel OIDC token that `vercelAdapter` uses locally (deployments receive it automatically, [Getting started](https://vercel.com/docs/flags/vercel-flags/quickstart#pull-local-openid-connect-credentials)) and the Development `FLAGS_SECRET` for Flags Explorer and overrides. Run it when:
+`vercel env pull --non-interactive` writes the Development credentials to `.env.local`: the Vercel OIDC token that `vercelAdapter` uses locally (deployments receive it automatically, [Getting started](https://vercel.com/docs/flags/vercel-flags/quickstart#pull-local-openid-connect-credentials)) and the Development `FLAGS_SECRET` for Flags Explorer and overrides. Do not read `.env.local` contents into context. If `.env.local` already exists and was not created by Vercel CLI, `vercel env pull --non-interactive` stops with `env_file_exists`; ask the user before passing `--yes` to overwrite (overwriting replaces matching Vercel Development variables and reformats the file while keeping local-only keys) or pulling to a separate file. Run it when:
 
-- `.env.local` lacks `VERCEL_OIDC_TOKEN=` (or a `FLAGS=` SDK key)
+- setting up the SDK for the first time, or `.env.local` does not exist yet
 - you created the project's first flag; activating Vercel Flags creates a `FLAGS_SECRET` per environment
 - local evaluation fails with an authentication error; the SDK refreshes an expired token through the linked project, re-pulling is the fallback
 
-Use SDK keys (`FLAGS`) for apps outside Vercel or to select an environment explicitly ([SDK Keys](https://vercel.com/docs/flags/vercel-flags/dashboard/sdk-keys)). To read another same-team project's flags on Vercel, use [Project Connections](references/providers.md#project-connections) with your project's OIDC token. If `FLAGS_SECRET` is still missing after the pull, generate it per [FLAGS_SECRET](#flags_secret).
+Use SDK keys (`FLAGS`) for apps outside Vercel or to select an environment explicitly ([SDK Keys](https://vercel.com/docs/flags/vercel-flags/dashboard/sdk-keys)). To read another same-team project's flags on Vercel, use [Project Connections](references/providers.md#project-connections) with your project's OIDC token. If the project needs a `FLAGS_SECRET` and it is still missing after the pull, generate it per [FLAGS_SECRET](#flags_secret).
 
 ## Create a flag
 
@@ -116,7 +116,6 @@ When a user asks you to create or add a feature flag that does not exist on Verc
 ### Before you start
 
 - Complete [Set up the SDK](#set-up-the-sdk) first if packages, Vercel link, `.env.local`, Toolbar, `flags.ts`, or Flags Explorer are missing. Skip steps that are already done.
-- Does `.env.local` contain `VERCEL_OIDC_TOKEN=`? → Env vars already pulled; see [Pull environment variables](#pull-environment-variables) if local evaluation fails with an authentication error.
 - Does `flags.ts` (or `lib/flags.ts`, `src/flags.ts`) exist? → Add to it rather than creating from scratch.
 
 ### Steps
@@ -154,7 +153,7 @@ Use this flow when the flag was created in the dashboard or by someone else, for
 
 1. **Ensure the SDK is set up**: Follow [Set up the SDK](#set-up-the-sdk) if needed.
 2. **Read the definition**: Run `vercel flags inspect <flag-key>`. Note the kind, the variants (value and label), the description, and what each environment serves.
-3. **Pull environment variables**: If `.env.local` lacks `VERCEL_OIDC_TOKEN=`, follow [Pull environment variables](#pull-environment-variables).
+3. **Pull environment variables**: If `.env.local` is missing, this is the first time pulling Vercel credentials for the project, or local evaluation fails with an authentication error, follow [Pull environment variables](#pull-environment-variables).
 4. **Declare the flag**: Add it to `flags.ts` with `vercelAdapter`. Map the `inspect` output:
    - `key`: the flag key exactly as printed
    - kind → type parameter: `boolean` → `flag<boolean>`, `string` → `flag<string>`, `number` → `flag<number>`, `json` → `flag<YourType>`
@@ -341,7 +340,7 @@ export const handle = createHandle({ flags });
 
 ## FLAGS_SECRET
 
-Optional on Vercel with `flags` 4.5.0 or later: Flags Explorer, overrides and precompute work without it when the project exposes the system environment variables. Still needed outside Vercel, for a prebuilt deployment (`vercel build` and `vercel deploy --prebuilt`), for precompute codes that must be valid in another deployment, and for `encryptOverrides` in tests. Vercel Flags activation creates a value per environment. Preserve existing values; do not rotate them during ordinary SDK setup. A missing local value does not mean the remote value is missing: check the target environment first, then follow [Pull environment variables](#pull-environment-variables) for Development.
+Optional on Vercel with `flags` 4.5.0 or later: Flags Explorer, overrides and precompute work without it when the project exposes the system environment variables. Still needed outside Vercel, for a prebuilt deployment (`vercel build` and `vercel deploy --prebuilt`), for precompute codes that must be valid in another deployment, and for `encryptOverrides` in tests. Vercel Flags activation creates a value per environment. Preserve existing values; do not rotate them during ordinary SDK setup. A missing local value does not mean the remote value is missing: check the target environment with `vercel env ls --environment <target>` (table output only, without `--json` and without reading `.env.local`), then follow [Pull environment variables](#pull-environment-variables) for Development.
 
 Only generate a secret for an environment where it is absent. Use 32 cryptographically random bytes, base64-encoded, with a distinct value per environment. Mark Preview and Production values Sensitive. Send generated values directly to storage, such as stdin for `vercel env add`; do not print them to terminal output, logs, or chat, or embed them in command arguments.
 

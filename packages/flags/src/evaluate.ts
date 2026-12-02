@@ -1,7 +1,8 @@
 import type { Flag, FlagRequest } from './flag-types';
 import { isFrameworkSignal } from './lib/framework';
+import { logEvaluation, setEvaluationError } from './lib/logging';
 import { internalReportValue, reportValue } from './lib/report-value';
-import { setSpanAttribute, trace } from './lib/tracing';
+import { setSpanAttribute, setSpanError, trace } from './lib/tracing';
 import { type RequestScope, runtime } from './runtime';
 import type {
   Adapter,
@@ -185,7 +186,10 @@ async function applyResult<ValueType>(args: {
   >(
     (value) => {
       if (value !== undefined) return value;
-      if (definition.defaultValue !== undefined) return definition.defaultValue;
+      if (definition.defaultValue !== undefined) {
+        setSpanAttribute('method', 'fallback');
+        return definition.defaultValue;
+      }
       throw new Error(
         `flags: Flag "${definition.key}" must have a defaultValue or a decide function that returns a value`,
       );
@@ -195,6 +199,10 @@ async function applyResult<ValueType>(args: {
 
       // try to recover if defaultValue is set
       if (definition.defaultValue !== undefined) {
+        setSpanAttribute('method', 'fallback');
+        setSpanAttribute('error.type', 'general');
+        setSpanError(error);
+        setEvaluationError();
         if (process.env.NODE_ENV === 'development') {
           console.info(
             `flags: Flag "${definition.key}" is falling back to its defaultValue`,
@@ -454,17 +462,23 @@ async function evaluateImpl(
 
               await Promise.all(
                 list.map(async ({ name, flagFn }) => {
-                  valuesByName[name] = await applyResult({
-                    definition: flagFn,
-                    scope,
-                    entitiesKey,
-                    entities,
-                    overrides,
-                    produce: () => {
-                      if (bulkError) throw bulkError;
-                      return bulkResult![flagFn.key];
-                    },
-                  });
+                  valuesByName[name] = await logEvaluation(
+                    flagFn.key,
+                    flagFn.options,
+                    isFrameworkSignal,
+                    () =>
+                      applyResult({
+                        definition: flagFn,
+                        scope,
+                        entitiesKey,
+                        entities,
+                        overrides,
+                        produce: () => {
+                          if (bulkError) throw bulkError;
+                          return bulkResult![flagFn.key];
+                        },
+                      }),
+                  );
                 }),
               );
 

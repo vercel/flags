@@ -15,6 +15,8 @@ See [flags-sdk.dev](https://flags-sdk.dev/) for full docs and examples.
 
 > This is version 5, a prerelease (`npm install flags@standard`). See [Upgrading from v4](#upgrading-from-v4).
 
+To emit OpenTelemetry `feature_flag.evaluation` log records, install `@opentelemetry/api-logs` and pass a `LoggerProvider` to `setLoggerProvider` from `flags`. Records include the flag key, a uniquely matched labeled variant when available, or a generic error type for failed evaluations. Flag values and evaluation context are not logged.
+
 ## Installation
 
 Install `flags` and the package of your framework:

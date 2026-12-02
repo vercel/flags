@@ -2,12 +2,20 @@
   "name": "@flags-sdk/sveltekit",
   "description": "The SvelteKit integration of the Flags SDK",
   "version": "0.1.0-standard.1",
+  "keywords": [
+    "sveltekit",
+    "svelte",
+    "flags",
+    "flags sdk",
+    "feature flags"
+  ],
   "license": "MIT",
   "author": "Dominik Ferber <dominik@vercel.com>",
   "homepage": "https://flags-sdk.dev",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vercel/flags.git"
+    "url": "git+https://github.com/vercel/flags.git",
+    "directory": "packages/framework-sveltekit"
   },
   "bugs": {
     "url": "https://github.com/vercel/flags/issues"

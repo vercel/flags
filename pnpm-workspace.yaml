@@ -49,16 +49,20 @@ overrides:
   "brace-expansion@2": "^2.1.7"
   "browserslist": "^4.28.7"
   "cookie@<0.7": "^0.7.2"
+  "cross-spawn@7": "^7.1.0"
   "devalue": "^5.9.3"
   "fflate@0.8": "^0.8.3"
-  "follow-redirects": "^1.16.1"
+  "follow-redirects": "^1.16.3"
+  "glob@>=9 <14.0.6": "^14.0.6"
   "image-size": "^2.0.3"
   "katex": "^0.18.2"
   "launch-editor": "^2.14.2"
+  "minimatch@>=7 <11.0.8": "^11.0.8"
   "postcss-selector-parser": "^7.1.6"
   "sharp": "^0.35.5"
   "shell-quote": "^1.11.0"
   "source-map-js": "^1.2.2"
+  "tar": "^8.0.2"
 
   # Remove unpatched sprintf-js; the js-yaml CLI patch supports argparse 2.
   "js-yaml@3>argparse": "^2.0.1"
@@ -78,3 +82,15 @@ overrides:
 
 patchedDependencies:
   js-yaml@3.15.2: patches/js-yaml@3.15.2.patch
+
+# next-themes imports React types but does not declare @types/react, so its
+# types depended on pnpm's hoisted @types/react. A restored Vercel build cache
+# from a lockfile with another @types/react version can leave that hoisted
+# link out, and then ThemeProviderProps has no `children`.
+packageExtensions:
+  next-themes:
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true

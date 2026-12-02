@@ -2,7 +2,15 @@ import { IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import type { NextApiRequestCookies } from 'next/dist/server/api-utils';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import {
   type Adapter,
   clearDedupeCacheForCurrentRequest,
@@ -11,6 +19,7 @@ import {
   evaluate,
   flag,
   precompute,
+  setLoggerProvider,
   setTracerProvider,
 } from './index';
 
@@ -1310,12 +1319,19 @@ describe('tracing', () => {
   // registered tracer doesn't leak into other test files.
   const traceSymbol = Symbol.for('flags:global-trace');
   const previousTraceProvider = Reflect.get(globalThis, traceSymbol);
+  const loggerSymbol = Symbol.for('flags:global-logger');
+  const previousLogger = Reflect.get(globalThis, loggerSymbol);
 
   afterEach(() => {
     if (previousTraceProvider === undefined) {
       Reflect.deleteProperty(globalThis, traceSymbol);
     } else {
       Reflect.set(globalThis, traceSymbol, previousTraceProvider);
+    }
+    if (previousLogger === undefined) {
+      Reflect.deleteProperty(globalThis, loggerSymbol);
+    } else {
+      Reflect.set(globalThis, loggerSymbol, previousLogger);
     }
     if (previousRequestContext === undefined) {
       Reflect.deleteProperty(globalThis, requestContextSymbol);
@@ -1360,6 +1376,19 @@ describe('tracing', () => {
     return spans;
   }
 
+  function recordEvents() {
+    const events: {
+      eventName?: string;
+      attributes?: Record<string, unknown>;
+    }[] = [];
+    setLoggerProvider({
+      getLogger: () => ({
+        emit: (event: (typeof events)[number]) => events.push(event),
+      }),
+    } as any);
+    return events;
+  }
+
   function makeBulkAdapter<V>(opts: {
     bulkDecide: Adapter<V, any>['bulkDecide'];
   }) {
@@ -1373,6 +1402,144 @@ describe('tracing', () => {
       bulkDecide: opts.bulkDecide,
     });
   }
+
+  it('logs direct results and failures without a tracer', async () => {
+    const a = flag<string>({
+      key: 'a',
+      options: [{ value: 'on', label: 'Enabled' }],
+      decide: () => 'on',
+    });
+    const bad = flag<string>({
+      key: 'bad',
+      decide: () => {
+        throw new Error('boom');
+      },
+    });
+    const events = recordEvents();
+    const headers = new Headers();
+    mocks.headers.mockReturnValueOnce(headers).mockReturnValueOnce(headers);
+
+    await a();
+    await a();
+    mocks.headers.mockReturnValueOnce(new Headers());
+    await expect(bad()).rejects.toThrow('boom');
+
+    expect(events.map((event) => [event.eventName, event.attributes])).toEqual([
+      [
+        'feature_flag.evaluation',
+        { 'feature_flag.key': 'a', 'feature_flag.result.variant': 'Enabled' },
+      ],
+      [
+        'feature_flag.evaluation',
+        { 'feature_flag.key': 'a', 'feature_flag.result.variant': 'Enabled' },
+      ],
+      [
+        'feature_flag.evaluation',
+        { 'feature_flag.key': 'bad', 'error.type': 'general' },
+      ],
+    ]);
+  });
+
+  it('logs an error when a flag falls back to its defaultValue', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const failing = flag<string>({
+      key: 'failing',
+      defaultValue: 'off',
+      options: [{ value: 'off', label: 'Disabled' }],
+      decide: () => {
+        throw new Error('provider down');
+      },
+    });
+    const missing = flag<string>({
+      key: 'missing',
+      defaultValue: 'off',
+      options: [{ value: 'off', label: 'Disabled' }],
+      decide: () => undefined as unknown as string,
+    });
+    const events = recordEvents();
+    const headers = new Headers();
+    mocks.headers.mockReturnValue(headers);
+    onTestFinished(() => {
+      mocks.headers.mockReset();
+      mocks.headers.mockImplementation(() => new Headers());
+    });
+
+    await expect(failing()).resolves.toBe('off');
+    await expect(failing()).resolves.toBe('off');
+    await expect(missing()).resolves.toBe('off');
+
+    expect(events.map((event) => event.attributes)).toEqual([
+      {
+        'feature_flag.key': 'failing',
+        'feature_flag.result.variant': 'Disabled',
+        'error.type': 'general',
+        'feature_flag.result.reason': 'error',
+      },
+      {
+        'feature_flag.key': 'failing',
+        'feature_flag.result.variant': 'Disabled',
+      },
+      {
+        'feature_flag.key': 'missing',
+        'feature_flag.result.variant': 'Disabled',
+      },
+    ]);
+  });
+
+  it('logs an error for each flag when bulkDecide rejects and flags fall back', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const adapter = makeBulkAdapter<string>({
+      bulkDecide: vi.fn().mockRejectedValue(new Error('bulk down')),
+    });
+    const a = flag<string>({ key: 'a', adapter: adapter(), defaultValue: 'x' });
+    const b = flag<string>({ key: 'b', adapter: adapter(), defaultValue: 'y' });
+    const events = recordEvents();
+    mocks.headers.mockReturnValueOnce(new Headers());
+
+    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'x', b: 'y' });
+
+    expect(events.map((event) => event.attributes)).toEqual([
+      {
+        'feature_flag.key': 'a',
+        'error.type': 'general',
+        'feature_flag.result.reason': 'error',
+      },
+      {
+        'feature_flag.key': 'b',
+        'error.type': 'general',
+        'feature_flag.result.reason': 'error',
+      },
+    ]);
+  });
+
+  it('logs each bulk result without a flag span', async () => {
+    const adapter = makeBulkAdapter<string>({
+      bulkDecide: vi.fn().mockResolvedValue({ a: 'on' }),
+    });
+    const a = flag<string>({
+      key: 'a',
+      adapter: adapter(),
+      options: [{ value: 'on', label: 'Enabled' }],
+    });
+    const b = flag<string>({
+      key: 'b',
+      adapter: adapter(),
+      defaultValue: 'off',
+    });
+    const events = recordEvents();
+    const spans = recordSpans();
+    mocks.headers.mockReturnValueOnce(new Headers());
+
+    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'on', b: 'off' });
+
+    expect(events.map((event) => event.attributes)).toEqual([
+      { 'feature_flag.key': 'a', 'feature_flag.result.variant': 'Enabled' },
+      { 'feature_flag.key': 'b' },
+    ]);
+    expect(spans.filter((span) => span.name === 'flag')).toHaveLength(0);
+  });
 
   it('emits an evaluate span and a batch span with aggregate attributes', async () => {
     const adapter = makeBulkAdapter<string>({
@@ -1388,6 +1555,7 @@ describe('tracing', () => {
     const evaluateSpan = spans.find((s) => s.name === 'evaluate');
     expect(evaluateSpan).toBeDefined();
     expect(evaluateSpan!.attributes.flagCount).toBe(2);
+    expect(evaluateSpan!.attributes).not.toHaveProperty('feature_flag.key');
     expect(evaluateSpan!.ended).toBe(true);
 
     const batchSpans = spans.filter((s) => s.name === 'batch');
@@ -1400,6 +1568,10 @@ describe('tracing', () => {
       overrideCount: 0,
       decidedCount: 2,
     });
+    expect(batchSpan!.attributes).not.toHaveProperty('feature_flag.key');
+    expect(batchSpan!.attributes).not.toHaveProperty(
+      'feature_flag.result.variant',
+    );
     expect(typeof batchSpan!.attributes.adapterId).toBe('string');
     expect(batchSpan!.ended).toBe(true);
 
@@ -1410,7 +1582,11 @@ describe('tracing', () => {
   });
 
   it('keeps the per-flag `flag` span for standalone (non-bulkable) flags', async () => {
-    const a = flag<string>({ key: 'a', decide: () => 'inline' });
+    const a = flag<string>({
+      key: 'a',
+      options: [{ value: 'inline', label: 'Inline' }],
+      decide: () => 'inline',
+    });
 
     const spans = recordSpans();
     mocks.headers.mockReturnValueOnce(new Headers());
@@ -1419,7 +1595,11 @@ describe('tracing', () => {
     expect(spans.some((s) => s.name === 'evaluate')).toBe(true);
     expect(spans.some((s) => s.name === 'batch')).toBe(false);
     // standalone flags resolve via `flagFn()`, which still emits a `flag` span
-    expect(spans.some((s) => s.name === 'flag')).toBe(true);
+    expect(spans.find((s) => s.name === 'flag')?.attributes).toMatchObject({
+      key: 'a',
+      'feature_flag.key': 'a',
+      'feature_flag.result.variant': 'Inline',
+    });
   });
 
   it('counts overrides separately from decided flags on the batch span', async () => {
@@ -1464,13 +1644,121 @@ describe('tracing', () => {
     expect(flagSpan).toBeDefined();
     expect(flagSpan!.attributes).toMatchObject({
       key: 'my-flag',
+      'feature_flag.key': 'my-flag',
       method: 'decided',
     });
+    expect(flagSpan!.attributes).not.toHaveProperty(
+      'feature_flag.result.value',
+    );
     expect(flagSpan!.ended).toBe(true);
   });
 
+  it('records a variant only for a unique labeled primitive option', async () => {
+    const labeled = flag<string>({
+      key: 'labeled',
+      options: [{ value: 'on', label: 'Enabled' }],
+      decide: () => 'on',
+    });
+    const unlabeled = flag<string>({
+      key: 'unlabeled',
+      options: ['on'],
+      decide: () => 'on',
+    });
+    const unmatched = flag<string>({
+      key: 'unmatched',
+      options: [{ value: 'off', label: 'Disabled' }],
+      decide: () => 'on',
+    });
+    const falseValue = flag<boolean>({
+      key: 'false',
+      options: [{ value: false, label: 'Disabled' }],
+      decide: () => false,
+    });
+    const duplicate = flag<string>({
+      key: 'duplicate',
+      options: [
+        { value: 'on', label: 'Enabled' },
+        { value: 'on', label: 'Also enabled' },
+      ],
+      decide: () => 'on',
+    });
+    const object = flag<{ enabled: boolean }>({
+      key: 'object',
+      options: [{ value: { enabled: true }, label: 'Enabled' }],
+      decide: () => ({ enabled: true }),
+    });
+    const spans = recordSpans();
+
+    for (const f of [
+      labeled,
+      unlabeled,
+      unmatched,
+      falseValue,
+      duplicate,
+      object,
+    ]) {
+      mocks.headers.mockReturnValueOnce(new Headers());
+      await f();
+    }
+
+    expect(
+      spans
+        .filter((span) => span.name === 'flag')
+        .map((span) => span.attributes['feature_flag.result.variant']),
+    ).toEqual([
+      'Enabled',
+      undefined,
+      undefined,
+      'Disabled',
+      undefined,
+      undefined,
+    ]);
+    expect(
+      spans.every(
+        (span) => !Object.hasOwn(span.attributes, 'feature_flag.result.value'),
+      ),
+    ).toBe(true);
+  });
+
+  it('records a labeled default and no variant for a failed evaluation', async () => {
+    const fallback = flag<string>({
+      key: 'fallback',
+      defaultValue: 'off',
+      options: [{ value: 'off', label: 'Disabled' }],
+      decide: () => undefined as any,
+    });
+    const failure = flag<string>({
+      key: 'failure',
+      options: [{ value: 'on', label: 'Enabled' }],
+      decide: () => {
+        throw new Error('boom');
+      },
+    });
+    const spans = recordSpans();
+
+    mocks.headers.mockReturnValueOnce(new Headers());
+    await expect(fallback()).resolves.toBe('off');
+    mocks.headers.mockReturnValueOnce(new Headers());
+    await expect(failure()).rejects.toThrow('boom');
+
+    expect(spans[0]!.attributes['feature_flag.result.variant']).toBe(
+      'Disabled',
+    );
+    expect(spans[1]!.attributes).toMatchObject({
+      key: 'failure',
+      'feature_flag.key': 'failure',
+    });
+    expect(spans[1]!.attributes).not.toHaveProperty(
+      'feature_flag.result.variant',
+    );
+  });
+
   it('records method "override" on the flag span when an override is set', async () => {
-    const a = flag<string>({ key: 'my-flag', decide: () => 'value' });
+    const a = flag<string>({
+      key: 'my-flag',
+      options: [{ value: 'forced', label: 'Forced' }],
+      decide: () => 'value',
+    });
 
     const override = await encryptOverrides({ 'my-flag': 'forced' });
     const cookieMock = vi.fn((name: string) =>
@@ -1487,7 +1775,100 @@ describe('tracing', () => {
     const flagSpan = spans.find((s) => s.name === 'flag');
     expect(flagSpan!.attributes).toMatchObject({
       key: 'my-flag',
+      'feature_flag.key': 'my-flag',
+      'feature_flag.result.variant': 'Forced',
       method: 'override',
+    });
+  });
+
+  it('records an error on the flag span when it falls back to its defaultValue', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const a = flag<string>({
+      key: 'my-flag',
+      defaultValue: 'off',
+      decide: () => {
+        throw new Error('provider down');
+      },
+    });
+
+    const spans = recordSpans();
+    mocks.headers.mockReturnValueOnce(new Headers());
+    await expect(a()).resolves.toBe('off');
+
+    const flagSpan = spans.find((s) => s.name === 'flag');
+    expect(flagSpan!.attributes).toMatchObject({
+      key: 'my-flag',
+      method: 'fallback',
+      'error.type': 'general',
+    });
+    expect(flagSpan!.status).toEqual({ code: 2, message: 'provider down' });
+    expect(flagSpan!.ended).toBe(true);
+  });
+
+  it('records method "fallback" without an error when decide returns undefined', async () => {
+    const a = flag<string>({
+      key: 'my-flag',
+      defaultValue: 'off',
+      decide: () => undefined as unknown as string,
+    });
+
+    const spans = recordSpans();
+    mocks.headers.mockReturnValueOnce(new Headers());
+    await expect(a()).resolves.toBe('off');
+
+    const flagSpan = spans.find((s) => s.name === 'flag');
+    expect(flagSpan!.attributes).toMatchObject({ method: 'fallback' });
+    expect(flagSpan!.attributes).not.toHaveProperty('error.type');
+    expect(flagSpan!.status).toEqual({ code: 1 });
+  });
+
+  it('keeps a cached fallback value Ok on a repeated call', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const a = flag<string>({
+      key: 'my-flag',
+      defaultValue: 'off',
+      decide: () => {
+        throw new Error('provider down');
+      },
+    });
+
+    const spans = recordSpans();
+    const headers = new Headers();
+    mocks.headers.mockReturnValueOnce(headers).mockReturnValueOnce(headers);
+    await a();
+    await a();
+
+    const flagSpans = spans.filter((s) => s.name === 'flag');
+    expect(flagSpans.map((s) => s.attributes.method)).toEqual([
+      'fallback',
+      'cached',
+    ]);
+    expect(flagSpans.map((s) => s.status?.code)).toEqual([2, 1]);
+  });
+
+  it('records an error on the batch span when bulkDecide rejects and flags fall back', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const adapter = makeBulkAdapter<string>({
+      bulkDecide: vi.fn().mockRejectedValue(new Error('bulk down')),
+    });
+    const a = flag<string>({ key: 'a', adapter: adapter(), defaultValue: 'x' });
+    const b = flag<string>({ key: 'b', adapter: adapter(), defaultValue: 'y' });
+
+    const spans = recordSpans();
+    mocks.headers.mockReturnValueOnce(new Headers());
+    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'x', b: 'y' });
+
+    const batch = spans.find((s) => s.name === 'batch');
+    expect(batch!.attributes).toMatchObject({
+      method: 'bulk',
+      'error.type': 'general',
+    });
+    expect(batch!.status).toEqual({ code: 2, message: 'bulk down' });
+    expect(spans.find((s) => s.name === 'evaluate')!.status).toEqual({
+      code: 1,
     });
   });
 

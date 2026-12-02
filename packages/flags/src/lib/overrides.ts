@@ -3,6 +3,7 @@ import {
   isFlagOverridesFromPlatform,
   verifyFlagOverridesFromPlatform,
 } from './flag-overrides-platform';
+import { beforeSyncIO } from './framework';
 import { readFlagsSecret } from './vercel-platform';
 
 /**
@@ -73,6 +74,12 @@ export async function getOverrides(cookie: string | undefined) {
   if (typeof cookie !== 'string' || cookie === '') {
     return null;
   }
+  // Both kinds of token are checked against the clock on each use: the
+  // expiry of an encrypted token, and the signature and the expiry of a
+  // signed one. In a runtime prerender of Next.js the cookie is readable, and
+  // a read of the clock would abort the prerender, so the framework can
+  // suspend it here instead.
+  await beforeSyncIO();
   if (isFlagOverridesFromPlatform(cookie)) {
     // Not memoized, so a signed token stops working when it expires
     return (await verifyFlagOverridesFromPlatform(cookie)) ?? null;

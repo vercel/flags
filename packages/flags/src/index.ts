@@ -26,6 +26,7 @@ export {
 } from './lib/crypto';
 export { signOverrides } from './lib/flag-overrides-platform';
 export type { FrameworkBinding, FrameworkRequest } from './lib/framework';
+export { setLoggerProvider } from './lib/logging';
 export { mergeProviderData } from './lib/merge-provider-data';
 export { reportValue } from './lib/report-value';
 export { safeJsonStringify } from './lib/safe-json-stringify';

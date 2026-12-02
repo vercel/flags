@@ -1,0 +1,130 @@
+import { encryptOverrides, flag } from 'flags';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const secret = 'yuhyxaVI0Zue85SguKlMIUQojvJyBPzm95fFYvOa4Rc';
+
+const mocks = vi.hoisted(() => ({
+  /** What ran, in order */
+  order: [] as string[],
+  cookie: undefined as string | undefined,
+  io: vi.fn(async () => {}),
+}));
+
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({
+    get: (name: string) => {
+      if (name === 'vercel-flag-overrides' && mocks.cookie !== undefined) {
+        return { name, value: mocks.cookie };
+      }
+      return undefined;
+    },
+  }),
+}));
+
+vi.mock('next/navigation', () => ({
+  unstable_rethrow: () => {},
+}));
+
+vi.mock('next/cache', () => ({
+  io: () => mocks.io(),
+}));
+
+beforeEach(() => {
+  mocks.order.length = 0;
+  mocks.cookie = undefined;
+  mocks.io.mockReset();
+  mocks.io.mockImplementation(async () => {
+    mocks.order.push('io');
+  });
+  vi.stubEnv('FLAGS_SECRET', secret);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+function createFlag() {
+  return flag<boolean>({ key: 'io-flag', decide: () => false });
+}
+
+describe('a flag with an override cookie in the App Router', () => {
+  it('awaits io() before it reads the clock', async () => {
+    mocks.cookie = await encryptOverrides({ 'io-flag': true }, secret);
+    const ioFlag = createFlag();
+    const now = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      mocks.order.push('clock');
+      return now();
+    });
+
+    await expect(ioFlag()).resolves.toBe(true);
+
+    expect(mocks.io).toHaveBeenCalledTimes(1);
+    expect(mocks.order[0]).toBe('io');
+    expect(mocks.order).toContain('clock');
+  });
+
+  it('does not resolve while io() is pending', async () => {
+    // In a runtime prerender, io() does not resolve
+    mocks.io.mockImplementation(() => new Promise<void>(() => {}));
+    mocks.cookie = await encryptOverrides({ 'io-flag': true }, secret);
+    const ioFlag = createFlag();
+    const settled = vi.fn();
+
+    ioFlag().then(settled, settled);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(mocks.io).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
+  });
+
+  it('does not call io() without an override cookie', async () => {
+    const ioFlag = createFlag();
+
+    await expect(ioFlag()).resolves.toBe(false);
+
+    expect(mocks.io).not.toHaveBeenCalled();
+  });
+});
+
+describe('beforeSyncIO of the binding', () => {
+  /** The binding with a new module state, as in a new process */
+  async function loadBinding(cache: Record<string, unknown>) {
+    vi.resetModules();
+    vi.doMock('next/cache', () => cache);
+    const { binding } = await import('./binding');
+    return binding;
+  }
+
+  afterEach(() => {
+    vi.doUnmock('next/cache');
+  });
+
+  it('does nothing before the request was read', async () => {
+    const binding = await loadBinding({ io: mocks.io });
+
+    await binding.beforeSyncIO?.();
+
+    expect(mocks.io).not.toHaveBeenCalled();
+  });
+
+  it('calls io() after the request was read', async () => {
+    const binding = await loadBinding({ io: mocks.io });
+
+    await binding.getRequest();
+    await binding.beforeSyncIO?.();
+
+    expect(mocks.io).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing in Next.js before 16.3.0, which has no io()', async () => {
+    const binding = await loadBinding({ io: undefined });
+
+    await binding.getRequest();
+    await binding.beforeSyncIO?.();
+
+    expect(mocks.io).not.toHaveBeenCalled();
+  });
+});

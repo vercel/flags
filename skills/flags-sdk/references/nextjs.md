@@ -177,7 +177,7 @@ Keep pages static while using feature flags. Proxy evaluates flags and encodes r
 
 ### Prerequisites
 
-Ensure `FLAGS_SECRET` is configured using [FLAGS_SECRET](../SKILL.md#flags_secret). Reuse existing values; generate one only for an environment where it is absent.
+On Vercel with `flags` 4.5.0 or later, precompute can work without `FLAGS_SECRET`. Check the conditions in [FLAGS_SECRET](../SKILL.md#flags_secret) before you add one. Reuse existing values; generate one only for an environment where it is absent.
 
 ### Step 1: Create flag group
 
