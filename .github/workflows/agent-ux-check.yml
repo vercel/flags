@@ -1,0 +1,120 @@
+name: Agent-UX Check
+
+permissions:
+  contents: read
+  checks: write
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'skills/**'
+      - 'packages/flags/**'
+      - 'packages/adapter-vercel/**'
+      - 'packages/vercel-flags-core/**'
+      - 'packages/prepare-flags-definitions/**'
+      - 'packages/framework-*/**'
+      - 'scripts/check-agent-ux*'
+      - '.github/workflows/agent-ux-check.yml'
+
+concurrency:
+  group: agent-ux-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  agent-ux:
+    name: "Agent-UX Check"
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+
+      - name: Run Agent-UX check tests
+        run: node --test scripts/check-agent-ux.test.mjs
+
+      - name: Run Agent-UX check
+        id: check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e
+          node scripts/check-agent-ux.mjs \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --json \
+            --report-file "$RUNNER_TEMP/agent-ux-summary.md" \
+            > "$RUNNER_TEMP/agent-ux-report.json"
+          exit_code=$?
+          echo "exit_code=$exit_code" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/agent-ux-summary.md"
+          exit "$exit_code"
+
+      - name: Publish Check Run
+        if: always() && github.event.pull_request.head.repo.id == github.event.repository.id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPORT_JSON: ${{ runner.temp }}/agent-ux-report.json
+          SUMMARY_MD: ${{ runner.temp }}/agent-ux-summary.md
+        run: |
+          node - <<'EOF'
+          import { execFileSync } from 'node:child_process';
+          import { existsSync, readFileSync } from 'node:fs';
+
+          const reportPath = process.env.REPORT_JSON;
+          const summaryPath = process.env.SUMMARY_MD;
+          if (!existsSync(reportPath) || !existsSync(summaryPath)) {
+            process.exit(0);
+          }
+
+          const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+          const summary = readFileSync(summaryPath, 'utf8');
+          const conclusion =
+            report.errorCount > 0
+              ? 'failure'
+              : report.warningCount > 0
+                ? 'neutral'
+                : 'success';
+
+          let title = 'No Agent-UX issues detected';
+          if (report.errorCount > 0) {
+            title = `${report.errorCount} error(s), ${report.warningCount} warning(s)`;
+          } else if (report.warningCount > 0) {
+            title = `${report.warningCount} advisory warning(s)`;
+          } else if (report.recommendMysteryShopper) {
+            title = 'Passed — live agent dry-run recommended';
+          }
+
+          const payload = {
+            name: 'Agent-UX Review',
+            head_sha: process.env.HEAD_SHA,
+            status: 'completed',
+            conclusion,
+            output: {
+              title,
+              summary,
+            },
+          };
+
+          execFileSync(
+            'gh',
+            [
+              'api',
+              '--method',
+              'POST',
+              `repos/${process.env.GITHUB_REPOSITORY}/check-runs`,
+              '--input',
+              '-',
+            ],
+            { input: JSON.stringify(payload), stdio: 'inherit' },
+          );
+          EOF
