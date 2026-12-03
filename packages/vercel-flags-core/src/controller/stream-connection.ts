@@ -156,16 +156,16 @@ export async function connectStream(
           'User-Agent': `VercelFlagsCore/${version}`,
           'X-Retry-Attempt': String(retryCount),
         };
-        // The stream is long-lived NDJSON; the server flushes the compressor
-        // after every message. Bun's fetch negotiates br/gzip by default but
-        // its streaming decoder withholds small decoded output until more
-        // compressed input arrives, so a small first datafile never surfaces
-        // and init times out. Request an uncompressed body on Bun; the stream
-        // carries one datafile plus tiny pings, so compression gains little.
-        // See https://github.com/oven-sh/bun/issues/41439
-        if (isBun()) {
-          headers['Accept-Encoding'] = 'identity';
-        }
+        // The server gzips the stream when asked, as one self-contained gzip
+        // member per message, flushed after every message. Ask for gzip only
+        // (not br/deflate, which undici would otherwise offer) so the response
+        // is decoded incrementally, message by message.
+        //
+        // Bun is the exception: its streaming gzip decoder withholds small
+        // decoded output until more compressed input arrives, so a small first
+        // datafile never surfaces and init times out. Request an uncompressed
+        // body there. See https://github.com/oven-sh/bun/issues/41439
+        headers['Accept-Encoding'] = isBun() ? 'identity' : 'gzip';
         const vercelEnv = process.env.VERCEL_ENV;
         if (vercelEnv) {
           headers['X-Vercel-Env'] = vercelEnv;
