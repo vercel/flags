@@ -269,6 +269,7 @@ export const showBanner = flag({
 
 - A source module exports `adapter`, and `getEvaluationContext` if the adapter needs an evaluation context. It exports nothing else. The manifest fails with an error for other exports.
 - The source name has no dot, e.g. `flags/sources/shop.ts`. Other files in the directory, e.g. `shop.test.ts`, are not sources. Two files with the same source name, e.g. `flags/sources/shop.ts` and `src/flags/sources/shop.ts`, fail the build.
+- Two source modules with the same exports, e.g. the same shared adapter without `getEvaluationContext`, are one source: the manifest can not tell which flags belong to which name, and fails with an error. Keep one of them, or give each its own exports.
 - The SDK calls `getEvaluationContext({ request })` one time for each request and source. All flags of the source share the result, and the adapter receives it as `entities`.
 - `request` has the same shape in each framework: `headers`, `cookies`, and `url` (if the framework gives it).
 - Without `getEvaluationContext`, the evaluation context is `undefined`.

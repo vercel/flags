@@ -197,6 +197,33 @@ describe('the manifest with source modules', () => {
     );
   });
 
+  it('throws for two source modules with the same exports', () => {
+    // E.g. two modules which export the same shared adapter, without
+    // getEvaluationContext: one source, which the manifest can not name
+    expect(() =>
+      createManifest([
+        { id: 'flags/sources/marketing.ts', exports: { ...plain } },
+        { id: 'flags/sources/shop.ts', exports: { ...plain } },
+      ]),
+    ).toThrow(
+      'flags: flags/sources/marketing.ts and flags/sources/shop.ts have the same exports, so they are one source, and the manifest can not tell which flags belong to "marketing" and which to "shop". Keep one of them, or give each its own exports, e.g. its own getEvaluationContext.',
+    );
+  });
+
+  it('takes two source modules with the same adapter and different contexts', () => {
+    const manifest = createManifest([
+      {
+        id: 'flags/sources/marketing.ts',
+        exports: { ...plain, getEvaluationContext: () => ({ team: 'm' }) },
+      },
+      {
+        id: 'flags/sources/shop.ts',
+        exports: { ...plain, getEvaluationContext: () => ({ team: 's' }) },
+      },
+    ]);
+    expect(Object.keys(manifest.sources)).toEqual(['marketing', 'shop']);
+  });
+
   it('throws for two source modules with the same name', () => {
     expect(() =>
       createManifest([
