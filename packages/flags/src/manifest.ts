@@ -17,6 +17,7 @@ import {
   isSource,
   sourceModuleExports,
   sourceOf,
+  staticOriginOf,
 } from './source';
 
 /**
@@ -88,10 +89,21 @@ export interface FlagManifestDefinition {
    */
   readonly source?: string;
   /**
+   * Where the flag is managed, if it is not the `origin` of its source: the
+   * origin of the flag itself, or of each flag of its source.
+   */
+  readonly origin?: FlagManifestOrigin;
+  /**
    * The exports which declare the flag. Usually one.
    */
   readonly declarations: readonly FlagDeclaration[];
 }
+
+/**
+ * Where flags are managed: a URL, or an object such as
+ * `{ provider: 'vercel', projectId }`.
+ */
+export type FlagManifestOrigin = string | Readonly<Record<string, unknown>>;
 
 /**
  * A source of the flags: a source module, e.g. `flags/sources/shop.ts`.
@@ -101,6 +113,11 @@ export interface FlagManifestSource {
    * The path of the source module, relative to the project.
    */
   readonly module: string;
+  /**
+   * Where the flags of the source are managed, if it is the same for each
+   * flag. The origin of a flag is its `origin`, else this one.
+   */
+  readonly origin?: FlagManifestOrigin;
 }
 
 export interface FlagsManifest {
@@ -126,6 +143,7 @@ interface ExportedFlag {
   readonly description?: unknown;
   readonly source?: unknown;
   readonly type?: unknown;
+  readonly origin?: unknown;
 }
 
 /**
@@ -241,6 +259,43 @@ function definitionOf(
       : {}),
     declaredInCode: true,
   };
+}
+
+function isOrigin(value: unknown): value is FlagManifestOrigin {
+  return (
+    typeof value === 'string' ||
+    (typeof value === 'object' && value !== null && !Array.isArray(value))
+  );
+}
+
+/**
+ * The origin of a flag of a source for its definition: the origin of the
+ * flag, unless it is the origin of its source, which `sources` has.
+ */
+function originOfDefinition(
+  flag: ExportedFlag,
+  where: string,
+  source: AnySource | undefined,
+): FlagManifestOrigin | undefined {
+  // Only for the flags of a source. The origin of an adapter can contain
+  // credentials, e.g. the SDK key of vercelAdapter, and the manifest of the
+  // build must not store them.
+  if (flag.origin === undefined || flag.source === undefined) {
+    return undefined;
+  }
+  if (!isOrigin(flag.origin)) {
+    throw new Error(
+      `flags: The origin of ${where} must be a string or an object.`,
+    );
+  }
+  const sourceOrigin = source ? staticOriginOf(source) : undefined;
+  if (
+    sourceOrigin !== undefined &&
+    stableStringify(sourceOrigin) === stableStringify(flag.origin)
+  ) {
+    return undefined;
+  }
+  return flag.origin;
 }
 
 /**
@@ -390,9 +445,15 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
         value.source === undefined
           ? undefined
           : namesOfSources.get(value.source as AnySource);
+      const origin = originOfDefinition(
+        value,
+        where,
+        sourceName === undefined ? undefined : sources.get(sourceName)?.source,
+      );
       const definition = {
         ...definitionOf(value, where),
         ...(sourceName === undefined ? {} : { source: sourceName }),
+        ...(origin === undefined ? {} : { origin }),
       };
       const declaration = { module: module.id, export: name };
       const existing = found.get(value.key);
@@ -423,7 +484,13 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
   const manifestSources = Object.fromEntries(
     [...sources]
       .sort(([a], [b]) => compare(a, b))
-      .map(([name, { id }]) => [name, { module: id }]),
+      .map(([name, { id, source }]) => {
+        const origin = staticOriginOf(source);
+        return [
+          name,
+          { module: id, ...(origin === undefined ? {} : { origin }) },
+        ];
+      }),
   );
   return { version: 1, sources: manifestSources, definitions };
 }
@@ -459,6 +526,12 @@ export function validateFlagsManifest(value: unknown): FlagsManifest {
     if (!isRecord(source) || typeof source.module !== 'string') {
       fail(`source "${name}" has no module.`);
     }
+    if (
+      (source as Record<string, unknown>).origin !== undefined &&
+      !isOrigin((source as Record<string, unknown>).origin)
+    ) {
+      fail(`the origin of source "${name}" must be a string or an object.`);
+    }
   }
   const keys = Object.keys(value.definitions);
   if (keys.some((key, i) => i > 0 && (keys[i - 1] as string) > key)) {
@@ -476,6 +549,9 @@ export function validateFlagsManifest(value: unknown): FlagsManifest {
     }
     if (definition.declaredInCode !== true) {
       fail(`flag "${key}" must have declaredInCode: true.`);
+    }
+    if (definition.origin !== undefined && !isOrigin(definition.origin)) {
+      fail(`the origin of flag "${key}" must be a string or an object.`);
     }
     if (
       definition.source !== undefined &&

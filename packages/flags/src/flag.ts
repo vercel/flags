@@ -15,7 +15,7 @@ import {
   resolveWithProvider,
   type SourceFlagType,
 } from './provider-evaluation';
-import { type Source, sourceOf } from './source';
+import { originOfSource, type Source, sourceOf } from './source';
 import type {
   Adapter,
   Decide,
@@ -76,6 +76,10 @@ function getOrigin<ValueType, EntitiesType>(
   definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
 ): string | Origin | undefined {
   if (definition.origin) return definition.origin;
+  // The origin of the source, e.g. the dashboard of its flags
+  if (definition.source) {
+    return originOfSource(definition.source, definition.key);
+  }
   if (typeof definition.adapter?.origin === 'function')
     return definition.adapter.origin(definition.key);
   return definition.adapter?.origin;

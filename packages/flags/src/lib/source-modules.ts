@@ -79,4 +79,5 @@ export function sourceNameOf(id: string): string | undefined {
 export const SOURCE_MODULE_EXPORTS: readonly string[] = [
   'provider',
   'getEvaluationContext',
+  'origin',
 ];

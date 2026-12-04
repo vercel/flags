@@ -2,6 +2,7 @@ import { inputKey } from './lib/input-key';
 import type { Provider } from './provider-types';
 import type { FlagsRequest } from './request';
 import type { RequestScope } from './runtime';
+import type { Origin } from './types';
 
 // All copies of the package in one process know the sources of each other,
 // e.g. the copies of the layers of Next.js.
@@ -44,6 +45,19 @@ export type GetEvaluationContext<EvaluationContext, Input = undefined> = (
 ) => EvaluationContext | undefined | PromiseLike<EvaluationContext | undefined>;
 
 /**
+ * Where the flags of a source are managed, e.g. the URL of the dashboard,
+ * or `{ provider: 'vercel', projectId }`. Flags Explorer links to it, and the
+ * manifest has it. A function gives the origin of each flag by its key.
+ *
+ * The origin is public information: do not put credentials into it, e.g. an
+ * SDK key, because the manifest of the build stores it.
+ */
+export type SourceOrigin =
+  | string
+  | Origin
+  | ((flagKey: string) => string | Origin | undefined);
+
+/**
  * The options of `defineSource`.
  */
 export interface SourceOptions<EvaluationContext, Input = undefined> {
@@ -62,6 +76,11 @@ export interface SourceOptions<EvaluationContext, Input = undefined> {
    * input can not be `undefined`, each call of a flag must give it.
    */
   getEvaluationContext?: GetEvaluationContext<EvaluationContext, Input>;
+  /**
+   * Where the flags of the source are managed, e.g. the URL of the
+   * dashboard. A flag with its own `origin` keeps it.
+   */
+  origin?: SourceOrigin;
 }
 
 /**
@@ -74,6 +93,7 @@ export interface Source<EvaluationContext = any, Input = undefined> {
   readonly getEvaluationContext:
     | GetEvaluationContext<EvaluationContext, Input>
     | undefined;
+  readonly origin: SourceOrigin | undefined;
 }
 
 /**
@@ -146,7 +166,19 @@ export function defineSource<EvaluationContext = undefined, Input = undefined>(
     );
   }
 
-  const source = { provider, getEvaluationContext };
+  const { origin } = options;
+  if (
+    origin !== undefined &&
+    typeof origin !== 'string' &&
+    typeof origin !== 'function' &&
+    (typeof origin !== 'object' || origin === null || Array.isArray(origin))
+  ) {
+    throw new TypeError(
+      'flags: The origin of a source must be a string, an object, or a function of the key of a flag.',
+    );
+  }
+
+  const source = { provider, getEvaluationContext, origin };
   Object.defineProperty(source, SOURCE, { value: true });
   return Object.freeze(source);
 }
@@ -188,14 +220,14 @@ export function sourceModuleExports(value: unknown): unknown {
   return isSourceModule(commonJs) ? commonJs : value;
 }
 
-// The source of each source module, by its provider and its
-// getEvaluationContext. By the exports and not by the module namespace,
+// The source of each source module, by its provider, its
+// getEvaluationContext and its origin. By the exports and not by the module namespace,
 // because a bundler can wrap the namespace in a new object. Shared by all
 // copies of the package in one process.
 const sourcesKey = Symbol.for('flags.v5.sourceModules');
 const sourcesStore = globalThis as unknown as Record<
   symbol,
-  WeakMap<object, Map<unknown, AnySource>> | undefined
+  WeakMap<object, Map<unknown, Map<unknown, AnySource>>> | undefined
 >;
 sourcesStore[sourcesKey] ??= new WeakMap();
 const sourcesOfModules = sourcesStore[sourcesKey];
@@ -215,7 +247,7 @@ export function sourceOf(value: unknown): AnySource | undefined {
   if (!isSourceModule(exports)) {
     return undefined;
   }
-  const { provider, getEvaluationContext } = exports;
+  const { provider, getEvaluationContext, origin } = exports;
   if (typeof provider !== 'object' || provider === null) {
     throw new TypeError(
       'flags: The export "provider" of a source module must be an OpenFeature provider, e.g. export const provider = new VercelProvider();',
@@ -226,12 +258,41 @@ export function sourceOf(value: unknown): AnySource | undefined {
     byContext = new Map();
     sourcesOfModules.set(provider, byContext);
   }
-  let source = byContext.get(getEvaluationContext);
+  let byOrigin = byContext.get(getEvaluationContext);
+  if (!byOrigin) {
+    byOrigin = new Map();
+    byContext.set(getEvaluationContext, byOrigin);
+  }
+  let source = byOrigin.get(origin);
   if (!source) {
-    source = defineSource({ provider, getEvaluationContext });
-    byContext.set(getEvaluationContext, source);
+    source = defineSource({ provider, getEvaluationContext, origin });
+    byOrigin.set(origin, source);
   }
   return source;
+}
+
+/**
+ * The origin of a flag of a source, by the key of the flag.
+ *
+ * @internal
+ */
+export function originOfSource(
+  source: AnySource,
+  flagKey: string,
+): string | Origin | undefined {
+  const { origin } = source;
+  return typeof origin === 'function' ? origin(flagKey) : origin;
+}
+
+/**
+ * The origin of a source which is the same for each flag, or `undefined`
+ * for an origin of each flag (a function).
+ *
+ * @internal
+ */
+export function staticOriginOf(source: AnySource): string | Origin | undefined {
+  const { origin } = source;
+  return typeof origin === 'function' ? undefined : origin;
 }
 
 /**

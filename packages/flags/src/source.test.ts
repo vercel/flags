@@ -6,7 +6,7 @@ import {
 } from './__fixtures__/provider';
 import { FlagEvaluationError } from './errors';
 import { evaluate, getEvaluatedFlagValues } from './evaluate';
-import { flag } from './flag';
+import { flag, getProviderData } from './flag';
 import { encryptOverrides } from './lib/crypto';
 import { createManifest } from './manifest';
 import { precompute } from './precompute';
@@ -341,6 +341,52 @@ describe('flag with a source', () => {
       // @ts-expect-error a source and identify
       flag({ key: 'a', source, identify: () => ({ targetingKey: '1' }) }),
     ).toThrow(message);
+  });
+});
+
+describe('the origin of a source', () => {
+  it('is the origin of each flag of the source, unless the flag has its own', () => {
+    const source = defineSource({
+      provider: providerOf({}),
+      origin: 'https://flags.example/shop',
+    });
+    const a = flag({ key: 'a', source });
+    const b = flag({ key: 'b', source, origin: 'https://flags.example/b' });
+
+    expect(a.origin).toBe('https://flags.example/shop');
+    expect(b.origin).toBe('https://flags.example/b');
+    // Flags Explorer gets it from getProviderData
+    expect(getProviderData({ a }).definitions.a?.origin).toBe(
+      'https://flags.example/shop',
+    );
+  });
+
+  it('can be an object, or a function of the key of the flag', () => {
+    const vercel = defineSource({
+      provider: providerOf({}),
+      origin: { provider: 'vercel', projectId: 'prj_1' },
+    });
+    const byKey = defineSource({
+      provider: providerOf({}),
+      origin: (key) => `https://flags.example/${key}`,
+    });
+
+    expect(flag({ key: 'a', source: vercel }).origin).toEqual({
+      provider: 'vercel',
+      projectId: 'prj_1',
+    });
+    expect(flag({ key: 'b', source: byKey }).origin).toBe(
+      'https://flags.example/b',
+    );
+  });
+
+  it('throws for an origin of another type', () => {
+    expect(() =>
+      // @ts-expect-error a number is not an origin
+      defineSource({ provider: providerOf({}), origin: 1 }),
+    ).toThrow(
+      'flags: The origin of a source must be a string, an object, or a function of the key of a flag.',
+    );
   });
 });
 

@@ -11,6 +11,10 @@ export const provider: Provider = {
   }),
 };
 
+// Where the flags of the source are managed, for Flags Explorer and the
+// manifest
+export const origin = 'https://example.com/flags/visitor';
+
 export function getEvaluationContext({
   request,
   input,

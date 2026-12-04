@@ -276,7 +276,7 @@ export const heroText = flag({
 });
 ```
 
-- A source module exports `provider`, and `getEvaluationContext` if the provider needs an evaluation context. It exports nothing else. The manifest fails with an error for other exports.
+- A source module exports `provider`, and `getEvaluationContext` if the provider needs an evaluation context, and `origin` (see below). It exports nothing else. The manifest fails with an error for other exports.
 - The provider is an OpenFeature provider of the server, e.g. `new VercelProvider()` of `@vercel/flags-core/openfeature`, or the provider of another flag management system. The SDK does not depend on `@openfeature/server-sdk`: its types fit the providers of OpenFeature.
 - The source name starts with a letter and has only letters, digits, `-` and `_`, e.g. `flags/sources/shop.ts`. Other files in the directory, e.g. `shop.test.ts` or `_shared.ts`, are not sources. Two files with the same source name, e.g. `flags/sources/shop.ts` and `src/flags/sources/shop.ts`, fail the build.
 - The SDK calls `getEvaluationContext({ request })` one time for each request and source. All flags of the source share the result, and the provider receives it as the evaluation context, e.g. `{ targetingKey: 'user-1' }`. Without `getEvaluationContext`, the evaluation context is `{}`.
@@ -301,7 +301,13 @@ The provider:
 - Importing a source module must have no side effects other than creating the provider, because the build plugins import it for the manifest.
 - The manifest lists the sources by name, and gives each flag the name of its source and its type.
 
-Where a file is not practical, e.g. in a library or a test, `defineSource({ provider, getEvaluationContext })` creates a source in code. It works in the same way, but has no name in the manifest. A flags module exports only flags, so it can not export a source.
+The origin:
+
+- `export const origin = 'https://…'` (or `{ provider: 'vercel', projectId: 'prj_…' }`) tells where the flags of the source are managed. Flags Explorer links each flag to it, and the manifest has it in the entry of the source. A flag with its own `origin` keeps it.
+- `origin` can also be a function of the key of a flag, e.g. ``(key) => `https://dashboard.example/flags/${key}` ``. Then each flag has its own origin in the manifest.
+- The origin is public information. Do not put credentials into it, e.g. an SDK key, because the manifest of the build stores it.
+
+Where a file is not practical, e.g. in a library or a test, `defineSource({ provider, getEvaluationContext, origin })` creates a source in code. It works in the same way, but has no name in the manifest. A flags module exports only flags, so it can not export a source.
 
 ### Input
 

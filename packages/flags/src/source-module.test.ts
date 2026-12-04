@@ -219,6 +219,80 @@ describe('the manifest with source modules', () => {
   });
 });
 
+describe('the origin in the manifest', () => {
+  const origin = { provider: 'vercel', projectId: 'prj_1' };
+  const withOrigin = { ...plain, origin };
+
+  it('is in the entry of the source, and a flag with another origin has its own', () => {
+    const a = flag({ key: 'a', source: withOrigin, type: 'string' });
+    const b = flag({
+      key: 'b',
+      source: withOrigin,
+      type: 'string',
+      origin: 'https://flags.example/b',
+    });
+
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { a, b } },
+      { id: 'flags/sources/plain.ts', exports: withOrigin },
+    ]);
+
+    expect(manifest.sources.plain).toEqual({
+      module: 'flags/sources/plain.ts',
+      origin,
+    });
+    expect(manifest.definitions.a).not.toHaveProperty('origin');
+    expect(manifest.definitions.b?.origin).toBe('https://flags.example/b');
+    expect(validateFlagsManifest(manifest)).toBe(manifest);
+  });
+
+  it('is in each definition for an origin of each flag', () => {
+    const byKey = {
+      ...plain,
+      origin: (key: string) => `https://flags.example/${key}`,
+    };
+    const a = flag({ key: 'a', source: byKey, type: 'string' });
+
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { a } },
+      { id: 'flags/sources/plain.ts', exports: byKey },
+    ]);
+
+    expect(manifest.sources.plain).toEqual({
+      module: 'flags/sources/plain.ts',
+    });
+    expect(manifest.definitions.a?.origin).toBe('https://flags.example/a');
+  });
+
+  it('is not in the manifest for a flag of an adapter', () => {
+    const adapterFlag = flag<boolean>({
+      key: 'adapter-flag',
+      adapter: {
+        decide: () => true,
+        origin: { provider: 'vercel', sdkKey: 'vf_server_secret' },
+      },
+    });
+
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { adapterFlag } },
+    ]);
+
+    expect(manifest.definitions['adapter-flag']).not.toHaveProperty('origin');
+  });
+
+  it('is checked by validateFlagsManifest', () => {
+    expect(() =>
+      validateFlagsManifest({
+        version: 1,
+        sources: { plain: { module: 'flags/sources/plain.ts', origin: 1 } },
+        definitions: {},
+      }),
+    ).toThrow(
+      'flags: The flags manifest is not valid: the origin of source "plain" must be a string or an object.',
+    );
+  });
+});
+
 describe('validateFlagsManifest with sources', () => {
   const definition = {
     declaredInCode: true,
