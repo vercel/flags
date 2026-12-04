@@ -14,7 +14,17 @@ test('serves the manifest of the flags in development', async ({ request }) => {
     'cookie',
     'example-flag',
     'host',
+    'visitor',
   ]);
+  // The source module flags/sources/visitor.ts
+  expect(manifest.sources).toEqual({
+    visitor: { module: 'flags/sources/visitor.ts' },
+  });
+  expect(manifest.definitions.visitor).toEqual({
+    declaredInCode: true,
+    source: 'visitor',
+    declarations: [{ module: 'example.flags.tsx', export: 'visitorFlag' }],
+  });
   expect(manifest.definitions['example-flag']).toEqual({
     type: 'boolean',
     options: [{ value: false }, { value: true }],

@@ -1,0 +1,198 @@
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import * as pages from './__fixtures__/flags/sources/pages';
+import * as plain from './__fixtures__/flags/sources/plain';
+import { evaluate } from './evaluate';
+import { flag } from './flag';
+import type { FlagWithInput } from './flag-types';
+import { createManifest, validateFlagsManifest } from './manifest';
+import { runtime } from './runtime';
+import { defineSource } from './source';
+
+// The framework gives no request: each flag gets it from the runtime
+vi.mock('next/headers', () => ({
+  headers: vi.fn(() => {
+    throw new Error('headers() must not be called');
+  }),
+  cookies: vi.fn(() => {
+    throw new Error('cookies() must not be called');
+  }),
+}));
+
+function requestWith(headers: Record<string, string> = {}) {
+  return new Request('https://shop.example/', { headers });
+}
+
+describe('flag with a source module', () => {
+  it('evaluates the flag with the exports of the module', async () => {
+    const banner = flag({ key: 'banner', source: pages });
+    const other = flag({ key: 'other', source: plain });
+
+    await runtime.onInvoke(requestWith(), async () => {
+      await expect(banner({ input: { slug: 'shoes' } })).resolves.toBe(
+        'banner:shoes',
+      );
+      await expect(other()).resolves.toBe('plain:other');
+    });
+  });
+
+  it('gives all flags of a module one source, also for a copy of the namespace', async () => {
+    const a = flag({ key: 'a', source: pages });
+    const b = flag({ key: 'b', source: { ...pages } });
+
+    expect(a.source).toBe(b.source);
+    expect(a.source?.adapter).toBe(pages.adapter);
+    expect(a.source?.getEvaluationContext).toBe(pages.getEvaluationContext);
+  });
+
+  it('calls getEvaluationContext one time for the flags of the module', async () => {
+    const getEvaluationContext = vi.fn(() => ({ slug: 'home' }));
+    const module = { adapter: plain.adapter, getEvaluationContext };
+    const a = flag({ key: 'a', source: module });
+    const b = flag({ key: 'b', source: { ...module } });
+
+    await runtime.onInvoke(requestWith(), () => evaluate([a, b]));
+
+    expect(getEvaluationContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws if the adapter of the module is not an adapter', () => {
+    expect(() =>
+      // @ts-expect-error not an adapter
+      flag({ key: 'a', source: { adapter: 'vercel' } }),
+    ).toThrow(
+      'flags: The export "adapter" of a source module must be an adapter.',
+    );
+  });
+
+  it('infers the types from the module', () => {
+    const banner = flag({ key: 'banner', source: pages, defaultValue: 'off' });
+    expectTypeOf(banner).toEqualTypeOf<
+      FlagWithInput<string, { slug: string }, { slug: string }>
+    >();
+    const check = () => {
+      // @ts-expect-error the input is required
+      banner();
+    };
+    expect(check).toBeTypeOf('function');
+  });
+});
+
+describe('the manifest with source modules', () => {
+  const banner = flag({ key: 'banner', source: pages, defaultValue: 'off' });
+  const other = flag({ key: 'other', source: plain, defaultValue: 'x' });
+  const inline = flag<boolean>({ key: 'inline', decide: () => true });
+
+  it('names the sources by their files, and the source of each flag', () => {
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { banner, other, inline } },
+      { id: 'flags/sources/pages.ts', exports: { ...pages } },
+      { id: 'src/flags/sources/plain.ts', exports: { ...plain } },
+    ]);
+
+    expect(manifest.sources).toEqual({
+      pages: { module: 'flags/sources/pages.ts' },
+      plain: { module: 'src/flags/sources/plain.ts' },
+    });
+    expect(manifest.definitions.banner?.source).toBe('pages');
+    expect(manifest.definitions.other?.source).toBe('plain');
+    expect(manifest.definitions.inline).not.toHaveProperty('source');
+    expect(validateFlagsManifest(manifest)).toBe(manifest);
+  });
+
+  it('lists a source module which no flag uses', () => {
+    const manifest = createManifest([
+      { id: 'flags/sources/pages.ts', exports: { ...pages } },
+    ]);
+    expect(manifest.sources).toEqual({
+      pages: { module: 'flags/sources/pages.ts' },
+    });
+  });
+
+  it('gives no source name for a source of defineSource', () => {
+    const source = defineSource({ adapter: plain.adapter });
+    const f = flag({ key: 'f', source });
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { f } },
+      { id: 'flags/sources/plain.ts', exports: { ...plain } },
+    ]);
+    expect(manifest.definitions.f).not.toHaveProperty('source');
+  });
+
+  it('throws for other exports of a source module', () => {
+    expect(() =>
+      createManifest([
+        {
+          id: 'flags/sources/pages.ts',
+          exports: { ...pages, default: pages.adapter },
+        },
+      ]),
+    ).toThrow(
+      'flags: Export "default" of flags/sources/pages.ts is not allowed. A source module exports only adapter and getEvaluationContext.',
+    );
+  });
+
+  it('throws for a source module without an adapter', () => {
+    expect(() =>
+      createManifest([
+        {
+          id: 'flags/sources/pages.ts',
+          exports: { getEvaluationContext: pages.getEvaluationContext },
+        },
+      ]),
+    ).toThrow(
+      'flags: The source module flags/sources/pages.ts must export its adapter, e.g. export const adapter = vercelAdapter();',
+    );
+  });
+
+  it('throws for two source modules with the same name', () => {
+    expect(() =>
+      createManifest([
+        { id: 'flags/sources/pages.ts', exports: { ...pages } },
+        { id: 'src/flags/sources/pages.ts', exports: { ...pages } },
+      ]),
+    ).toThrow(
+      'flags: flags/sources/pages.ts and src/flags/sources/pages.ts are the same source "pages". Keep one of them.',
+    );
+  });
+});
+
+describe('validateFlagsManifest with sources', () => {
+  const definition = {
+    declaredInCode: true,
+    declarations: [{ module: 'shop.flags.ts', export: 'banner' }],
+  };
+
+  it('accepts a flag with a known source', () => {
+    expect(() =>
+      validateFlagsManifest({
+        version: 1,
+        sources: { pages: { module: 'flags/sources/pages.ts' } },
+        definitions: { banner: { ...definition, source: 'pages' } },
+      }),
+    ).not.toThrow();
+  });
+
+  it('rejects a flag with a source which is not known', () => {
+    expect(() =>
+      validateFlagsManifest({
+        version: 1,
+        sources: {},
+        definitions: { banner: { ...definition, source: 'pages' } },
+      }),
+    ).toThrow(
+      'flags: The flags manifest is not valid: flag "banner" refers to a source which is not known.',
+    );
+  });
+
+  it('rejects a source without a module', () => {
+    expect(() =>
+      validateFlagsManifest({
+        version: 1,
+        sources: { pages: {} },
+        definitions: {},
+      }),
+    ).toThrow(
+      'flags: The flags manifest is not valid: source "pages" has no module.',
+    );
+  });
+});
