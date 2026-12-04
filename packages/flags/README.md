@@ -321,6 +321,48 @@ const banner = await showBanner({ input: { slug }, request });
 - The input can also carry settings for the adapter of one evaluation, e.g. `disableExposureLogging`. `getEvaluationContext` puts them into the evaluation context, because the adapter receives only the evaluation context.
 - With a source, let TypeScript infer the types of `flag()`: `flag({ key, source, defaultValue })`. If you give only the value type, e.g. `flag<string>({ key, source })`, the input type falls back to `undefined`, and a source with an input does not fit.
 
+## Flags files
+
+A flags file (`*.flags`) declares flags as data, without code. The build plugins compile it into a module with `flag()`, so an application imports its flags as from a flags module:
+
+```js
+// marketing.flags
+source shop
+
+flag showBanner {
+  key: "show-banner"
+  description: "Shows the banner on the home page"
+  defaultValue: false
+}
+
+flag heroText {
+  source: "cms"
+  options: ["Welcome", { value: "Sale", label: "Sale text" }]
+  defaultValue: "Welcome"
+}
+```
+
+```ts
+import { heroText, showBanner } from './marketing.flags';
+
+const banner = await showBanner({ input: { slug } });
+```
+
+The format:
+
+- `source <name>` names the source of the flags of the file: the source module `flags/sources/<name>.ts`. A flag can have another source in its field `source`. Each flag needs a source.
+- `flag <name>` declares a flag. The name is the name of the export, a JavaScript identifier. The key in the flag management system is the field `key`, or else the name.
+- The body is optional, and is JSON5: keys without quotes, strings in single or double quotes, trailing commas, and comments (`//` and `/* … */`). A new line can replace the comma between two entries.
+- The fields are `key`, `source`, `description`, `type` (`"boolean"`, `"string"`, `"number"` or `"object"`), `defaultValue` and `options`. The type is `type`, else the type of `defaultValue`, else the type of the options, else `boolean`.
+- Only plain values: nothing is evaluated. An error, e.g. an unknown field or a value of the wrong type, fails the build with its line and column. A source without a source module is an error too.
+
+Types:
+
+- The plugins write a declaration file next to each flags file, e.g. `marketing.flags.d.ts`. TypeScript finds it for `import … from './marketing.flags'` without any setting. Each flag gets the type of its value and the input of its source, so a call without a required input is a type error.
+- `next dev`, `next build`, `vite dev` and `vite build` write the declaration files when they start, and again when a flags file changes. Add `*.flags.d.ts` to `.gitignore`, and run the type check after the build or the dev server, or commit the files.
+
+The manifest has the flags of the flags files, with the file as the module of each declaration, e.g. `{ "module": "marketing.flags", "export": "showBanner" }`. A flags file and a flags module of the same name in one directory, e.g. `marketing.flags` and `marketing.flags.ts`, fail the build, because the import `./marketing.flags` would not be clear.
+
 ## Upgrading from v4
 
 - Import `flag`, `evaluate`, `dedupe`, `precompute`, `generatePermutations` and `getPrecomputed` from `flags`. `flags/next` and `flags/sveltekit` are removed.

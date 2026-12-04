@@ -1,0 +1,9 @@
+// A flags file: the flags of the source flags/sources/visitor.ts, as data.
+// withFlags compiles it into a module, and writes marketing.flags.d.ts.
+source visitor
+
+flag sectionVisitor {
+  key: "section-visitor"
+  description: "The visitor and the section of the page"
+  defaultValue: "unknown"
+}

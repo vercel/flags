@@ -4,6 +4,7 @@ import {
   showDashboard,
   visitorFlag,
 } from '$lib/example.flags';
+import { sectionVisitor } from '$lib/marketing.flags';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
@@ -11,6 +12,7 @@ export const load: PageServerLoad = async () => {
   const host = await hostFlag();
   const cookie = await cookieFlag();
   const visitor = await visitorFlag({ input: { section: 'home' } });
+  const section = await sectionVisitor({ input: { section: 'marketing' } });
 
   return {
     post: {
@@ -21,5 +23,6 @@ export const load: PageServerLoad = async () => {
     host,
     cookie,
     visitor,
+    section,
   };
 };

@@ -6,6 +6,26 @@
  * They are a public contract: a framework which provides the binding of the
  * Flags SDK itself uses them in the same way.
  */
+
+export {
+  type CompiledFlagsFile,
+  type CompileFlagsFileOptions,
+  compileFlagsFile,
+  declarationFileOf,
+  FlagsFileError,
+  findSourceModule,
+  formatDiagnostic,
+  removeFlagsFileDeclaration,
+  writeFlagsFileDeclaration,
+  writeFlagsFilesDeclarations,
+} from './flags-file/compile';
+export {
+  DiagnosticCode,
+  type FlagsFileDiagnostic,
+  type FlagsFileDocument,
+  type FlagsFileFlag,
+  parseFlagsFile,
+} from './flags-file/document';
 export { MANIFEST_FILE, writeManifestFromBuild } from './lib/build-manifest';
 export {
   createFlagsModulesIndex,

@@ -14,7 +14,9 @@ import {
   describeConflicts,
   FlagsModuleConflictError,
   MANIFEST_FILE,
+  removeFlagsFileDeclaration,
   watchFlagsModules,
+  writeFlagsFilesDeclarations,
 } from 'flags/tooling';
 import type { NextConfig } from 'next';
 
@@ -24,6 +26,7 @@ import type { NextConfig } from 'next';
 const BINDING = '@flags-sdk/next/binding';
 
 const MANIFEST_LOADER = '@flags-sdk/next/manifest-loader';
+const FLAGS_FILE_LOADER = '@flags-sdk/next/flags-file-loader';
 // The module of the route of the manifest, in the build of this package
 const manifestModule = /[\\/]dist[\\/]manifest\.c?js$/;
 
@@ -115,11 +118,32 @@ function prepareModules(phase: string, dir: string, file: string): void {
   if (phase === PHASE_PRODUCTION_BUILD && index.conflicts().length > 0) {
     throw new FlagsModuleConflictError(index.conflicts());
   }
+  // The declaration files of the flags files, so that the type check of
+  // next build and the editor find the types before a loader runs
+  const errors = writeFlagsFilesDeclarations(dir, index.modules());
+  if (phase === PHASE_PRODUCTION_BUILD && errors.length > 0) {
+    throw new Error(errors.map((error) => error.message).join('\n\n'));
+  }
+  for (const error of errors) {
+    console.error(error.message);
+  }
+  let previous = new Set(index.modules());
   const write = (modules: string[], conflicts: string[][]) => {
     if (conflicts.length > 0) {
       console.error(describeConflicts(conflicts));
     }
     writeModulesFile(file, modules, conflicts);
+    // A new flags file gets its types, and a removed one loses them
+    const added = modules.filter((id) => !previous.has(id));
+    for (const error of writeFlagsFilesDeclarations(dir, added)) {
+      console.error(error.message);
+    }
+    for (const id of previous) {
+      if (id.endsWith('.flags') && !modules.includes(id)) {
+        removeFlagsFileDeclaration(join(dir, id));
+      }
+    }
+    previous = new Set(modules);
   };
   write(index.modules(), index.conflicts());
   if (phase === PHASE_DEVELOPMENT_SERVER) {
@@ -213,6 +237,14 @@ function turbopackRules(
   modulesFile: string,
 ): TurbopackRules {
   const rules: TurbopackRules = { ...existing };
+  // The flags files compile into JavaScript modules
+  rules['*.flags'] = [
+    ...asArray(rules['*.flags']),
+    {
+      loaders: [{ loader: FLAGS_FILE_LOADER, options: { projectDir } }],
+      as: '*.js',
+    },
+  ] as TurbopackRules[string];
   for (const glob of ['*.js', '*.cjs']) {
     rules[glob] = [
       ...asArray(rules[glob]),
@@ -271,6 +303,8 @@ function addFlags<T extends object>(
  * - It points the alias `flags/framework` to the binding of Next.js, so
  *   that a flag gets the current request of the App Router from `headers()`
  *   and `cookies()`.
+ * - It compiles the flags files (`*.flags`) with a loader, and writes their
+ *   declaration files (`shop.flags.d.ts`) for TypeScript.
  * - The route `@flags-sdk/next/manifest` gets the flags modules
  *   (`*.flags.ts`, `*.flags.js`, …) and the source modules
  *   (`flags/sources/<name>.ts`), and `next build` writes

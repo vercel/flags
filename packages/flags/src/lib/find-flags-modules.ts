@@ -38,13 +38,20 @@ export function isFlagsModuleName(name: string): boolean {
 }
 
 /**
+ * Whether a file name is the name of a flags file, e.g. `shop.flags`. The
+ * framework plugins compile it into a module.
+ */
+export function isFlagsFileName(name: string): boolean {
+  return name.endsWith('.flags') && name !== '.flags';
+}
+
+/**
  * Whether a file is a flags module in one of its formats: a module, e.g.
- * `shop.flags.ts`, or a flags file, e.g. `shop.flags`. The SDK does not
- * compile flags files yet, but a flags file and a module of the same name
- * must not be in one directory.
+ * `shop.flags.ts`, or a flags file, e.g. `shop.flags`. A flags file and a
+ * module of the same name must not be in one directory.
  */
 function isFlagsFormat(name: string): boolean {
-  return isFlagsModuleName(name) || name.endsWith('.flags');
+  return isFlagsModuleName(name) || isFlagsFileName(name);
 }
 
 /**
@@ -175,9 +182,7 @@ function classify(files: Iterable<string>): {
     const name = id.slice(id.lastIndexOf('/') + 1);
     if (isFlagsFormat(name)) {
       add(`module:${importPathOf(id)}`, id);
-      if (isFlagsModuleName(name)) {
-        modules.push(id);
-      }
+      modules.push(id);
     } else if (isSourceModuleId(id)) {
       add(`source:${sourceNameOf(id)}`, id);
       modules.push(id);
