@@ -68,8 +68,8 @@ export interface FrameworkBinding {
 interface FrameworkState {
   /** The binding of the alias `flags/framework` of the first copy with one */
   aliased?: FrameworkBinding;
-  /** A binding which replaces it, e.g. in tests */
-  override?: FrameworkBinding;
+  /** A binding which replaces it, e.g. in tests. `null` for no binding. */
+  override?: FrameworkBinding | null;
   envLoaded?: Promise<void>;
 }
 
@@ -86,12 +86,15 @@ const state: FrameworkState = store[key];
 state.aliased ??= aliasedBinding;
 
 /**
- * Replaces the binding of the framework, e.g. in tests. `undefined` goes
+ * Replaces the binding of the framework, e.g. in tests. `null` removes the
+ * binding, as in an application without a build plugin. `undefined` goes
  * back to the binding of the alias `flags/framework`.
  *
  * @internal
  */
-export function setFramework(binding: FrameworkBinding | undefined): void {
+export function setFramework(
+  binding: FrameworkBinding | null | undefined,
+): void {
   state.override = binding;
   state.envLoaded = undefined;
 }
@@ -102,6 +105,9 @@ export function setFramework(binding: FrameworkBinding | undefined): void {
  * @internal
  */
 export function getFramework(): FrameworkBinding | undefined {
+  if (state.override === null) {
+    return undefined;
+  }
   return state.override ?? state.aliased;
 }
 

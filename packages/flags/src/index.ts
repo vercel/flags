@@ -1,11 +1,20 @@
 export { version } from '../package.json';
 export { clearDedupeCacheForCurrentRequest, dedupe } from './dedupe';
+export type {
+  BindFlagOptions,
+  EvaluationArgs,
+  EvaluationOptions,
+  InlineFlagOptions,
+} from './define-flag';
+export { defineFlag } from './define-flag';
+export { FlagEvaluationError } from './errors';
 export { evaluate, getEvaluatedFlagValues } from './evaluate';
 export {
   flag,
   getProviderData,
   type KeyedFlagDefinitionType,
 } from './flag';
+export { DECIDE_REASON, OVERRIDE_REASON } from './flag-evaluation';
 export type {
   AppRouterFlag,
   Flag,
@@ -40,7 +49,28 @@ export {
   precompute,
   serialize,
 } from './precompute';
+export type {
+  EvaluationContext,
+  EvaluationContextValue,
+  Logger,
+  PrimitiveValue,
+  Provider,
+  ProviderMetadata,
+  ResolutionDetails,
+} from './provider-types';
 export type { FlagsRequest, FlagsRequestInit } from './request';
+export type {
+  BindableSource,
+  DefaultSourceInput,
+  FlagManagementSystem,
+  GetEvaluationContext,
+  Project,
+  ProjectFieldsBySystem,
+  Source,
+  SourceInput,
+  SourceOptions,
+} from './source';
+export { defineSource } from './source';
 export {
   HeadersAdapter,
   type ReadonlyHeaders,
@@ -65,3 +95,13 @@ export type {
   Origin,
   ProviderData,
 } from './types';
+export type {
+  FlagObjectValue,
+  FlagOption,
+  FlagOptionObject,
+  FlagOptionsOf,
+  FlagType,
+  FlagValue,
+  FlagValueFrom,
+  FlagValueOf,
+} from './value-types';

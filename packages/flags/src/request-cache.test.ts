@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { evaluateFlags as evaluate } from './flag-evaluation';
+
+import { setFramework } from './lib/framework';
+import type { Provider } from './provider-types';
+import { runtime } from './runtime';
+import { defineSource } from './source';
+import type { ReadonlyHeaders } from './spec-extension/adapters/headers';
+import '../test/without-framework';
+
+function createSource() {
+  let calls = 0;
+  const provider = {
+    metadata: { name: 'counting' },
+    // Each evaluation returns a new value, so a second evaluation is visible
+    resolveBooleanEvaluation: vi.fn(async () => ({ value: ++calls % 2 === 1 })),
+  } satisfies Provider;
+  return defineSource({
+    provider,
+    project: { system: 'in-memory' },
+  });
+}
+
+const request = () => new Request('https://shop.example');
+
+beforeEach(() => {
+  runtime.reset();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('the cache of each request', () => {
+  it('evaluates a flag once per request', async () => {
+    const source = createSource();
+    const flag = source.bindFlag('a');
+
+    const values = await runtime.onInvoke(request(), async () => [
+      await flag(),
+      await flag(),
+      await evaluate(flag),
+    ]);
+    expect(values).toEqual([true, true, true]);
+    expect(source.provider.resolveBooleanEvaluation).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one evaluation between concurrent calls', async () => {
+    const source = createSource();
+    const flag = source.bindFlag('a');
+
+    await runtime.onInvoke(request(), () =>
+      Promise.all([flag(), flag(), evaluate([flag, flag])]),
+    );
+    expect(source.provider.resolveBooleanEvaluation).toHaveBeenCalledTimes(1);
+  });
+
+  it('evaluates again in a new request', async () => {
+    const source = createSource();
+    const flag = source.bindFlag('a');
+
+    expect(await runtime.onInvoke(request(), () => flag())).toBe(true);
+    expect(await runtime.onInvoke(request(), () => flag())).toBe(false);
+  });
+
+  it('evaluates on each call outside of a request', async () => {
+    const source = createSource();
+    const flag = source.bindFlag('a');
+
+    expect(await flag()).toBe(true);
+    expect(await flag()).toBe(false);
+  });
+
+  it('compares plain data of the call side by its content', async () => {
+    const source = createSource();
+    const flag = source.bindFlag('a');
+
+    await runtime.onInvoke(request(), async () => {
+      // e.g. two server components, which each create the object
+      await flag({ evaluationContext: { user: 'alice', plan: 'pro' } });
+      await flag({ evaluationContext: { plan: 'pro', user: 'alice' } });
+      await flag({ evaluationContext: { user: 'bob', plan: 'pro' } });
+    });
+    expect(source.provider.resolveBooleanEvaluation).toHaveBeenCalledTimes(2);
+  });
+
+  it('compares other objects by identity', async () => {
+    const source = createSource();
+    const flag = source.bindFlag('a');
+    const date = new Date(0);
+
+    await runtime.onInvoke(request(), async () => {
+      await flag({ evaluationContext: { since: date } });
+      await flag({ evaluationContext: { since: date } });
+      const same = { since: date };
+      await flag({ evaluationContext: same });
+      await flag({ evaluationContext: same });
+    });
+    // A Date is not plain data, so each new object is a new input
+    expect(source.provider.resolveBooleanEvaluation).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not fail for a circular input', async () => {
+    const source = createSource();
+    const flag = source.bindFlag('a');
+    const circular: Record<string, unknown> = { user: 'alice' };
+    circular.self = circular;
+
+    await runtime.onInvoke(request(), async () => {
+      await flag({ evaluationContext: circular as never });
+      await flag({ evaluationContext: circular as never });
+    });
+    expect(source.provider.resolveBooleanEvaluation).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps one result for each flag object', async () => {
+    const source = createSource();
+    const a = source.bindFlag('a');
+    const b = source.bindFlag('a');
+
+    await runtime.onInvoke(request(), () => evaluate([a, b]));
+    expect(source.provider.resolveBooleanEvaluation).toHaveBeenCalledTimes(2);
+  });
+
+  it('works with the request of the framework binding, e.g. in Next.js', async () => {
+    const source = createSource();
+    const flag = source.bindFlag('a');
+    const headers = new Headers() as ReadonlyHeaders;
+    // Next.js returns a new object on each call, but the same headers
+    setFramework({
+      name: 'test',
+      getHeaders: async () => headers,
+      getRequest: async () => ({ headers }),
+      isFrameworkSignal: () => false,
+    });
+
+    await flag();
+    await flag();
+    expect(source.provider.resolveBooleanEvaluation).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a failure, and logs it once per request', async () => {
+    const provider: Provider = {
+      metadata: { name: 'failing' },
+      resolveBooleanEvaluation: vi.fn(async () => {
+        throw new Error('Offline');
+      }),
+    };
+    const source = defineSource({
+      provider,
+      project: { system: 'in-memory' },
+    });
+    const withDefault = source.bindFlag('a', {
+      defaultValue: false,
+    });
+    const withoutDefault = source.bindFlag('b');
+
+    await runtime.onInvoke(request(), async () => {
+      expect(await withDefault()).toBe(false);
+      expect(await withDefault()).toBe(false);
+      await expect(withoutDefault()).rejects.toThrow('Offline');
+      await expect(withoutDefault()).rejects.toThrow('Offline');
+    });
+    expect(provider.resolveBooleanEvaluation).toHaveBeenCalledTimes(2);
+    expect(console.error).toHaveBeenCalledTimes(1);
+  });
+});

@@ -82,6 +82,8 @@
     "jose": "^5.10.0"
   },
   "devDependencies": {
+    "@openfeature/core": "1.12.0",
+    "@openfeature/server-sdk": "1.23.0",
     "@arethetypeswrong/cli": "0.18.5",
     "@opentelemetry/api-logs": "0.223.0",
     "@types/node": "22.14.0",
