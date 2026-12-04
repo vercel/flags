@@ -89,6 +89,7 @@ flag showBanner {
 
 flag heroText {
   source: "plain"
+  type: "string"
   options: ["a", { value: "b", label: "B" }]
 }
 
@@ -188,7 +189,7 @@ export declare const theme: FlagOfSource<typeof source_0, Record<string, unknown
   it('gives the warnings, and compiles the file', () => {
     const dir = project({ 'flags/sources/shop.ts': PLAIN_SOURCE });
     const result = compileFlagsFile(
-      'source shop\nflag a {\n  options: ["x"]\n  defaultValue: "y"\n}\n',
+      'source shop\nflag a {\n  type: "string"\n  options: ["x"]\n  defaultValue: "y"\n}\n',
       { fileName: join(dir, 'shop.flags'), projectDir: dir },
     );
     expect(result.warnings).toMatchObject([

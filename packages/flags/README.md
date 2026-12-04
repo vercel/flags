@@ -339,6 +339,7 @@ flag showBanner {
 
 flag heroText {
   source: "cms"
+  type: "string"
   options: ["Welcome", { value: "Sale", label: "Sale text" }]
   defaultValue: "Welcome"
 }
@@ -355,7 +356,8 @@ The format:
 - `source <name>` names the source of the flags of the file: the source module `flags/sources/<name>.ts`. A flag can have another source in its field `source`. Each flag needs a source.
 - `flag <name>` declares a flag. The name is the name of the export, a JavaScript identifier. The key in the flag management system is the field `key`, or else the name.
 - The body is optional, and is JSON5: keys without quotes, strings in single or double quotes, trailing commas, and comments (`//` and `/* … */`). A new line can replace the comma between two entries.
-- The fields are `key`, `source`, `description`, `type` (`"boolean"`, `"string"`, `"number"` or `"object"`), `defaultValue` and `options`. The type is `type`, else the type of `defaultValue`, else the type of the options, else `boolean`.
+- The fields are `key`, `source`, `description`, `type` (`"boolean"`, `"string"`, `"number"` or `"object"`), `defaultValue` and `options`.
+- A flag without `type` is a boolean flag. The type never comes from `defaultValue` or `options`: `flag heroText { defaultValue: "Welcome" }` is an error, with the hint to set `type: "string"`. So the type of a flag changes only with its field `type`.
 - Only plain values: nothing is evaluated. An error, e.g. an unknown field or a value of the wrong type, fails the build with its line and column. A source without a source module is an error too.
 
 Types:
