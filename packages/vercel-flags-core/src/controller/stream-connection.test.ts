@@ -918,7 +918,7 @@ describe('connectStream', () => {
       abortController.abort();
     });
 
-    it('should leave content negotiation to the runtime when not on Bun', async () => {
+    it('should explicitly request gzip when not on Bun', async () => {
       const abortController = new AbortController();
       await connectStream(
         {
@@ -934,7 +934,7 @@ describe('connectStream', () => {
         string,
         string
       >;
-      expect(headers['Accept-Encoding']).toBeUndefined();
+      expect(headers['Accept-Encoding']).toBe('gzip');
       abortController.abort();
     });
   });
