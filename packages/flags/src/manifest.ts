@@ -277,6 +277,29 @@ function assertOneFormat(modules: readonly FlagsModule[]): void {
  * The sources of the source modules, by their names. Throws if a source
  * module is not valid, or if two source modules have the same name.
  */
+/**
+ * Throws if another source module gives the same source. The SDK keys a
+ * source by its exports, not by its file, because a bundler can wrap the
+ * namespace of a module in a new object. Two source modules with the same
+ * exports, e.g. the same shared adapter and no getEvaluationContext, are
+ * thus one source, and the manifest can not tell to which of the two names
+ * a flag belongs.
+ */
+function assertDistinctSource(
+  sources: ReadonlyMap<string, { id: string; source: AnySource }>,
+  name: string,
+  id: string,
+  source: AnySource,
+): void {
+  for (const [otherName, other] of sources) {
+    if (other.source === source) {
+      throw new Error(
+        `flags: ${other.id} and ${id} have the same exports, so they are one source, and the manifest can not tell which flags belong to "${otherName}" and which to "${name}". Keep one of them, or give each its own exports, e.g. its own getEvaluationContext.`,
+      );
+    }
+  }
+}
+
 function sourcesOf(modules: readonly FlagsModule[]): Map<
   string,
   {
@@ -305,10 +328,9 @@ function sourcesOf(modules: readonly FlagsModule[]): Map<
         `flags: The source module ${module.id} must export its adapter, e.g. export const adapter = vercelAdapter();`,
       );
     }
-    sources.set(name, {
-      id: module.id,
-      source: sourceOf(module.exports) as AnySource,
-    });
+    const source = sourceOf(module.exports) as AnySource;
+    assertDistinctSource(sources, name, module.id, source);
+    sources.set(name, { id: module.id, source });
   }
   return sources;
 }
