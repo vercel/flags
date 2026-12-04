@@ -15,7 +15,19 @@ test('serves the manifest of the flags in development', async ({ request }) => {
     'host',
     'precomputedFlag',
     'showDashboard',
+    'visitor',
   ]);
+  // The source module src/flags/sources/visitor.ts
+  expect(manifest.sources).toEqual({
+    visitor: { module: 'src/flags/sources/visitor.ts' },
+  });
+  expect(manifest.definitions.visitor).toEqual({
+    declaredInCode: true,
+    source: 'visitor',
+    declarations: [
+      { module: 'src/lib/example.flags.ts', export: 'visitorFlag' },
+    ],
+  });
   expect(manifest.definitions.showDashboard).toEqual({
     type: 'boolean',
     options: [{ value: true }, { value: false }],

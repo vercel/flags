@@ -6,6 +6,11 @@ import {
   watch,
 } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import {
+  isSourceModuleCandidate,
+  isSourceModuleId,
+  sourceNameOf,
+} from './source-modules';
 
 /**
  * The name of a flags module: `<name>.flags` with the extension of a
@@ -43,6 +48,17 @@ function isFlagsFormat(name: string): boolean {
 }
 
 /**
+ * Whether the scan keeps a file: a flags module in one of its formats, or a
+ * file which can be a source module, e.g. `flags/sources/shop.ts`.
+ */
+function isScanned(path: string): boolean {
+  const name = path.slice(
+    Math.max(path.lastIndexOf('/'), path.lastIndexOf(sep)) + 1,
+  );
+  return isFlagsFormat(name) || isSourceModuleCandidate(path);
+}
+
+/**
  * The import of a flags module, without its format: `lib/shop.flags` for
  * `lib/shop.flags.ts` and for `lib/shop.flags`.
  */
@@ -55,7 +71,8 @@ function idOf(projectDir: string, path: string): string {
 }
 
 /**
- * Calls `visit` for each file of a flags format below `dir`, and `enter`
+ * Calls `visit` for each file below `dir` which the scan keeps (see
+ * `isScanned`), and `enter`
  * for each directory, `dir` included. Reads only the directories, and does
  * not follow symbolic links.
  */
@@ -78,7 +95,7 @@ function walk(
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       walk(path, visit, enter);
-    } else if (entry.isFile() && isFlagsFormat(entry.name)) {
+    } else if (entry.isFile() && isScanned(path)) {
       visit(path);
     }
   }
@@ -86,7 +103,9 @@ function walk(
 
 /**
  * Two or more files which are the same flags module, e.g. `shop.flags.ts`
- * and `shop.flags`: the import `./shop.flags` would not be clear.
+ * and `shop.flags`: the import `./shop.flags` would not be clear. Or two
+ * or more source modules with the same name, e.g. `flags/sources/shop.ts`
+ * and `src/flags/sources/shop.ts`.
  */
 export type FlagsModuleConflict = readonly string[];
 
@@ -109,34 +128,66 @@ export class FlagsModuleConflictError extends Error {
 export function describeConflicts(
   conflicts: readonly FlagsModuleConflict[],
 ): string {
-  const lines = conflicts.map((files) => {
-    const path = importPathOf(files[0] as string);
-    const name = path.slice(path.lastIndexOf('/') + 1);
-    return `- ${files.join(' and ')} are the same flags module "./${name}".`;
-  });
-  return `flags: Keep one file for each flags module. A flags module has one format, e.g. shop.flags.ts or shop.flags, so that the import ./shop.flags is clear.\n${lines.join('\n')}`;
+  const modules = conflicts.filter(
+    (files) => !isSourceModuleId(files[0] as string),
+  );
+  const sources = conflicts.filter((files) =>
+    isSourceModuleId(files[0] as string),
+  );
+  const paragraphs: string[] = [];
+  if (modules.length > 0) {
+    const lines = modules.map((files) => {
+      const path = importPathOf(files[0] as string);
+      const name = path.slice(path.lastIndexOf('/') + 1);
+      return `- ${files.join(' and ')} are the same flags module "./${name}".`;
+    });
+    paragraphs.push(
+      `flags: Keep one file for each flags module. A flags module has one format, e.g. shop.flags.ts or shop.flags, so that the import ./shop.flags is clear.\n${lines.join('\n')}`,
+    );
+  }
+  if (sources.length > 0) {
+    const lines = sources.map(
+      (files) =>
+        `- ${files.join(' and ')} are the same source "${sourceNameOf(files[0] as string)}".`,
+    );
+    paragraphs.push(
+      `flags: Keep one file for each source. The name of the file is the name of the source, in flags/sources or in src/flags/sources.\n${lines.join('\n')}`,
+    );
+  }
+  return paragraphs.join('\n');
 }
 
 /**
- * The flags modules and the conflicts among a set of files.
+ * The flags modules, the source modules, and the conflicts among a set of
+ * files.
  */
 function classify(files: Iterable<string>): {
   modules: string[];
   conflicts: string[][];
 } {
-  const byImport = new Map<string, string[]>();
+  // The files of one flags module, or of one source
+  const groups = new Map<string, string[]>();
+  const add = (key: string, id: string) => {
+    groups.set(key, [...(groups.get(key) ?? []), id]);
+  };
+  const modules: string[] = [];
   for (const id of files) {
-    const path = importPathOf(id);
-    byImport.set(path, [...(byImport.get(path) ?? []), id]);
+    const name = id.slice(id.lastIndexOf('/') + 1);
+    if (isFlagsFormat(name)) {
+      add(`module:${importPathOf(id)}`, id);
+      if (isFlagsModuleName(name)) {
+        modules.push(id);
+      }
+    } else if (isSourceModuleId(id)) {
+      add(`source:${sourceNameOf(id)}`, id);
+      modules.push(id);
+    }
   }
-  const conflicts = [...byImport.values()]
+  const conflicts = [...groups.values()]
     .filter((group) => group.length > 1)
     .map((group) => group.sort())
     .sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1));
-  const modules = [...files]
-    .filter((id) => isFlagsModuleName(id.slice(id.lastIndexOf('/') + 1)))
-    .sort();
-  return { modules, conflicts };
+  return { modules: modules.sort(), conflicts };
 }
 
 function scan(projectDir: string): Set<string> {
@@ -149,7 +200,9 @@ function scan(projectDir: string): Set<string> {
 
 /**
  * Returns the paths of the flags modules of the project (`*.flags.ts`,
- * `*.flags.js`, …), relative to the project and with `/`, in a fixed order.
+ * `*.flags.js`, …) and of its source modules (`flags/sources/<name>.ts` in
+ * the project or in `src`), relative to the project and with `/`, in a
+ * fixed order. The plugins import both kinds for the manifest.
  * Skips dependencies, the output of builds, hidden directories, declaration
  * files, and symbolic links. It reads no file, only the directories.
  *
@@ -158,7 +211,8 @@ function scan(projectDir: string): Set<string> {
  *
  * Throws a `FlagsModuleConflictError` if a flags module has more than one
  * format in one directory, e.g. `shop.flags.ts` and `shop.flags`, or
- * `shop.flags.ts` and `shop.flags.js`.
+ * `shop.flags.ts` and `shop.flags.js`, or if two source modules have the
+ * same name, e.g. `flags/sources/shop.ts` and `src/flags/sources/shop.ts`.
  */
 export function findFlagsModules(projectDir: string): string[] {
   const { modules, conflicts } = classify(scan(projectDir));
@@ -228,10 +282,7 @@ export function createFlagsModulesIndex(projectDir: string): FlagsModulesIndex {
         walk(path, (file) => {
           files.add(idOf(projectDir, file));
         });
-      } else if (
-        stats?.isFile() &&
-        isFlagsFormat(id.slice(id.lastIndexOf('/') + 1))
-      ) {
+      } else if (stats?.isFile() && isScanned(id)) {
         files.add(id);
       }
       // The same files again are no change

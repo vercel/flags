@@ -1,4 +1,4 @@
-import type { Source } from './source';
+import type { Source, SourceModule } from './source';
 import type { ReadonlyHeaders } from './spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from './spec-extension/adapters/request-cookies';
 
@@ -305,12 +305,16 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
     }
   | {
       /**
-       * The source of the flag, from `defineSource`. Its adapter evaluates
-       * the flag, and its `getEvaluationContext` creates the entities.
+       * The source of the flag: a source module, e.g.
+       * `import * as shop from './flags/sources/shop'`, or a source of
+       * `defineSource`. Its adapter evaluates the flag, and its
+       * `getEvaluationContext` creates the entities.
        *
        * A flag with a source has no `adapter` and no `identify`.
        */
-      source: Source<EntitiesType, InputType>;
+      // A source of defineSource fits this type too. The evaluation context
+      // comes only from getEvaluationContext, not from the adapter.
+      source: SourceModule<EntitiesType, InputType>;
       /**
        * Decides the value instead of the adapter of the source. Receives
        * the evaluation context of the source as `entities`.
