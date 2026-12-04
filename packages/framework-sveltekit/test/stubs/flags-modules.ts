@@ -1,7 +1,9 @@
 // The virtual module of flags() for the tests of getManifest
 import { flag } from 'flags';
 
-export default [
+export const provided = true;
+
+export const modules = [
   {
     id: 'src/lib/shop.flags.ts',
     load: async () => ({

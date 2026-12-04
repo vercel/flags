@@ -10,9 +10,10 @@ export default defineConfig({
           new URL('./test/stubs/app-server.ts', import.meta.url),
         ),
       },
-      // The virtual module of flags(), for getManifest
+      // What flags() does: getManifest of flags/manifest gets the modules
+      // from the virtual module of the plugin
       {
-        find: /^virtual:flags-sdk\/modules$/,
+        find: /^flags\/modules$/,
         replacement: fileURLToPath(
           new URL('./test/stubs/flags-modules.ts', import.meta.url),
         ),

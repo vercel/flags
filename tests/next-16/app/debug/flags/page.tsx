@@ -1,4 +1,4 @@
-import { getManifest } from '@flags-sdk/next/manifest';
+import { getManifest } from 'flags/manifest';
 
 // A page which shows the manifest of the flags, e.g. for debugging
 export default async function Page() {

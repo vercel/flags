@@ -42,6 +42,11 @@ describe('flags()', () => {
             // The absolute path of the binding next to the plugin
             replacement: expect.stringMatching(/[\\/]binding\.js$/),
           },
+          // The list of the modules for getManifest of flags/manifest
+          {
+            find: /^flags\/modules$/,
+            replacement: 'virtual:flags-sdk/modules',
+          },
         ],
       },
       // The alias only applies to bundled code
@@ -117,7 +122,7 @@ describe('flags()', () => {
 
     const path = (id: string) => join(root, id).split(sep).join('/');
     expect(code).toBe(
-      `export default [{ id: "src/flags/sources/shop.ts", load: () => import(${JSON.stringify(path('src/flags/sources/shop.ts'))}) }, { id: "src/lib/shop.flags.ts", load: () => import(${JSON.stringify(path('src/lib/shop.flags.ts'))}) }];\n`,
+      `export const provided = true;\nexport const modules = [{ id: "src/flags/sources/shop.ts", load: () => import(${JSON.stringify(path('src/flags/sources/shop.ts'))}) }, { id: "src/lib/shop.flags.ts", load: () => import(${JSON.stringify(path('src/lib/shop.flags.ts'))}) }];\n`,
     );
     expect(hook(plugin, 'load').call({}, '/app/a.ts')).toBeNull();
   });

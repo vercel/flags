@@ -1,8 +1,8 @@
+import { getManifest } from 'flags/manifest';
 import { describe, expect, it } from 'vitest';
-import { getManifest } from './manifest';
 
-describe('getManifest of @flags-sdk/sveltekit/manifest', () => {
-  it('creates the manifest from the modules of the virtual module of flags()', async () => {
+describe('getManifest of flags/manifest with flags()', () => {
+  it('creates the manifest from the modules of the virtual module of the plugin', async () => {
     await expect(getManifest()).resolves.toEqual({
       version: 1,
       sources: {},

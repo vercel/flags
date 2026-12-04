@@ -46,7 +46,9 @@ describe('getManifest of @flags-sdk/next/manifest', () => {
     });
   });
 
-  it('keeps loadManifest as a deprecated name', () => {
+  it('re-exports getManifest of flags/manifest, and loadManifest as a deprecated name', async () => {
+    const fromFlags = await import('flags/manifest');
+    expect(getManifest).toBe(fromFlags.getManifest);
     expect(loadManifest).toBe(getManifest);
   });
 });

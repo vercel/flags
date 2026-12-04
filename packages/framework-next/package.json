@@ -41,6 +41,10 @@
       "import": "./dist/manifest.js",
       "require": "./dist/manifest.cjs"
     },
+    "./modules": {
+      "import": "./dist/modules.js",
+      "require": "./dist/modules.cjs"
+    },
     "./manifest-loader": {
       "import": "./dist/manifest-loader.js",
       "require": "./dist/manifest-loader.cjs"
@@ -64,6 +68,10 @@
       "manifest": [
         "dist/manifest.d.ts",
         "dist/manifest.d.cts"
+      ],
+      "modules": [
+        "dist/modules.d.ts",
+        "dist/modules.d.cts"
       ],
       "manifest-loader": [
         "dist/manifest-loader.d.ts",

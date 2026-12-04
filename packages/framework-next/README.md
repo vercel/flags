@@ -64,21 +64,7 @@ export { GET } from '@flags-sdk/next/manifest';
 
 ### The manifest in code
 
-`getManifest()` gives the same manifest to server code, e.g. to a page which shows the flags for debugging:
-
-```tsx
-// app/debug/flags/page.tsx
-import { getManifest } from '@flags-sdk/next/manifest';
-
-export default async function Page() {
-  const manifest = await getManifest();
-  return <pre>{JSON.stringify(manifest, null, 2)}</pre>;
-}
-```
-
-- It works in `next dev` and in a build, in Server Components, Route Handlers and Server Actions. It needs `withFlags`; without it, the manifest has no flags.
-- It imports the modules, and evaluates no flag.
-- The manifest describes all flags of the application. Do not show it to each visitor in production: protect the page, e.g. with `verifyAccess` of `flags`, or render it only in development.
+`getManifest()` of `flags/manifest` gives the same manifest to server code, e.g. to a page which shows the flags for debugging (see the README of `flags`). `withFlags` points the alias `flags/modules` to `@flags-sdk/next/modules`, which the loader fills with the modules of the application. `getManifest` and `loadManifest` of `@flags-sdk/next/manifest` are deprecated names of it.
 
 ## Flags Explorer
 

@@ -21,7 +21,7 @@ function run(projectDir: string, source: string, modulesFile?: string) {
     {
       resourcePath: join(
         projectDir,
-        'node_modules/@flags-sdk/next/dist/manifest.js',
+        'node_modules/@flags-sdk/next/dist/modules.js',
       ),
       getOptions: () => ({ projectDir, modulesFile }),
       addDependency: (file: string) => dependencies.push(file),

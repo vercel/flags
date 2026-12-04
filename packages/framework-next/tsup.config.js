@@ -5,6 +5,7 @@ export default defineConfig({
     index: 'src/index.ts',
     binding: 'src/binding.ts',
     manifest: 'src/manifest.ts',
+    modules: 'src/modules.ts',
     'manifest-loader': 'src/manifest-loader.ts',
     'flags-file-loader': 'src/flags-file-loader.ts',
     plugin: 'src/plugin.ts',

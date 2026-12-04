@@ -7,6 +7,10 @@
  * flags.
  */
 
+import { modules, provided } from 'flags/modules';
+
+export type { FlagsModuleImport } from './modules-module';
+
 import {
   isSourceModuleId,
   SOURCE_MODULE_EXPORTS,
@@ -581,4 +585,46 @@ export function validateFlagsManifest(value: unknown): FlagsManifest {
     }
   }
   return value as unknown as FlagsManifest;
+}
+
+/**
+ * The manifest of the flags of the application, e.g. for a page which shows
+ * the flags in development. It imports the flags modules, the flags files
+ * and the source modules which the build plugin of the framework found, and
+ * creates the manifest from their exports. It evaluates no flag.
+ *
+ * - It works in development and in a build, in server code.
+ * - It needs the build plugin of the framework, e.g. `withFlags` of
+ *   `@flags-sdk/next/plugin` or `flags()` of `@flags-sdk/sveltekit/vite`.
+ *   The plugin points `flags/modules` to the list of the modules. Without
+ *   it, `getManifest` throws.
+ * - The manifest describes all flags of the application. Do not show it to
+ *   each visitor in production: protect the page, e.g. with `verifyAccess`
+ *   of `flags`, or render it only in development.
+ *
+ * @example
+ * ```tsx
+ * // app/debug/flags/page.tsx
+ * import { getManifest } from 'flags/manifest';
+ *
+ * export default async function Page() {
+ *   const manifest = await getManifest();
+ *   return <pre>{JSON.stringify(manifest, null, 2)}</pre>;
+ * }
+ * ```
+ */
+export async function getManifest(): Promise<FlagsManifest> {
+  if (!provided) {
+    throw new Error(
+      'flags: getManifest() needs the build plugin of a framework, which gives the modules of the application: withFlags of @flags-sdk/next/plugin, or flags() of @flags-sdk/sveltekit/vite.',
+    );
+  }
+  return createManifest(
+    await Promise.all(
+      modules.map(async (module) => ({
+        id: module.id,
+        exports: { ...(await module.load()) },
+      })),
+    ),
+  );
 }

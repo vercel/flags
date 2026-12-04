@@ -40,10 +40,6 @@
     "./vite": {
       "import": "./dist/vite.js",
       "require": "./dist/vite.cjs"
-    },
-    "./manifest": {
-      "import": "./dist/manifest.js",
-      "require": "./dist/manifest.cjs"
     }
   },
   "main": "./dist/index.js",
@@ -56,10 +52,6 @@
       "vite": [
         "dist/vite.d.ts",
         "dist/vite.d.cts"
-      ],
-      "manifest": [
-        "dist/manifest.d.ts",
-        "dist/manifest.d.cts"
       ],
       "*": [
         "dist/*.d.ts",

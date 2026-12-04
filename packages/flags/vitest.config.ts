@@ -14,6 +14,14 @@ export default defineConfig({
           new URL('./test/next-binding.ts', import.meta.url),
         ),
       },
+      // The list of the modules for getManifest: the module of flags, which
+      // a test can mock
+      {
+        find: /^flags\/modules$/,
+        replacement: fileURLToPath(
+          new URL('./src/modules-module.ts', import.meta.url),
+        ),
+      },
     ],
   },
   test: {

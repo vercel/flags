@@ -1,4 +1,4 @@
-import { getManifest } from '@flags-sdk/sveltekit/manifest';
+import { getManifest } from 'flags/manifest';
 import type { PageServerLoad } from './$types';
 
 // A page which shows the manifest of the flags, e.g. for debugging

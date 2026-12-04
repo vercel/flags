@@ -54,20 +54,7 @@ Declare your flags in flags modules, e.g. `src/lib/shop.flags.ts` (see the READM
 
 ### The manifest in code
 
-`getManifest()` gives the same manifest to server code, e.g. to a page which shows the flags for debugging:
-
-```ts
-// src/routes/debug/flags/+page.server.ts
-import { getManifest } from '@flags-sdk/sveltekit/manifest';
-
-export async function load() {
-  return { manifest: await getManifest() };
-}
-```
-
-- It works in `vite dev` and in a build, in server code, e.g. `+page.server.ts` and endpoints. It needs the plugin `flags()`, which gives the list of the modules as the virtual module `virtual:flags-sdk/modules`. In `vite dev`, the list follows the files.
-- It imports the modules, and evaluates no flag.
-- The manifest describes all flags of the application. Do not show it to each visitor in production: protect the page, e.g. with `verifyAccess` of `flags`, or render it only in development.
+`getManifest()` of `flags/manifest` gives the same manifest to server code, e.g. to a page which shows the flags for debugging (see the README of `flags`). `flags()` points the alias `flags/modules` to its virtual module `virtual:flags-sdk/modules`, which has the modules of the application. In `vite dev`, the list follows the files.
 
 ## The handle hook
 

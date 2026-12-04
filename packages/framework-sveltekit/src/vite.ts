@@ -41,7 +41,8 @@ export const MANIFEST_PATH = '/.well-known/flags/manifest.json';
 
 /**
  * The virtual module with the list of the flags modules, the flags files and
- * the source modules, for `getManifest` of `@flags-sdk/sveltekit/manifest`.
+ * the source modules. The alias `flags/modules` points to it, so that
+ * `getManifest` of `flags/manifest` gets the modules of the application.
  */
 export const MODULES_ID = 'virtual:flags-sdk/modules';
 const RESOLVED_MODULES_ID = `\0${MODULES_ID}`;
@@ -56,7 +57,7 @@ export function modulesModule(root: string, ids: readonly string[]): string {
     const path = join(root, id).split(sep).join('/');
     return `{ id: ${JSON.stringify(id)}, load: () => import(${JSON.stringify(path)}) }`;
   });
-  return `export default [${entries.join(', ')}];\n`;
+  return `export const provided = true;\nexport const modules = [${entries.join(', ')}];\n`;
 }
 
 interface EnvironmentContext {
@@ -158,7 +159,12 @@ export function flags(): Plugin {
     config() {
       return {
         resolve: {
-          alias: [{ find: /^flags\/framework$/, replacement: BINDING }],
+          alias: [
+            { find: /^flags\/framework$/, replacement: BINDING },
+            // flags/manifest imports flags/modules, so that getManifest gets
+            // the modules of the application
+            { find: /^flags\/modules$/, replacement: MODULES_ID },
+          ],
         },
         ssr: { noExternal: BUNDLED },
         optimizeDeps: { exclude: BUNDLED },
