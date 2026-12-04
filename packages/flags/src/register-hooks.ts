@@ -3,7 +3,7 @@
  * the thread of the module hooks of Node.js (`module.register`).
  */
 import { fileURLToPath } from 'node:url';
-import { compileForNode, moduleFormatOf } from './flags-file/node';
+import { compileForNode } from './flags-file/node';
 
 interface LoadResult {
   format?: string | null;
@@ -20,13 +20,12 @@ export async function load(
   if (!url.startsWith('file:') || !path.endsWith('.flags')) {
     return nextLoad(url, context);
   }
-  const fileName = fileURLToPath(path);
-  // With the source, Node.js finds the names of the exports of a CommonJS
-  // module (exports.name = …), so that import { name } works
-  const format = moduleFormatOf(fileName);
+  // Always an ES module: its namespace has the flags in the order of their
+  // names, and no default. require() gets a CommonJS module with the same
+  // exports from the handler of the extension .flags.
   return {
-    format,
-    source: compileForNode(fileName, format),
+    format: 'module',
+    source: compileForNode(fileURLToPath(path), 'module'),
     shortCircuit: true,
   };
 }

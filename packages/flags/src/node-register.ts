@@ -8,15 +8,15 @@
  * ```
  *
  * A flags file becomes the same module as with a framework plugin: `flag()`
- * with the source modules of the project. The module is an ES module in a
- * package with `"type": "module"`, else CommonJS, as for a `.js` file. It
- * also writes the declaration file next to the flags file, e.g.
- * `app.flags.d.ts`, if it changed.
+ * with the source modules of the project. It also writes the declaration
+ * file next to the flags file, e.g. `app.flags.d.ts`, if it changed.
  *
- * - `require()` gets the module from a handler of the extension `.flags`,
- *   as `tsx` and `ts-node` do for `.ts`.
- * - `import` gets it from a load hook of `module.register` (Node.js 20.6 or
- *   newer), which works next to the hooks of `tsx`.
+ * - `import` gets an ES module from a load hook of `module.register`
+ *   (Node.js 20.6 or newer), which works next to the hooks of `tsx`.
+ * - `require()` gets a CommonJS module from a handler of the extension
+ *   `.flags`, as `tsx` and `ts-node` do for `.ts`. It has the same exports
+ *   in the same order, and `__esModule`, so that `import * as flags` gives
+ *   the same object in each case.
  */
 import Module, { register } from 'node:module';
 import { compileForNode } from './flags-file/node';
