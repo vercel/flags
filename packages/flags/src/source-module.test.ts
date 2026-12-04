@@ -101,6 +101,25 @@ describe('flag with a source module', () => {
     expectTypeOf(other).toMatchTypeOf<Flag<string, any, undefined>>();
   });
 
+  it('gives FlagOfSource no input for a getEvaluationContext without a parameter', () => {
+    const module = { ...plain, getEvaluationContext: () => ({ id: 'x' }) };
+    const f = flag({
+      key: 'f',
+      source: module,
+      type: 'string',
+      defaultValue: 'x',
+    });
+    expectTypeOf<FlagOfSource<typeof module, string>>().toEqualTypeOf(f);
+    expectTypeOf<FlagOfSource<typeof module, string>>().toEqualTypeOf<
+      Flag<string, { id: string }, undefined>
+    >();
+    const check = () => {
+      // @ts-expect-error a flag without an input takes none
+      f({ input: 123 });
+    };
+    expect(check).toBeTypeOf('function');
+  });
+
   it('infers the types from the module', () => {
     const banner = flag({
       key: 'banner',
