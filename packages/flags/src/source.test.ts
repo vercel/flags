@@ -663,6 +663,47 @@ describe('types', () => {
     expectTypeOf(source).toEqualTypeOf<Source<{ targetingKey: string }>>();
   });
 
+  it('takes contexts with undefined values and interfaces, but no functions', () => {
+    interface User {
+      targetingKey: string;
+      plan?: string;
+    }
+    const provider = providerOf({});
+    const withUndefined = defineSource({
+      provider,
+      getEvaluationContext: () => ({
+        id: undefined as string | undefined,
+        user: { tags: ['a'], since: new Date(0) },
+      }),
+    });
+    expectTypeOf(withUndefined).toEqualTypeOf<
+      Source<{
+        id: string | undefined;
+        user: { tags: string[]; since: Date };
+      }>
+    >();
+    defineSource({
+      provider,
+      getEvaluationContext: (): User => ({ targetingKey: '1' }),
+    });
+    defineSource({
+      provider,
+      // @ts-expect-error a function is not a value of an evaluation context
+      getEvaluationContext: () => ({ track: () => {} }),
+    });
+    defineSource({
+      provider,
+      // @ts-expect-error a Map has methods
+      getEvaluationContext: () => ({ tags: new Map<string, string>() }),
+    });
+    const module = {
+      provider,
+      getEvaluationContext: () => ({ track: () => {} }),
+    };
+    // @ts-expect-error the same check for a source module
+    flag({ key: 'a', source: module });
+  });
+
   it('gives decide of the flag the evaluation context of the source', () => {
     const { source } = userSource(providerOf({}));
     flag({

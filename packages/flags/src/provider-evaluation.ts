@@ -5,6 +5,7 @@ import { FlagEvaluationError } from './errors';
 import type {
   EvaluationContext,
   Logger,
+  OpenFeatureContext,
   Provider,
   ResolutionDetails,
 } from './provider-types';
@@ -40,6 +41,47 @@ const PLACEHOLDERS = {
   number: 0,
   object: {},
 } as const;
+
+/**
+ * The evaluation context for a provider, from the result of
+ * `getEvaluationContext`: the same data, without the `undefined` values,
+ * which an OpenFeature context can not have. A property whose value is
+ * `undefined` is left out, and an `undefined` in an array becomes `null`, as
+ * in JSON. Without a context, it is `{}`.
+ *
+ * @internal
+ */
+export function toOpenFeatureContext<C>(
+  value: C,
+): OpenFeatureContext<C> & EvaluationContext {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {} as OpenFeatureContext<C> & EvaluationContext;
+  }
+  return omitUndefined(value) as OpenFeatureContext<C> & EvaluationContext;
+}
+
+function omitUndefined(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) =>
+      item === undefined ? null : omitUndefined(item),
+    );
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  // Only plain objects. A Date stays, and so does an instance of a class.
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    return value;
+  }
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (item !== undefined) {
+      result[key] = omitUndefined(item);
+    }
+  }
+  return result;
+}
 
 /** Whether a value has a type of flag. `object` is an object, an array or null. */
 export function hasFlagType(value: unknown, type: SourceFlagType): boolean {
@@ -112,7 +154,7 @@ export async function resolveWithProvider(options: {
   readonly context: unknown;
 }): Promise<unknown> {
   const { provider, flagKey, type } = options;
-  const context = (options.context ?? {}) as EvaluationContext;
+  const context = toOpenFeatureContext(options.context);
   const method = provider[METHODS[type]] as
     | ((
         flagKey: string,

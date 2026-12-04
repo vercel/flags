@@ -280,6 +280,7 @@ export const heroText = flag({
 - The provider is an OpenFeature provider of the server, e.g. `new VercelProvider()` of `@vercel/flags-core/openfeature`, or the provider of another flag management system. The SDK does not depend on `@openfeature/server-sdk`: its types fit the providers of OpenFeature.
 - The source name starts with a letter and has only letters, digits, `-` and `_`, e.g. `flags/sources/shop.ts`. Other files in the directory, e.g. `shop.test.ts` or `_shared.ts`, are not sources. Two files with the same source name, e.g. `flags/sources/shop.ts` and `src/flags/sources/shop.ts`, fail the build.
 - The SDK calls `getEvaluationContext({ request })` one time for each request and source. All flags of the source share the result, and the provider receives it as the evaluation context, e.g. `{ targetingKey: 'user-1' }`. Without `getEvaluationContext`, the evaluation context is `{}`.
+- The result keeps its own type, also with `undefined` values, e.g. `{ targetingKey: cookie?.value }`. The provider receives it without the `undefined` values, which an OpenFeature context can not have: a property whose value is `undefined` is left out, and an `undefined` in an array becomes `null`. `OpenFeatureContext<C>` is the type which the provider receives. A function or an object with methods (e.g. a `Map`) in the result is a type error.
 - `request` has the same shape in each framework: `headers`, `cookies`, and `url` (if the framework gives it).
 
 The type of a flag:
@@ -295,6 +296,7 @@ Errors:
 
 The provider:
 
+- A provider can have two settings of the Flags SDK, as adapters do: `config: { reportValue: false }`, when the provider reports each value to the Vercel request context itself, and `experimental_reportOverride`, which observes the values of the override cookie. `VercelProvider` of `@vercel/flags-core/openfeature` has both.
 - The SDK calls `initialize` of the provider one time, before the first evaluation, with the evaluation context. The evaluations which wait for it share one call. After a failure, the next evaluation tries again, except after an error with the code `PROVIDER_FATAL`.
 - `evaluate()` evaluates each flag with the provider. The flags of a source share one evaluation context.
 - A flag with a source has no `adapter` and no `identify`, because the source gives the provider and the evaluation context. A `decide` function of the flag replaces the provider, and receives the evaluation context as `entities`.

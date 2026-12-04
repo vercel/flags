@@ -1,5 +1,5 @@
 import { inputKey } from './lib/input-key';
-import type { Provider } from './provider-types';
+import type { EvaluationContextCheck, Provider } from './provider-types';
 import type { FlagsRequest } from './request';
 import type { RequestScope } from './runtime';
 import type { Origin } from './types';
@@ -43,6 +43,28 @@ export interface GetEvaluationContextParams<Input = undefined> {
 export type GetEvaluationContext<EvaluationContext, Input = undefined> = (
   params: GetEvaluationContextParams<Input>,
 ) => EvaluationContext | undefined | PromiseLike<EvaluationContext | undefined>;
+
+/**
+ * The message of the type error for a result of `getEvaluationContext`
+ * which is not an evaluation context.
+ */
+type InvalidEvaluationContext =
+  'flags: getEvaluationContext must return an evaluation context: an object whose values are strings, numbers, booleans, null, undefined, dates, arrays or such objects, and no functions or class instances with methods.';
+
+/**
+ * Checks the result `C` of `getEvaluationContext`: it keeps its own type,
+ * e.g. `{ id: string | undefined }`, but each value must be one of an
+ * OpenFeature context or `undefined`. The provider receives the context
+ * without the `undefined` values (see `OpenFeatureContext`).
+ *
+ * A guard of the options instead of a type of the function, so that the
+ * type of the result is inferred as before, without literal types.
+ *
+ * @internal
+ */
+export type EvaluationContextGuard<C> = [C] extends [EvaluationContextCheck<C>]
+  ? unknown
+  : { getEvaluationContext: InvalidEvaluationContext };
 
 /**
  * Where the flags of a source are managed, e.g. the URL of the dashboard,
@@ -140,7 +162,8 @@ export type SourceModule<EvaluationContext = any, Input = undefined> = Readonly<
  * ```
  */
 export function defineSource<EvaluationContext = undefined, Input = undefined>(
-  options: SourceOptions<EvaluationContext, Input>,
+  options: SourceOptions<EvaluationContext, Input> &
+    EvaluationContextGuard<EvaluationContext>,
 ): Source<EvaluationContext, Input> {
   if (typeof options !== 'object' || options === null) {
     throw new TypeError('flags: defineSource() needs an options object.');

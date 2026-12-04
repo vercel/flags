@@ -48,6 +48,12 @@ export function make(
     readonly runsOn = 'server';
     readonly client: FlagsClient;
 
+    /**
+     * For the Flags SDK (`flags`): the client reports each evaluation to the
+     * Vercel request context itself, so the SDK must not report it again.
+     */
+    readonly config = { reportValue: false } as const;
+
     constructor();
     constructor(client: FlagsClient);
     constructor(connectionString: string);
@@ -67,6 +73,25 @@ export function make(
 
     async onClose() {
       await this.client.shutdown();
+    }
+
+    /**
+     * For the Flags SDK (`flags`): reports a value of its override cookie,
+     * e.g. the exposure of an experiment, without an evaluation.
+     *
+     * @remarks This API is not supported for general use yet. Do not use it
+     * unless Vercel has explicitly enabled it for you.
+     */
+    async experimental_reportOverride(params: {
+      key: string;
+      value: unknown;
+      context: EvaluationContext;
+    }): Promise<void> {
+      await this.client.experimental_reportOverride?.({
+        key: params.key,
+        value: params.value,
+        entities: params.context,
+      });
     }
 
     async resolveBooleanEvaluation(

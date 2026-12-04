@@ -48,6 +48,7 @@ export type {
   EvaluationContext,
   EvaluationContextValue,
   Logger,
+  OpenFeatureContext,
   PrimitiveValue,
   Provider,
   ProviderMetadata,
