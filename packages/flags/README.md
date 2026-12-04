@@ -263,6 +263,46 @@ export const showBanner = flag({
 - A flag with a source has no `adapter` and no `identify`, because the source gives both. A `decide` function of the flag replaces the adapter of the source, and receives the evaluation context as `entities`.
 - A flags module exports only flags, so a source must be in a different module.
 
+### Input
+
+A call can give an input to the source, e.g. data which only the page has, like a route parameter. `getEvaluationContext` receives it next to the request, and its type sets the input of the flags of the source:
+
+```ts
+// sources/pages.ts
+import { defineSource, type GetEvaluationContextParams } from 'flags';
+import { vercelAdapter } from '@flags-sdk/vercel';
+
+export const pages = defineSource({
+  adapter: vercelAdapter(),
+  getEvaluationContext: ({
+    request,
+    input,
+  }: GetEvaluationContextParams<{ slug: string }>) => ({
+    user: { id: request.cookies.get('user-id')?.value },
+    page: { slug: input.slug },
+  }),
+});
+```
+
+```ts
+// app/[slug]/page.tsx
+const banner = await showBanner({ input: { slug } });
+
+// more than one flag: the input must fit the input of each flag
+const [banner, layout] = await evaluate([showBanner, pageLayout], {
+  input: { slug },
+});
+
+// where the framework gives no current request, add it to the options
+const banner = await showBanner({ input: { slug }, request });
+```
+
+- If the input can not be `undefined`, each call must give it. TypeScript shows an error for `showBanner()` or `showBanner(request)`. If the input can be `undefined`, the input is optional.
+- The SDK calls `getEvaluationContext` one time for each request, source and input. Two inputs with the same plain data are the same input, also in different objects. Other inputs, e.g. class instances, are compared by identity.
+- A flag whose input is required can not be precomputed, because the input is not known in advance. `precompute` and `generatePermutations` show a type error for it.
+- The input can also carry settings for the adapter of one evaluation, e.g. `disableExposureLogging`. `getEvaluationContext` puts them into the evaluation context, because the adapter receives only the evaluation context.
+- With a source, let TypeScript infer the types of `flag()`: `flag({ key, source, defaultValue })`. If you give only the value type, e.g. `flag<string>({ key, source })`, the input type falls back to `undefined`, and a source with an input does not fit.
+
 ## Upgrading from v4
 
 - Import `flag`, `evaluate`, `dedupe`, `precompute`, `generatePermutations` and `getPrecomputed` from `flags`. `flags/next` and `flags/sveltekit` are removed.

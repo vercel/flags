@@ -232,13 +232,13 @@ export type ResolvedFlagDeclaration<ValueType, EntitiesType> = Pick<
   adapter?: Adapter<ValueType, EntitiesType>;
   decide?: Decide<ValueType, EntitiesType>;
   identify?: Identify<EntitiesType>;
-  source?: Source<EntitiesType>;
+  source?: Source<EntitiesType, any>;
 };
 
 /**
  * Definition when declaring a feature flag, as provided to `flag(declaration)`
  */
-export type FlagDeclaration<ValueType, EntitiesType> = {
+export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
   /**
    * The key of the feature flag
    */
@@ -310,7 +310,7 @@ export type FlagDeclaration<ValueType, EntitiesType> = {
        *
        * A flag with a source has no `adapter` and no `identify`.
        */
-      source: Source<EntitiesType>;
+      source: Source<EntitiesType, InputType>;
       /**
        * Decides the value instead of the adapter of the source. Receives
        * the evaluation context of the source as `entities`.

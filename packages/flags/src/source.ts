@@ -1,3 +1,4 @@
+import { inputKey } from './lib/input-key';
 import type { FlagsRequest } from './request';
 import type { RequestScope } from './runtime';
 import type { Adapter } from './types';
@@ -8,20 +9,38 @@ const SOURCE = Symbol.for('flags.v5.source');
 
 /**
  * What `getEvaluationContext` of a source receives.
+ *
+ * @example
+ * ```ts
+ * // A source whose flags need the slug of the route
+ * defineSource({
+ *   adapter,
+ *   getEvaluationContext: ({ input }: GetEvaluationContextParams<{ slug: string }>) => ({
+ *     page: { slug: input.slug },
+ *   }),
+ * });
+ * ```
  */
-export interface GetEvaluationContextParams {
+export interface GetEvaluationContextParams<Input = undefined> {
   /**
    * The request of the evaluation, the same shape for each framework.
    */
   readonly request: FlagsRequest;
+  /**
+   * The input which the call gives, e.g. `flag({ input: { slug } })`, or
+   * `undefined`. It can also carry settings for the adapter, which
+   * `getEvaluationContext` puts into the evaluation context.
+   */
+  readonly input: Input;
 }
 
 /**
- * Creates the evaluation context of a source from the request. The adapter
- * of the source receives the evaluation context as `entities`.
+ * Creates the evaluation context of a source from the request and the input
+ * of the call. The adapter of the source receives the evaluation context as
+ * `entities`.
  */
-export type GetEvaluationContext<EvaluationContext> = (
-  params: GetEvaluationContextParams,
+export type GetEvaluationContext<EvaluationContext, Input = undefined> = (
+  params: GetEvaluationContextParams<Input>,
 ) => EvaluationContext | undefined | PromiseLike<EvaluationContext | undefined>;
 
 /**
@@ -39,7 +58,7 @@ export type SourceAdapter<EvaluationContext> = Omit<
 /**
  * The options of `defineSource`.
  */
-export interface SourceOptions<EvaluationContext> {
+export interface SourceOptions<EvaluationContext, Input = undefined> {
   /**
    * The adapter which evaluates the flags of the source, or a function
    * without arguments which returns it, e.g. `vercelAdapter`.
@@ -48,11 +67,15 @@ export interface SourceOptions<EvaluationContext> {
     | SourceAdapter<NoInfer<EvaluationContext>>
     | (() => SourceAdapter<NoInfer<EvaluationContext>>);
   /**
-   * Creates the evaluation context from the request. The SDK calls it one
-   * time for each request, and all flags of the source share the result.
-   * Without it, the evaluation context is `undefined`.
+   * Creates the evaluation context from the request and the input of the
+   * call. The SDK calls it one time for each request and input, and all
+   * flags of the source share the result. Without it, the evaluation
+   * context is `undefined`.
+   *
+   * The type of `input` sets the input of the flags of the source. If the
+   * input can not be `undefined`, each call of a flag must give it.
    */
-  getEvaluationContext?: GetEvaluationContext<EvaluationContext>;
+  getEvaluationContext?: GetEvaluationContext<EvaluationContext, Input>;
 }
 
 /**
@@ -60,12 +83,17 @@ export interface SourceOptions<EvaluationContext> {
  * evaluation context for it. Create it with `defineSource`, and pass it to
  * `flag({ key, source })`.
  */
-export interface Source<EvaluationContext = any> {
+export interface Source<EvaluationContext = any, Input = undefined> {
   readonly adapter: Adapter<any, EvaluationContext>;
   readonly getEvaluationContext:
-    | GetEvaluationContext<EvaluationContext>
+    | GetEvaluationContext<EvaluationContext, Input>
     | undefined;
 }
+
+/**
+ * Any source, whatever its evaluation context and input.
+ */
+export type AnySource = Source<any, any>;
 
 /**
  * Defines a source: the adapter which evaluates its flags, and the function
@@ -90,9 +118,9 @@ export interface Source<EvaluationContext = any> {
  * });
  * ```
  */
-export function defineSource<EvaluationContext = undefined>(
-  options: SourceOptions<EvaluationContext>,
-): Source<EvaluationContext> {
+export function defineSource<EvaluationContext = undefined, Input = undefined>(
+  options: SourceOptions<EvaluationContext, Input>,
+): Source<EvaluationContext, Input> {
   if (typeof options !== 'object' || options === null) {
     throw new TypeError('flags: defineSource() needs an options object.');
   }
@@ -127,7 +155,7 @@ export function defineSource<EvaluationContext = undefined>(
 /**
  * Whether a value is a source of `defineSource`.
  */
-export function isSource(value: unknown): value is Source {
+export function isSource(value: unknown): value is AnySource {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -136,21 +164,22 @@ export function isSource(value: unknown): value is Source {
 }
 
 /**
- * The evaluation context of a source for a request. The SDK calls
- * `getEvaluationContext` one time for each request and source, and all
- * flags of the source share the result, also a failure.
+ * The evaluation context of a source for a request and an input. The SDK
+ * calls `getEvaluationContext` one time for each request, source and input,
+ * and all flags of the source share the result, also a failure.
  *
  * @internal
  */
 export function evaluationContextOf(
-  source: Source,
+  source: AnySource,
   scope: RequestScope,
+  input: unknown,
 ): Promise<unknown> {
-  return scope.evaluationContext(source, () => {
+  return scope.evaluationContext(source, inputKey(input), () => {
     const { getEvaluationContext } = source;
     if (!getEvaluationContext) {
       return undefined;
     }
-    return getEvaluationContext({ request: scope.request });
+    return getEvaluationContext({ request: scope.request, input });
   });
 }
