@@ -37,10 +37,11 @@ export class RequestScope {
   readonly identifyParams: Pick<FlagsRequest, 'headers' | 'cookies'>;
   #overrides: Promise<Record<string, unknown> | null> | undefined;
   /**
-   * The evaluation context of each source. The promise is kept, so that
-   * the flags of a source share one call, and also a failure.
+   * The evaluation context of each source, by the key of the input. The
+   * promise is kept, so that the flags of a source share one call, and also
+   * a failure.
    */
-  readonly #contexts = new Map<object, Promise<unknown>>();
+  readonly #contexts = new Map<object, Map<string, Promise<unknown>>>();
 
   constructor(key: object, request: FlagsRequest) {
     this.key = key;
@@ -62,14 +63,23 @@ export class RequestScope {
 
   /**
    * The evaluation context of a source for this request. `create` runs one
-   * time for each source.
+   * time for each source and key of the input.
    */
-  evaluationContext(source: object, create: () => unknown): Promise<unknown> {
-    let context = this.#contexts.get(source);
+  evaluationContext(
+    source: object,
+    inputKey: string,
+    create: () => unknown,
+  ): Promise<unknown> {
+    let byInput = this.#contexts.get(source);
+    if (!byInput) {
+      byInput = new Map();
+      this.#contexts.set(source, byInput);
+    }
+    let context = byInput.get(inputKey);
     if (!context) {
       // Also a synchronous throw of `create` becomes a rejected promise
       context = new Promise((resolve) => resolve(create()));
-      this.#contexts.set(source, context);
+      byInput.set(inputKey, context);
     }
     return context;
   }
