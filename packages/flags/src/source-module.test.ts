@@ -55,6 +55,19 @@ describe('flag with a source module', () => {
     expect(getEvaluationContext).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the namespace of a CommonJS source module, with the exports in default', async () => {
+    // As Node.js gives it to an ES module, e.g. for a source module which
+    // tsx compiles to CommonJS
+    const commonJs = { default: { ...pages }, 'module.exports': { ...pages } };
+    const a = flag({ key: 'a', source: pages });
+    const b = flag({ key: 'b', source: commonJs as unknown as typeof pages });
+
+    expect(b.source).toBe(a.source);
+    await runtime.onInvoke(requestWith(), async () => {
+      await expect(b({ input: { slug: 'shoes' } })).resolves.toBe('b:shoes');
+    });
+  });
+
   it('throws if the adapter of the module is not an adapter', () => {
     expect(() =>
       // @ts-expect-error not an adapter
@@ -107,6 +120,17 @@ describe('the manifest with source modules', () => {
     expect(manifest.definitions.other?.source).toBe('plain');
     expect(manifest.definitions.inline).not.toHaveProperty('source');
     expect(validateFlagsManifest(manifest)).toBe(manifest);
+  });
+
+  it('takes a CommonJS source module, with the exports in default', () => {
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { banner } },
+      {
+        id: 'flags/sources/pages.ts',
+        exports: { default: { ...pages }, 'module.exports': { ...pages } },
+      },
+    ]);
+    expect(manifest.definitions.banner?.source).toBe('pages');
   });
 
   it('lists a source module which no flag uses', () => {

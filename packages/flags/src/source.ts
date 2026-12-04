@@ -186,6 +186,24 @@ function isSourceModule(value: unknown): value is SourceModule<any, any> {
   return typeof value === 'object' && value !== null && 'adapter' in value;
 }
 
+/**
+ * The exports of a source module, from its module namespace.
+ *
+ * An ES module which imports a CommonJS module gets the namespace
+ * `{ default: module.exports, 'module.exports': module.exports }`, when
+ * Node.js can not find the names of the exports, e.g. for a source module
+ * which `tsx` compiles to CommonJS. Then the exports are in `default`.
+ *
+ * @internal
+ */
+export function sourceModuleExports(value: unknown): unknown {
+  if (isSourceModule(value) || typeof value !== 'object' || value === null) {
+    return value;
+  }
+  const commonJs = (value as { default?: unknown }).default;
+  return isSourceModule(commonJs) ? commonJs : value;
+}
+
 // The source of each source module, by its adapter and its
 // getEvaluationContext. By the exports and not by the module namespace,
 // because a bundler can wrap the namespace in a new object. Shared by all
@@ -209,10 +227,11 @@ export function sourceOf(value: unknown): AnySource | undefined {
   if (isSource(value)) {
     return value;
   }
-  if (!isSourceModule(value)) {
+  const exports = sourceModuleExports(value);
+  if (!isSourceModule(exports)) {
     return undefined;
   }
-  const { adapter, getEvaluationContext } = value;
+  const { adapter, getEvaluationContext } = exports;
   if (
     (typeof adapter !== 'object' && typeof adapter !== 'function') ||
     adapter === null

@@ -360,6 +360,20 @@ The format:
 
 The manifest has the flags of the flags files, with the file as the module of each declaration, e.g. `{ "module": "marketing.flags", "export": "showBanner" }`. A flags file and a flags module of the same name in one directory, e.g. `marketing.flags` and `marketing.flags.ts`, fail the build, because the import `./marketing.flags` would not be clear.
 
+### Flags files without a bundler
+
+The build plugins compile flags files only in the code which the bundler of the framework builds. A script which runs with `node` or `tsx`, e.g. a script which writes the precomputed codes before a build, needs the loader `flags/register` (Node.js 20.6 or newer):
+
+```sh
+node --import flags/register scripts/generate.ts
+tsx --import flags/register scripts/generate.ts
+```
+
+- It works for `import` and for `require()`. The module of a flags file is an ES module in a package with `"type": "module"`, else CommonJS, as for a `.js` file.
+- It also works when the source modules are CommonJS, e.g. when `tsx` compiles them to CommonJS in a package without `"type": "module"`.
+- It writes the declaration file of a flags file when it loads it, if the file changed.
+- Add `--import flags/register` to each script of `package.json` which loads a flags file, also through other modules.
+
 ### Types of flags files
 
 Each flags file has a declaration file next to it, e.g. `marketing.flags.d.ts`. TypeScript finds it for `import … from './marketing.flags'` without any setting. Each flag gets the type of its value and the input of its source, so a call without a required input is a type error.
