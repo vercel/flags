@@ -62,6 +62,24 @@ export { GET } from '@flags-sdk/next/manifest';
 - The route also imports the source modules (`flags/sources/<name>.ts` in the project or in `src`), so the manifest lists the sources by name. Two source modules with the same name fail `next build`.
 - `withFlags(config, { dir })` looks for flags modules only in `dir`, e.g. `dir: 'src'`. The paths in the manifest are then relative to `dir`.
 
+### The manifest in code
+
+`getManifest()` gives the same manifest to server code, e.g. to a page which shows the flags for debugging:
+
+```tsx
+// app/debug/flags/page.tsx
+import { getManifest } from '@flags-sdk/next/manifest';
+
+export default async function Page() {
+  const manifest = await getManifest();
+  return <pre>{JSON.stringify(manifest, null, 2)}</pre>;
+}
+```
+
+- It works in `next dev` and in a build, in Server Components, Route Handlers and Server Actions. It needs `withFlags`; without it, the manifest has no flags.
+- It imports the modules, and evaluates no flag.
+- The manifest describes all flags of the application. Do not show it to each visitor in production: protect the page, e.g. with `verifyAccess` of `flags`, or render it only in development.
+
 ## Flags Explorer
 
 `createFlagsDiscoveryEndpoint` creates the endpoint `/.well-known/vercel/flags`:

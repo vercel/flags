@@ -52,6 +52,23 @@ Declare your flags in flags modules, e.g. `src/lib/shop.flags.ts` (see the READM
 - The plugin compiles the flags files (`*.flags`), and writes their declaration files (`shop.flags.d.ts`) when `vite dev` or the server build starts and when a flags file changes. Commit the declaration files, and check them in CI with `npx flags typegen --check` (see the README of `flags`). An error in a flags file fails the build.
 - The plugin also imports the source modules (`src/flags/sources/<name>.ts`, or `flags/sources/<name>.ts` in the project), so the manifest lists the sources by name. Two source modules with the same name fail the build.
 
+### The manifest in code
+
+`getManifest()` gives the same manifest to server code, e.g. to a page which shows the flags for debugging:
+
+```ts
+// src/routes/debug/flags/+page.server.ts
+import { getManifest } from '@flags-sdk/sveltekit/manifest';
+
+export async function load() {
+  return { manifest: await getManifest() };
+}
+```
+
+- It works in `vite dev` and in a build, in server code, e.g. `+page.server.ts` and endpoints. It needs the plugin `flags()`, which gives the list of the modules as the virtual module `virtual:flags-sdk/modules`. In `vite dev`, the list follows the files.
+- It imports the modules, and evaluates no flag.
+- The manifest describes all flags of the application. Do not show it to each visitor in production: protect the page, e.g. with `verifyAccess` of `flags`, or render it only in development.
+
 ## The handle hook
 
 `createHandle` is optional. It gives the request of the hook to the runtime of the SDK (`runtime.onInvoke`), so that a flag does not need `getRequestEvent()`. It puts the values of the flags which a page evaluated into the page, for the Vercel Toolbar, and, with `flags`, serves `/.well-known/vercel/flags` for Flags Explorer:

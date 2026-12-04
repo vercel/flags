@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createManifest } from 'flags/manifest';
 import {
@@ -38,6 +38,26 @@ const BUNDLED = ['flags', '@flags-sdk/sveltekit'];
  * The path of the manifest in development.
  */
 export const MANIFEST_PATH = '/.well-known/flags/manifest.json';
+
+/**
+ * The virtual module with the list of the flags modules, the flags files and
+ * the source modules, for `getManifest` of `@flags-sdk/sveltekit/manifest`.
+ */
+export const MODULES_ID = 'virtual:flags-sdk/modules';
+const RESOLVED_MODULES_ID = `\0${MODULES_ID}`;
+
+/**
+ * The code of the virtual module: an import of each module, by its id.
+ *
+ * @internal
+ */
+export function modulesModule(root: string, ids: readonly string[]): string {
+  const entries = ids.map((id) => {
+    const path = join(root, id).split(sep).join('/');
+    return `{ id: ${JSON.stringify(id)}, load: () => import(${JSON.stringify(path)}) }`;
+  });
+  return `export default [${entries.join(', ')}];\n`;
+}
 
 interface EnvironmentContext {
   readonly environment?: { readonly config?: { readonly consumer?: string } };
@@ -130,6 +150,8 @@ export function flags(): Plugin {
   let isBuild = false;
   // The emitted chunk of each flags module, by its id
   const chunks = new Map<string, string>();
+  // In the dev server: the list of the modules, which follows the watcher
+  let devModules: (() => string[]) | undefined;
 
   return {
     name: 'flags-sdk-sveltekit',
@@ -145,6 +167,24 @@ export function flags(): Plugin {
     configResolved(config) {
       root = config.root;
       isBuild = config.command === 'build';
+    },
+    resolveId(id) {
+      return id === MODULES_ID ? RESOLVED_MODULES_ID : null;
+    },
+    load(id) {
+      if (id !== RESOLVED_MODULES_ID) {
+        return null;
+      }
+      let ids: string[];
+      try {
+        ids = devModules ? devModules() : findFlagsModules(root);
+      } catch (error) {
+        if (error instanceof FlagsModuleConflictError) {
+          this.error(error.message);
+        }
+        throw error;
+      }
+      return modulesModule(root, ids);
     },
     transform(code, id) {
       const fileName = fileOf(id);
@@ -239,6 +279,15 @@ export function flags(): Plugin {
             removeFlagsFileDeclaration(path);
           }
         });
+        // The virtual module with the list must load again when it changes
+        const invalidateModules = () => {
+          const graph =
+            server.environments?.ssr?.moduleGraph ?? server.moduleGraph;
+          const module = graph?.getModuleById(RESOLVED_MODULES_ID);
+          if (module) {
+            graph.invalidateModule(module as never);
+          }
+        };
         const modulesOf = () => {
           if (!index) {
             const created = createFlagsModulesIndex(root);
@@ -250,7 +299,9 @@ export function flags(): Plugin {
               'unlinkDir',
             ]) {
               server.watcher?.on(event, (path: string) => {
-                created.update(path);
+                if (created.update(path)) {
+                  invalidateModules();
+                }
               });
             }
             index = created;
@@ -261,6 +312,7 @@ export function flags(): Plugin {
           }
           return index.modules();
         };
+        devModules = modulesOf;
         server.middlewares.use(async (request, response, next) => {
           if (request.url?.split('?')[0] !== MANIFEST_PATH) {
             next();
