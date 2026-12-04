@@ -13,3 +13,4 @@ const { data }: PageProps = $props();
 <div>Host: {@html data.host}</div>
 <div>Cookie: {@html data.cookie}</div>
 <div>Visitor: {data.visitor}</div>
+<div>Section: {data.section}</div>

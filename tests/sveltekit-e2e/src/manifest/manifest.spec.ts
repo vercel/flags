@@ -9,14 +9,27 @@ test('serves the manifest of the flags in development', async ({ request }) => {
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toBe('no-store');
   const manifest = await response.json();
-  // The flags of the flags module src/lib/example.flags.ts
+  // The flags of the flags module src/lib/example.flags.ts and of the flags
+  // file src/lib/marketing.flags
   expect(Object.keys(manifest.definitions)).toEqual([
     'cookie',
     'host',
     'precomputedFlag',
+    'section-visitor',
     'showDashboard',
     'visitor',
   ]);
+  // The flag of the flags file src/lib/marketing.flags
+  expect(manifest.definitions['section-visitor']).toEqual({
+    type: 'string',
+    defaultValue: 'unknown',
+    description: 'The visitor and the section of the page',
+    declaredInCode: true,
+    source: 'visitor',
+    declarations: [
+      { module: 'src/lib/marketing.flags', export: 'sectionVisitor' },
+    ],
+  });
   // The source module src/flags/sources/visitor.ts
   expect(manifest.sources).toEqual({
     visitor: { module: 'src/flags/sources/visitor.ts' },

@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ViteDevServer } from 'vite';
@@ -42,6 +48,53 @@ describe('flags()', () => {
       ssr: { noExternal: ['flags', '@flags-sdk/sveltekit'] },
       optimizeDeps: { exclude: ['flags', '@flags-sdk/sveltekit'] },
     });
+  });
+
+  it('compiles a flags file, and writes its declaration file', () => {
+    const root = project({
+      'src/flags/sources/shop.ts':
+        'export const adapter = { decide: () => true };',
+      'src/lib/shop.flags': 'source shop\n\nflag banner\n',
+    });
+    const plugin = flags();
+    hook(plugin, 'configResolved')({ root, command: 'serve' });
+    const addWatchFile = vi.fn();
+    const fileName = join(root, 'src/lib/shop.flags');
+
+    const result = hook(plugin, 'transform').call(
+      { addWatchFile, warn: vi.fn() },
+      readFileSync(fileName, 'utf8'),
+      `${fileName}?v=1`,
+    ) as { code: string };
+
+    expect(result.code).toContain(
+      'import * as source_0 from "../flags/sources/shop.ts";',
+    );
+    expect(addWatchFile).toHaveBeenCalledWith(
+      join(root, 'src/flags/sources/shop.ts'),
+    );
+    expect(existsSync(`${fileName}.d.ts`)).toBe(true);
+    // Other modules stay as they are
+    expect(
+      hook(plugin, 'transform').call({}, 'export {};', join(root, 'a.ts')),
+    ).toBeNull();
+  });
+
+  it('writes the declaration files of the flags files in the server build', () => {
+    const root = project({
+      'src/flags/sources/shop.ts':
+        'export const adapter = { decide: () => true };',
+      'src/lib/shop.flags': 'source shop\n\nflag banner\n',
+    });
+    const plugin = flags();
+    hook(plugin, 'configResolved')({ root, command: 'build' });
+
+    hook(plugin, 'buildStart').call({
+      emitFile: vi.fn(() => 'reference'),
+      environment: { config: { consumer: 'server' } },
+    });
+
+    expect(existsSync(join(root, 'src/lib/shop.flags.d.ts'))).toBe(true);
   });
 
   it('emits a chunk for each flags module in the server build', () => {

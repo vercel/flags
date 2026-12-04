@@ -120,6 +120,7 @@ interface ExportedFlag {
   readonly defaultValue?: unknown;
   readonly description?: unknown;
   readonly source?: unknown;
+  readonly type?: unknown;
 }
 
 /**
@@ -134,6 +135,15 @@ export function isExportedFlag(value: unknown): value is ExportedFlag {
     value !== null &&
     typeof (value as { key?: unknown }).key === 'string' &&
     (value as { key: string }).key !== ''
+  );
+}
+
+function isFlagType(value: unknown): value is FlagType {
+  return (
+    value === 'boolean' ||
+    value === 'string' ||
+    value === 'number' ||
+    value === 'object'
   );
 }
 
@@ -208,7 +218,13 @@ function definitionOf(
   const options = flag.options
     ? normalizeOptions(flag.options, where)
     : undefined;
-  const type = inferType(flag.defaultValue, options);
+  if (flag.type !== undefined && !isFlagType(flag.type)) {
+    throw new Error(
+      `flags: The type of ${where} must be "boolean", "string", "number" or "object".`,
+    );
+  }
+  // The declared type, e.g. of a flags file, else the inferred type
+  const type = flag.type ?? inferType(flag.defaultValue, options);
   return {
     ...(type ? { type } : {}),
     ...(options ? { options } : {}),

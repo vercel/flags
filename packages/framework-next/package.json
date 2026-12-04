@@ -45,6 +45,10 @@
       "import": "./dist/manifest-loader.js",
       "require": "./dist/manifest-loader.cjs"
     },
+    "./flags-file-loader": {
+      "import": "./dist/flags-file-loader.js",
+      "require": "./dist/flags-file-loader.cjs"
+    },
     "./plugin": {
       "import": "./dist/plugin.js",
       "require": "./dist/plugin.cjs"
@@ -64,6 +68,10 @@
       "manifest-loader": [
         "dist/manifest-loader.d.ts",
         "dist/manifest-loader.d.cts"
+      ],
+      "flags-file-loader": [
+        "dist/flags-file-loader.d.ts",
+        "dist/flags-file-loader.d.cts"
       ],
       "plugin": [
         "dist/plugin.d.ts",

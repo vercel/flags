@@ -95,7 +95,7 @@ describe('withFlags', () => {
     );
 
     const rules = config.turbopack?.rules;
-    expect(Object.keys(rules ?? {})).toEqual(['*.js', '*.cjs']);
+    expect(Object.keys(rules ?? {})).toEqual(['*.flags', '*.js', '*.cjs']);
     expect(rules?.['*.js']).toEqual([
       {
         condition: {
@@ -113,6 +113,24 @@ describe('withFlags', () => {
             },
           },
         ],
+      },
+    ]);
+  });
+
+  it('compiles the flags files with the loader of flags files', async () => {
+    const config = await resolveConfig(
+      withFlags<NextConfig>({}, { dir: '/app' }),
+    );
+
+    expect(config.turbopack?.rules?.['*.flags']).toEqual([
+      {
+        loaders: [
+          {
+            loader: '@flags-sdk/next/flags-file-loader',
+            options: { projectDir: '/app' },
+          },
+        ],
+        as: '*.js',
       },
     ]);
   });

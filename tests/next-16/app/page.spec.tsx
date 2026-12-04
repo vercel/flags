@@ -24,3 +24,10 @@ test('evaluates a flag of a source module with an input', async ({ page }) => {
     page.getByText('Visitor: example-cookie-value in home'),
   ).toBeVisible();
 });
+
+test('evaluates a flag of a flags file', async ({ page }) => {
+  await page.goto(`http://localhost:${port}/`);
+  await expect(
+    page.getByText('Section: example-cookie-value in marketing'),
+  ).toBeVisible();
+});

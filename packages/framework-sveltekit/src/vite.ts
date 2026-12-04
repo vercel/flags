@@ -1,15 +1,20 @@
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createManifest } from 'flags/manifest';
 import {
+  compileFlagsFile,
   createFlagsModulesIndex,
   describeConflicts,
   FlagsModuleConflictError,
   type FlagsModulesIndex,
   findFlagsModules,
+  formatDiagnostic,
   MANIFEST_FILE,
+  removeFlagsFileDeclaration,
+  writeFlagsFileDeclaration,
+  writeFlagsFilesDeclarations,
   writeManifestFromBuild,
 } from 'flags/tooling';
 import type { Plugin, ViteDevServer } from 'vite';
@@ -42,6 +47,41 @@ function isServer(context: EnvironmentContext): boolean {
   return context.environment?.config?.consumer === 'server';
 }
 
+/** The path of a module id of Vite, without its query */
+function fileOf(id: string): string {
+  return id.split('?')[0] as string;
+}
+
+/**
+ * Writes the declaration file of a changed flags file, e.g. after a save
+ * in the dev server, also if no module imports the file yet.
+ */
+function updateDeclaration(root: string, path: string): void {
+  if (!path.endsWith('.flags')) {
+    return;
+  }
+  for (const error of writeFlagsFilesDeclarations(root, [
+    relative(root, path),
+  ])) {
+    console.error(error.message);
+  }
+}
+
+/**
+ * The flags modules, or none if the project has conflicts: the manifest
+ * route shows the conflicts.
+ */
+function findFlagsModulesOrNone(root: string): string[] {
+  try {
+    return findFlagsModules(root);
+  } catch (error) {
+    if (error instanceof FlagsModuleConflictError) {
+      return [];
+    }
+    throw error;
+  }
+}
+
 /**
  * Imports a server module in the dev server, through the SSR environment of
  * Vite, so that the aliases of SvelteKit and of this plugin apply.
@@ -67,6 +107,8 @@ function importForServer(
  * - It points the alias `flags/framework` to the binding of SvelteKit, so
  *   that a flag gets the current request from `getRequestEvent()` of
  *   `$app/server`.
+ * - It compiles the flags files (`*.flags`) into modules, and writes their
+ *   declaration files (`shop.flags.d.ts`) for TypeScript.
  * - The manifest of the flags in the flags modules (`*.flags.ts`,
  *   `*.flags.js`, …), with the sources of the source modules
  *   (`flags/sources/<name>.ts`), e.g. for Flags Explorer: in development at
@@ -104,6 +146,21 @@ export function flags(): Plugin {
       root = config.root;
       isBuild = config.command === 'build';
     },
+    transform(code, id) {
+      const fileName = fileOf(id);
+      if (!fileName.endsWith('.flags')) {
+        return null;
+      }
+      const result = compileFlagsFile(code, { fileName, projectDir: root });
+      for (const source of result.sources) {
+        this.addWatchFile(source);
+      }
+      for (const warning of result.warnings) {
+        this.warn(formatDiagnostic(relative(root, fileName), code, warning));
+      }
+      writeFlagsFileDeclaration(fileName, result.declaration);
+      return { code: result.code, map: null };
+    },
     buildStart() {
       chunks.clear();
       if (!isBuild || !isServer(this)) {
@@ -119,6 +176,11 @@ export function flags(): Plugin {
           this.error(error.message);
         }
         throw error;
+      }
+      // The declaration files of the flags files, e.g. for svelte-check
+      const errors = writeFlagsFilesDeclarations(root, modules);
+      if (errors.length > 0) {
+        this.error(errors.map((error) => error.message).join('\n\n'));
       }
       // Each module becomes its own chunk with all its exports, so that the
       // manifest can import it after the build
@@ -158,6 +220,25 @@ export function flags(): Plugin {
         // The flags modules: one scan, then only the files which the watcher
         // of Vite reports. It does not watch node_modules.
         let index: FlagsModulesIndex | undefined;
+        // The types of the flags files, when the server starts and after
+        // each change of a flags file
+        for (const error of writeFlagsFilesDeclarations(
+          root,
+          findFlagsModulesOrNone(root),
+        )) {
+          console.error(error.message);
+        }
+        server.watcher?.on('add', (path: string) => {
+          updateDeclaration(root, path);
+        });
+        server.watcher?.on('change', (path: string) => {
+          updateDeclaration(root, path);
+        });
+        server.watcher?.on('unlink', (path: string) => {
+          if (path.endsWith('.flags')) {
+            removeFlagsFileDeclaration(path);
+          }
+        });
         const modulesOf = () => {
           if (!index) {
             const created = createFlagsModulesIndex(root);
