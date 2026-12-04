@@ -32,6 +32,11 @@ export class RequestScope {
    */
   readonly identifyParams: Pick<FlagsRequest, 'headers' | 'cookies'>;
   #overrides: Promise<Record<string, unknown> | null> | undefined;
+  /**
+   * The evaluation context of each source. The promise is kept, so that
+   * the flags of a source share one call, and also a failure.
+   */
+  readonly #contexts = new Map<object, Promise<unknown>>();
 
   constructor(key: object, request: FlagsRequest) {
     this.key = key;
@@ -49,6 +54,20 @@ export class RequestScope {
   overrides(): Promise<Record<string, unknown> | null> {
     this.#overrides ??= readOverrides(this.request);
     return this.#overrides;
+  }
+
+  /**
+   * The evaluation context of a source for this request. `create` runs one
+   * time for each source.
+   */
+  evaluationContext(source: object, create: () => unknown): Promise<unknown> {
+    let context = this.#contexts.get(source);
+    if (!context) {
+      // Also a synchronous throw of `create` becomes a rejected promise
+      context = new Promise((resolve) => resolve(create()));
+      this.#contexts.set(source, context);
+    }
+    return context;
   }
 
   value(key: string, entitiesKey: string): Promise<unknown> | undefined {

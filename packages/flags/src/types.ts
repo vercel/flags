@@ -1,3 +1,4 @@
+import type { Source } from './source';
 import type { ReadonlyHeaders } from './spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from './spec-extension/adapters/request-cookies';
 
@@ -220,14 +221,18 @@ export type AdapterOrFactory<ValueType, EntitiesType> =
 
 /**
  * A {@link FlagDeclaration} whose `adapter` factory (if any) has been resolved
- * to an {@link Adapter} instance. This is the internal shape the Flags SDK works
+ * to an {@link Adapter} instance. For a flag with a source, `adapter` is the
+ * adapter of the source. This is the internal shape the Flags SDK works
  * with after `flag()` resolves a passed-in factory.
  */
-export type ResolvedFlagDeclaration<ValueType, EntitiesType> = FlagDeclaration<
-  ValueType,
-  EntitiesType
+export type ResolvedFlagDeclaration<ValueType, EntitiesType> = Pick<
+  FlagDeclaration<ValueType, EntitiesType>,
+  'key' | 'defaultValue' | 'origin' | 'description' | 'options' | 'config'
 > & {
   adapter?: Adapter<ValueType, EntitiesType>;
+  decide?: Decide<ValueType, EntitiesType>;
+  identify?: Identify<EntitiesType>;
+  source?: Source<EntitiesType>;
 };
 
 /**
@@ -284,14 +289,34 @@ export type FlagDeclaration<ValueType, EntitiesType> = {
   /**
    * This function can establish entities which the `decide` function will be called with.
    */
-  identify?: Identify<EntitiesType>;
+  // identify?: Identify<EntitiesType>;
 } & (
   | {
       adapter: AdapterOrFactory<ValueType, EntitiesType>;
       decide?: Decide<ValueType, EntitiesType>;
+      identify?: Identify<EntitiesType>;
+      source?: never;
     }
   | {
       adapter?: AdapterOrFactory<ValueType, EntitiesType>;
       decide: Decide<ValueType, EntitiesType>;
+      identify?: Identify<EntitiesType>;
+      source?: never;
+    }
+  | {
+      /**
+       * The source of the flag, from `defineSource`. Its adapter evaluates
+       * the flag, and its `getEvaluationContext` creates the entities.
+       *
+       * A flag with a source has no `adapter` and no `identify`.
+       */
+      source: Source<EntitiesType>;
+      /**
+       * Decides the value instead of the adapter of the source. Receives
+       * the evaluation context of the source as `entities`.
+       */
+      decide?: Decide<ValueType, EntitiesType>;
+      adapter?: never;
+      identify?: never;
     }
 );
