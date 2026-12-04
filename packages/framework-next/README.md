@@ -58,7 +58,7 @@ export { GET } from '@flags-sdk/next/manifest';
 - `next build` writes the manifest into `.next/flags-manifest.json` (in `distDir`). In production, the route returns 404.
 - A flags module with two files in one directory, e.g. `shop.flags.ts` and `shop.flags`, fails `next build`. In `next dev`, it is logged, and the route shows the error.
 - A plugin of Next.js can not add a route, so the route file is necessary. Without it, there is no manifest.
-- `withFlags` compiles the flags files (`*.flags`) with a Turbopack loader, and writes their declaration files (`shop.flags.d.ts`) when `next dev` or `next build` starts and when a loader compiles a file. An error in a flags file fails `next build`.
+- `withFlags` compiles the flags files (`*.flags`) with a Turbopack loader, and writes their declaration files (`shop.flags.d.ts`) when `next dev` or `next build` starts and when a loader compiles a file. Commit the declaration files, and check them in CI with `npx flags typegen --check` (see the README of `flags`). An error in a flags file fails `next build`.
 - The route also imports the source modules (`flags/sources/<name>.ts` in the project or in `src`), so the manifest lists the sources by name. Two source modules with the same name fail `next build`.
 - `withFlags(config, { dir })` looks for flags modules only in `dir`, e.g. `dir: 'src'`. The paths in the manifest are then relative to `dir`.
 

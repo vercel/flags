@@ -87,6 +87,7 @@ function walk(
   dir: string,
   visit: (path: string) => void,
   enter?: (dir: string) => void,
+  accept: (path: string) => boolean = isScanned,
 ) {
   enter?.(dir);
   let entries: Dirent[];
@@ -101,8 +102,8 @@ function walk(
     }
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      walk(path, visit, enter);
-    } else if (entry.isFile() && isScanned(path)) {
+      walk(path, visit, enter, accept);
+    } else if (entry.isFile() && accept(path)) {
       visit(path);
     }
   }
@@ -225,6 +226,25 @@ export function findFlagsModules(projectDir: string): string[] {
     throw new FlagsModuleConflictError(conflicts);
   }
   return modules;
+}
+
+/**
+ * Returns the paths of the declaration files of flags files
+ * (`*.flags.d.ts`), relative to the project and with `/`, in a fixed order,
+ * e.g. to remove the files whose flags file is gone. It skips the same
+ * directories as `findFlagsModules`.
+ */
+export function findFlagsFileDeclarations(projectDir: string): string[] {
+  const files: string[] = [];
+  walk(
+    projectDir,
+    (path) => {
+      files.push(idOf(projectDir, path));
+    },
+    undefined,
+    (path) => path.endsWith('.flags.d.ts'),
+  );
+  return files.sort();
 }
 
 /**

@@ -26,6 +26,13 @@ export {
   type FlagsFileFlag,
   parseFlagsFile,
 } from './flags-file/document';
+export {
+  generateFlagsFileTypes,
+  type ResolveResult,
+  resolveFlagsFileTypeConflicts,
+  type TypegenOptions,
+  type TypegenResult,
+} from './flags-file/typegen';
 export { MANIFEST_FILE, writeManifestFromBuild } from './lib/build-manifest';
 export {
   createFlagsModulesIndex,
@@ -33,6 +40,7 @@ export {
   type FlagsModuleConflict,
   FlagsModuleConflictError,
   type FlagsModulesIndex,
+  findFlagsFileDeclarations,
   findFlagsModules,
   isFlagsModuleName,
   watchFlagsModules,
