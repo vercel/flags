@@ -450,8 +450,12 @@ function optionsOf(
  *
  * Pass `{ input }` for the sources of the flags, e.g.
  * `evaluate([a, b], { input: { slug } })`. All flags get the same input, so
- * it must fit the input of each flag. Add `request` to the options where a
- * request is necessary.
+ * it must fit the input of each flag: its type is the intersection of their
+ * inputs. A flag without an input adds nothing. A flag whose input is
+ * `{ locale: string } | undefined` gets the input too, so it needs a
+ * `locale` next to a flag with a required input; with
+ * `{ locale?: string } | undefined`, it does not. Add `request` to the
+ * options where a request is necessary.
  */
 export function evaluate<const T extends readonly AnyFlag[]>(
   flags: T,
