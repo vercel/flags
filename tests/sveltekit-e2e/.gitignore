@@ -10,6 +10,3 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vercel
 .env*.local
-
-# The declaration files of the flags files, which flags() writes
-*.flags.d.ts

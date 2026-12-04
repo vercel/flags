@@ -9,6 +9,7 @@
     "ignoreUnknown": false,
     "includes": [
       "**/*",
+      "!**/*.flags.d.ts",
       "!apps/docs/app/\\[lang\\]/docs",
       "!apps/docs/app/\\[lang\\]/llms.mdx",
       "!apps/docs/app/\\[lang\\]/llms.txt",
