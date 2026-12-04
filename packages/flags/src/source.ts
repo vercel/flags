@@ -1,7 +1,7 @@
 import { inputKey } from './lib/input-key';
+import type { Provider } from './provider-types';
 import type { FlagsRequest } from './request';
 import type { RequestScope } from './runtime';
-import type { Adapter } from './types';
 
 // All copies of the package in one process know the sources of each other,
 // e.g. the copies of the layers of Next.js.
@@ -14,7 +14,7 @@ const SOURCE = Symbol.for('flags.v5.source');
  * ```ts
  * // A source whose flags need the slug of the route
  * defineSource({
- *   adapter,
+ *   provider,
  *   getEvaluationContext: ({ input }: GetEvaluationContextParams<{ slug: string }>) => ({
  *     page: { slug: input.slug },
  *   }),
@@ -28,7 +28,7 @@ export interface GetEvaluationContextParams<Input = undefined> {
   readonly request: FlagsRequest;
   /**
    * The input which the call gives, e.g. `flag({ input: { slug } })`, or
-   * `undefined`. It can also carry settings for the adapter, which
+   * `undefined`. It can also carry settings for the provider, which
    * `getEvaluationContext` puts into the evaluation context.
    */
   readonly input: Input;
@@ -36,36 +36,22 @@ export interface GetEvaluationContextParams<Input = undefined> {
 
 /**
  * Creates the evaluation context of a source from the request and the input
- * of the call. The adapter of the source receives the evaluation context as
- * `entities`.
+ * of the call. The provider of the source receives it, e.g.
+ * `{ targetingKey: 'user-1' }`.
  */
 export type GetEvaluationContext<EvaluationContext, Input = undefined> = (
   params: GetEvaluationContextParams<Input>,
 ) => EvaluationContext | undefined | PromiseLike<EvaluationContext | undefined>;
 
 /**
- * The adapter of a source. The source creates the entities, so the adapter
- * must accept the evaluation context in `decide`, and its own `identify` is
- * not used.
- */
-export type SourceAdapter<EvaluationContext> = Omit<
-  Adapter<any, EvaluationContext>,
-  'identify'
-> & {
-  identify?: unknown;
-};
-
-/**
  * The options of `defineSource`.
  */
 export interface SourceOptions<EvaluationContext, Input = undefined> {
   /**
-   * The adapter which evaluates the flags of the source, or a function
-   * without arguments which returns it, e.g. `vercelAdapter`.
+   * The OpenFeature provider which evaluates the flags of the source, e.g.
+   * `new VercelProvider()` of `@vercel/flags-core/openfeature`.
    */
-  adapter:
-    | SourceAdapter<NoInfer<EvaluationContext>>
-    | (() => SourceAdapter<NoInfer<EvaluationContext>>);
+  provider: Provider;
   /**
    * Creates the evaluation context from the request and the input of the
    * call. The SDK calls it one time for each request and input, and all
@@ -79,12 +65,12 @@ export interface SourceOptions<EvaluationContext, Input = undefined> {
 }
 
 /**
- * A source of flags: an adapter, and the function which creates the
- * evaluation context for it. Create it with `defineSource`, and pass it to
- * `flag({ key, source })`.
+ * A source of flags: an OpenFeature provider, and the function which
+ * creates the evaluation context for it. Create it with a source module or
+ * with `defineSource`, and pass it to `flag({ key, source })`.
  */
 export interface Source<EvaluationContext = any, Input = undefined> {
-  readonly adapter: Adapter<any, EvaluationContext>;
+  readonly provider: Provider;
   readonly getEvaluationContext:
     | GetEvaluationContext<EvaluationContext, Input>
     | undefined;
@@ -96,7 +82,7 @@ export interface Source<EvaluationContext = any, Input = undefined> {
 export type AnySource = Source<any, any>;
 
 /**
- * A source module, e.g. `flags/sources/shop.ts`: it exports the `adapter`
+ * A source module, e.g. `flags/sources/shop.ts`: it exports the `provider`
  * and, if necessary, `getEvaluationContext`. A flag gets the module
  * namespace as its source:
  *
@@ -111,18 +97,18 @@ export type SourceModule<EvaluationContext = any, Input = undefined> = Readonly<
 >;
 
 /**
- * Defines a source: the adapter which evaluates its flags, and the function
- * which creates the evaluation context for that adapter.
+ * Defines a source: the OpenFeature provider which evaluates its flags, and
+ * the function which creates the evaluation context for that provider.
  *
  * @example
  * ```ts
  * import { defineSource, flag } from 'flags';
- * import { vercelAdapter } from '@flags-sdk/vercel';
+ * import { VercelProvider } from '@vercel/flags-core/openfeature';
  *
  * export const shop = defineSource({
- *   adapter: vercelAdapter(),
+ *   provider: new VercelProvider(),
  *   getEvaluationContext: ({ request }) => ({
- *     user: { id: request.cookies.get('user-id')?.value },
+ *     targetingKey: request.cookies.get('user-id')?.value ?? 'anonymous',
  *   }),
  * });
  *
@@ -139,14 +125,15 @@ export function defineSource<EvaluationContext = undefined, Input = undefined>(
   if (typeof options !== 'object' || options === null) {
     throw new TypeError('flags: defineSource() needs an options object.');
   }
-  const adapter =
-    typeof options.adapter === 'function' ? options.adapter() : options.adapter;
-  if (typeof adapter !== 'object' || adapter === null) {
-    throw new TypeError('flags: A source needs an adapter.');
-  }
-  if (typeof adapter.decide !== 'function') {
+  const { provider } = options;
+  if (typeof provider !== 'object' || provider === null) {
     throw new TypeError(
-      'flags: The adapter of a source must have a "decide" method.',
+      'flags: A source needs an OpenFeature provider, e.g. provider: new VercelProvider().',
+    );
+  }
+  if (typeof provider.resolveBooleanEvaluation !== 'function') {
+    throw new TypeError(
+      'flags: The provider of a source must be an OpenFeature provider of the server, with resolveBooleanEvaluation.',
     );
   }
   const { getEvaluationContext } = options;
@@ -159,10 +146,7 @@ export function defineSource<EvaluationContext = undefined, Input = undefined>(
     );
   }
 
-  const source = {
-    adapter: adapter as Adapter<any, EvaluationContext>,
-    getEvaluationContext,
-  };
+  const source = { provider, getEvaluationContext };
   Object.defineProperty(source, SOURCE, { value: true });
   return Object.freeze(source);
 }
@@ -179,11 +163,11 @@ export function isSource(value: unknown): value is AnySource {
 }
 
 /**
- * Whether a value has the shape of a source module: an object with an
- * `adapter`.
+ * Whether a value has the shape of a source module: an object with a
+ * `provider`.
  */
 function isSourceModule(value: unknown): value is SourceModule<any, any> {
-  return typeof value === 'object' && value !== null && 'adapter' in value;
+  return typeof value === 'object' && value !== null && 'provider' in value;
 }
 
 /**
@@ -204,7 +188,7 @@ export function sourceModuleExports(value: unknown): unknown {
   return isSourceModule(commonJs) ? commonJs : value;
 }
 
-// The source of each source module, by its adapter and its
+// The source of each source module, by its provider and its
 // getEvaluationContext. By the exports and not by the module namespace,
 // because a bundler can wrap the namespace in a new object. Shared by all
 // copies of the package in one process.
@@ -231,23 +215,20 @@ export function sourceOf(value: unknown): AnySource | undefined {
   if (!isSourceModule(exports)) {
     return undefined;
   }
-  const { adapter, getEvaluationContext } = exports;
-  if (
-    (typeof adapter !== 'object' && typeof adapter !== 'function') ||
-    adapter === null
-  ) {
+  const { provider, getEvaluationContext } = exports;
+  if (typeof provider !== 'object' || provider === null) {
     throw new TypeError(
-      'flags: The export "adapter" of a source module must be an adapter.',
+      'flags: The export "provider" of a source module must be an OpenFeature provider, e.g. export const provider = new VercelProvider();',
     );
   }
-  let byContext = sourcesOfModules.get(adapter);
+  let byContext = sourcesOfModules.get(provider);
   if (!byContext) {
     byContext = new Map();
-    sourcesOfModules.set(adapter, byContext);
+    sourcesOfModules.set(provider, byContext);
   }
   let source = byContext.get(getEvaluationContext);
   if (!source) {
-    source = defineSource({ adapter, getEvaluationContext });
+    source = defineSource({ provider, getEvaluationContext });
     byContext.set(getEvaluationContext, source);
   }
   return source;

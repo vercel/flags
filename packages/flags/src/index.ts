@@ -1,5 +1,6 @@
 export { version } from '../package.json';
 export { clearDedupeCacheForCurrentRequest, dedupe } from './dedupe';
+export { FlagEvaluationError } from './errors';
 export { evaluate, getEvaluatedFlagValues } from './evaluate';
 export {
   flag,
@@ -43,6 +44,15 @@ export {
   precompute,
   serialize,
 } from './precompute';
+export type {
+  EvaluationContext,
+  EvaluationContextValue,
+  Logger,
+  PrimitiveValue,
+  Provider,
+  ProviderMetadata,
+  ResolutionDetails,
+} from './provider-types';
 export type { FlagsRequest, FlagsRequestInit } from './request';
 export {
   defineSource,

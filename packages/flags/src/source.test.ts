@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import {
+  providerOf,
+  providerWith,
+  type TestProvider,
+} from './__fixtures__/provider';
+import { FlagEvaluationError } from './errors';
 import { evaluate, getEvaluatedFlagValues } from './evaluate';
 import { flag } from './flag';
 import { encryptOverrides } from './lib/crypto';
 import { createManifest } from './manifest';
 import { precompute } from './precompute';
+import type { Provider } from './provider-types';
 import { runtime } from './runtime';
 import { defineSource, type Source } from './source';
-import type { Adapter } from './types';
 
 // The framework gives no request: each flag gets it from the runtime
 vi.mock('next/headers', () => ({
@@ -20,77 +26,66 @@ vi.mock('next/headers', () => ({
 
 const secret = 'yuhyxaVI0Zue85SguKlMIUQojvJyBPzm95fFYvOa4Rc';
 
-type Context = { user: { id: string } };
+type Context = { targetingKey: string };
 
 function requestWith(headers: Record<string, string> = {}) {
   return new Request('https://shop.example/', { headers });
 }
 
-/** An adapter which returns the value of `values` for the key */
-function adapterWith(
-  values: Record<string, unknown>,
-  extra: Partial<Adapter<any, Context>> = {},
-): Adapter<any, Context> {
-  return {
-    decide: vi.fn(({ key }) => values[key]),
-    ...extra,
-  };
-}
-
 /** A source which reads the user from the `user-id` cookie */
-function userSource(adapter: Adapter<any, Context>) {
+function userSource(provider: Provider) {
   const getEvaluationContext = vi.fn(
     ({ request }): Context => ({
-      user: { id: request.cookies.get('user-id')?.value ?? 'anonymous' },
+      targetingKey: request.cookies.get('user-id')?.value ?? 'anonymous',
     }),
   );
   return {
-    source: defineSource({ adapter, getEvaluationContext }),
+    source: defineSource({ provider, getEvaluationContext }),
     getEvaluationContext,
   };
 }
 
+function inRequest<T>(fn: () => Promise<T>, headers = {}): Promise<T> {
+  return runtime.onInvoke(requestWith(headers), fn);
+}
+
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe('defineSource', () => {
-  it('returns a frozen source with the adapter and getEvaluationContext', () => {
-    const adapter = adapterWith({});
-    const getEvaluationContext = () => ({ user: { id: '1' } });
-    const source = defineSource({ adapter, getEvaluationContext });
+  it('returns a frozen source with the provider and getEvaluationContext', () => {
+    const provider = providerOf({});
+    const getEvaluationContext = () => ({ targetingKey: '1' });
+    const source = defineSource({ provider, getEvaluationContext });
 
-    expect(source.adapter).toBe(adapter);
+    expect(source.provider).toBe(provider);
     expect(source.getEvaluationContext).toBe(getEvaluationContext);
     expect(Object.isFrozen(source)).toBe(true);
   });
 
-  it('calls an adapter factory one time', () => {
-    const adapter = adapterWith({});
-    const factory = vi.fn(() => adapter);
-    const source = defineSource({ adapter: factory });
-
-    expect(factory).toHaveBeenCalledTimes(1);
-    expect(source.adapter).toBe(adapter);
-  });
-
-  it('throws without options or without an adapter with decide', () => {
+  it('throws without options or without an OpenFeature provider', () => {
     // @ts-expect-error no options
     expect(() => defineSource()).toThrow(
       'flags: defineSource() needs an options object.',
     );
-    // @ts-expect-error no adapter
-    expect(() => defineSource({})).toThrow('flags: A source needs an adapter.');
+    // @ts-expect-error no provider
+    expect(() => defineSource({})).toThrow(
+      'flags: A source needs an OpenFeature provider, e.g. provider: new VercelProvider().',
+    );
     expect(() =>
-      // @ts-expect-error an adapter without decide
-      defineSource({ adapter: {} }),
-    ).toThrow('flags: The adapter of a source must have a "decide" method.');
+      // @ts-expect-error a provider without resolveBooleanEvaluation
+      defineSource({ provider: { metadata: { name: 'x' } } }),
+    ).toThrow(
+      'flags: The provider of a source must be an OpenFeature provider of the server, with resolveBooleanEvaluation.',
+    );
   });
 
   it('throws if getEvaluationContext is not a function', () => {
     expect(() =>
       defineSource({
-        adapter: adapterWith({}),
+        provider: providerOf({}),
         // @ts-expect-error not a function
         getEvaluationContext: {},
       }),
@@ -99,34 +94,74 @@ describe('defineSource', () => {
 });
 
 describe('flag with a source', () => {
-  it('evaluates the flag with the adapter and the evaluation context', async () => {
-    const adapter = adapterWith({ banner: true });
-    const { source } = userSource(adapter);
-    const banner = flag({ key: 'banner', source });
+  it('evaluates the flag with the provider and the evaluation context', async () => {
+    const provider = providerOf({ banner: true });
+    const { source } = userSource(provider);
+    const banner = flag({ key: 'banner', source, defaultValue: false });
 
-    const value = await runtime.onInvoke(
-      requestWith({ cookie: 'user-id=u1' }),
-      () => banner(),
+    await expect(
+      inRequest(() => banner(), { cookie: 'user-id=u1' }),
+    ).resolves.toBe(true);
+    expect(provider.resolveBooleanEvaluation).toHaveBeenCalledWith(
+      'banner',
+      false,
+      { targetingKey: 'u1' },
+      expect.objectContaining({ error: expect.any(Function) }),
+    );
+  });
+
+  it('uses the method of the type of the flag', async () => {
+    const resolveStringEvaluation = vi.fn(async () => ({ value: 'blue' }));
+    const resolveNumberEvaluation = vi.fn(async () => ({ value: 3 }));
+    const resolveObjectEvaluation = vi.fn(async () => ({ value: { a: 1 } }));
+    const provider: Provider = {
+      metadata: { name: 'typed' },
+      resolveBooleanEvaluation: vi.fn(async () => ({ value: true })),
+      resolveStringEvaluation,
+      resolveNumberEvaluation,
+      resolveObjectEvaluation,
+    };
+    const source = defineSource({ provider });
+    const color = flag({ key: 'color', source, type: 'string' });
+    const count = flag({ key: 'count', source, type: 'number' });
+    const config = flag({ key: 'config', source, type: 'object' });
+    const enabled = flag({ key: 'enabled', source });
+
+    const values = await inRequest(() =>
+      Promise.all([color(), count(), config(), enabled()]),
     );
 
-    expect(value).toBe(true);
-    expect(adapter.decide).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: 'banner',
-        entities: { user: { id: 'u1' } },
-      }),
+    expect(values).toEqual(['blue', 3, { a: 1 }, true]);
+    // Without a defaultValue, the provider gets a placeholder of the type
+    expect(resolveStringEvaluation).toHaveBeenCalledWith(
+      'color',
+      '',
+      {},
+      expect.anything(),
+    );
+    expect(resolveNumberEvaluation).toHaveBeenCalledWith(
+      'count',
+      0,
+      {},
+      expect.anything(),
+    );
+    expect(resolveObjectEvaluation).toHaveBeenCalledWith(
+      'config',
+      {},
+      {},
+      expect.anything(),
     );
   });
 
   it('gives getEvaluationContext the request', async () => {
     const getEvaluationContext = vi.fn(() => undefined);
     const source = defineSource({
-      adapter: adapterWith({ a: true }),
+      provider: providerOf({ a: true }),
       getEvaluationContext,
     });
     const a = flag({ key: 'a', source });
 
-    await runtime.onInvoke(requestWith({ host: 'shop.example' }), () => a());
+    await inRequest(() => a(), { host: 'shop.example' });
 
     const [params] = getEvaluationContext.mock.calls[0] as unknown as [
       { request: { headers: Headers; url: URL } },
@@ -137,195 +172,156 @@ describe('flag with a source', () => {
 
   it('calls getEvaluationContext one time for each request and source', async () => {
     const { source, getEvaluationContext } = userSource(
-      adapterWith({ a: 'A', b: 'B' }),
+      providerOf({ a: true, b: false }),
     );
     const a = flag({ key: 'a', source });
     const b = flag({ key: 'b', source });
 
-    await runtime.onInvoke(requestWith(), async () => {
+    await inRequest(async () => {
       await Promise.all([a(), b(), a()]);
     });
     expect(getEvaluationContext).toHaveBeenCalledTimes(1);
 
-    await runtime.onInvoke(requestWith(), () => a());
+    await inRequest(() => a());
     expect(getEvaluationContext).toHaveBeenCalledTimes(2);
   });
 
   it('gives each source its own evaluation context', async () => {
-    const adapter = adapterWith({ a: 'A', b: 'B' });
+    const provider = providerOf({ a: true, b: true });
     const first = defineSource({
-      adapter,
-      getEvaluationContext: () => ({ user: { id: 'first' } }),
+      provider,
+      getEvaluationContext: () => ({ targetingKey: 'first' }),
     });
     const second = defineSource({
-      adapter,
-      getEvaluationContext: () => ({ user: { id: 'second' } }),
+      provider,
+      getEvaluationContext: () => ({ targetingKey: 'second' }),
     });
     const a = flag({ key: 'a', source: first });
     const b = flag({ key: 'b', source: second });
 
-    await runtime.onInvoke(requestWith(), () => Promise.all([a(), b()]));
+    await inRequest(() => Promise.all([a(), b()]));
 
-    expect(adapter.decide).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: 'a',
-        entities: { user: { id: 'first' } },
-      }),
+    expect(provider.resolve).toHaveBeenCalledWith(
+      'a',
+      false,
+      { targetingKey: 'first' },
+      expect.anything(),
     );
-    expect(adapter.decide).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: 'b',
-        entities: { user: { id: 'second' } },
-      }),
-    );
-  });
-
-  it('gives the adapter no entities without getEvaluationContext', async () => {
-    const adapter = adapterWith({ a: true });
-    const a = flag({ key: 'a', source: defineSource({ adapter }) });
-
-    await runtime.onInvoke(requestWith(), () => a());
-
-    expect(adapter.decide).toHaveBeenCalledWith(
-      expect.objectContaining({ key: 'a', entities: undefined }),
+    expect(provider.resolve).toHaveBeenCalledWith(
+      'b',
+      false,
+      { targetingKey: 'second' },
+      expect.anything(),
     );
   });
 
   it('returns the defaultValue when getEvaluationContext throws', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const adapter = adapterWith({ a: true });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const provider = providerOf({ a: true, b: true });
     const source = defineSource({
-      adapter,
-      getEvaluationContext: () => {
+      provider,
+      getEvaluationContext: (): Context => {
         throw new Error('no user');
       },
     });
     const a = flag({ key: 'a', source, defaultValue: false });
     const b = flag({ key: 'b', source });
 
-    await runtime.onInvoke(requestWith(), async () => {
+    await inRequest(async () => {
       await expect(a()).resolves.toBe(false);
       await expect(b()).rejects.toThrow('no user');
     });
-    expect(adapter.decide).not.toHaveBeenCalled();
-    warn.mockRestore();
+    expect(provider.resolve).not.toHaveBeenCalled();
   });
 
   it('applies an override when getEvaluationContext throws', async () => {
     vi.stubEnv('FLAGS_SECRET', secret);
     const source = defineSource({
-      adapter: adapterWith({ a: false }),
-      getEvaluationContext: () => {
+      provider: providerOf({ a: false }),
+      getEvaluationContext: (): Context => {
         throw new Error('no user');
       },
     });
     const a = flag({ key: 'a', source });
     const overrides = await encryptOverrides({ a: true }, secret);
 
-    const value = await runtime.onInvoke(
-      requestWith({ cookie: `flag-overrides=${overrides}` }),
-      () => a(),
-    );
-
-    expect(value).toBe(true);
+    await expect(
+      inRequest(() => a(), { cookie: `flag-overrides=${overrides}` }),
+    ).resolves.toBe(true);
   });
 
-  it('lets decide of the flag replace the adapter of the source', async () => {
-    const adapter = adapterWith({ a: 'adapter' });
-    const { source } = userSource(adapter);
+  it('lets decide of the flag replace the provider of the source', async () => {
+    const provider = providerOf({ a: 'provider' });
+    const { source } = userSource(provider);
     const a = flag<string, Context>({
       key: 'a',
       source,
-      decide: ({ entities }) => `decide for ${entities?.user.id}`,
+      type: 'string',
+      decide: ({ entities }) => `decide for ${entities?.targetingKey}`,
     });
 
-    const value = await runtime.onInvoke(
-      requestWith({ cookie: 'user-id=u2' }),
-      () => a(),
+    await expect(inRequest(() => a(), { cookie: 'user-id=u2' })).resolves.toBe(
+      'decide for u2',
     );
-
-    expect(value).toBe('decide for u2');
-    expect(adapter.decide).not.toHaveBeenCalled();
+    expect(provider.resolve).not.toHaveBeenCalled();
   });
 
-  it('applies an override without calling the adapter', async () => {
+  it('applies an override without calling the provider', async () => {
     vi.stubEnv('FLAGS_SECRET', secret);
-    const adapter = adapterWith({ a: false });
-    const { source } = userSource(adapter);
+    const provider = providerOf({ a: false });
+    const { source } = userSource(provider);
     const a = flag({ key: 'a', source });
     const overrides = await encryptOverrides({ a: true }, secret);
 
-    const value = await runtime.onInvoke(
-      requestWith({ cookie: `flag-overrides=${overrides}` }),
-      () => a(),
-    );
-
-    expect(value).toBe(true);
-    expect(adapter.decide).not.toHaveBeenCalled();
-  });
-
-  it('reports an override to the adapter with the evaluation context', async () => {
-    vi.stubEnv('FLAGS_SECRET', secret);
-    const experimental_reportOverride = vi.fn();
-    const { source } = userSource(
-      adapterWith({ a: false }, { experimental_reportOverride }),
-    );
-    const a = flag({ key: 'a', source });
-    const overrides = await encryptOverrides({ a: true }, secret);
-
-    await runtime.onInvoke(
-      requestWith({ cookie: `flag-overrides=${overrides}; user-id=u3` }),
-      () => a(),
-    );
-
-    expect(experimental_reportOverride).toHaveBeenCalledWith({
-      key: 'a',
-      value: true,
-      entities: { user: { id: 'u3' } },
-    });
+    await expect(
+      inRequest(() => a(), { cookie: `flag-overrides=${overrides}` }),
+    ).resolves.toBe(true);
+    expect(provider.resolve).not.toHaveBeenCalled();
   });
 
   it('uses the entities of run() instead of the source', async () => {
-    const adapter = adapterWith({ a: true });
-    const { source, getEvaluationContext } = userSource(adapter);
+    const provider = providerOf({ a: true });
+    const { source, getEvaluationContext } = userSource(provider);
     const a = flag({ key: 'a', source });
 
-    await runtime.onInvoke(requestWith(), () =>
-      a.run({ identify: { user: { id: 'given' } } }),
-    );
+    await inRequest(() => a.run({ identify: { targetingKey: 'given' } }));
 
     expect(getEvaluationContext).not.toHaveBeenCalled();
-    expect(adapter.decide).toHaveBeenCalledWith(
-      expect.objectContaining({ entities: { user: { id: 'given' } } }),
+    expect(provider.resolve).toHaveBeenCalledWith(
+      'a',
+      false,
+      { targetingKey: 'given' },
+      expect.anything(),
     );
   });
 
-  it('exposes the source and the origin of its adapter', () => {
-    const { source } = userSource(
-      adapterWith({}, { origin: 'https://flags.example/a' }),
-    );
-    const a = flag({ key: 'a', source });
+  it('exposes the source and the type, and has no adapter', () => {
+    const { source } = userSource(providerOf({}));
+    const a = flag({ key: 'a', source, type: 'string' });
 
     expect(a.source).toBe(source);
-    expect(a.adapter).toBe(source.adapter);
-    expect(a.origin).toBe('https://flags.example/a');
+    expect(a.type).toBe('string');
+    expect(a.adapter).toBeUndefined();
     expect(a.identify).toBeUndefined();
   });
 
   it('works with the request of the Pages Router', async () => {
-    const adapter = adapterWith({ a: 'A' });
-    const { source } = userSource(adapter);
+    const provider = providerOf({ a: true });
+    const { source } = userSource(provider);
     const a = flag({ key: 'a', source });
 
-    await expect(a(requestWith({ cookie: 'user-id=u4' }))).resolves.toBe('A');
-    expect(adapter.decide).toHaveBeenCalledWith(
-      expect.objectContaining({ entities: { user: { id: 'u4' } } }),
+    await expect(a(requestWith({ cookie: 'user-id=u4' }))).resolves.toBe(true);
+    expect(provider.resolve).toHaveBeenCalledWith(
+      'a',
+      false,
+      { targetingKey: 'u4' },
+      expect.anything(),
     );
   });
 
   it('throws if the source is not a source', () => {
     expect(() =>
-      // @ts-expect-error not a source: no adapter
+      // @ts-expect-error not a source: no provider
       flag({ key: 'a', source: { getEvaluationContext: () => undefined } }),
     ).toThrow(
       `flags: The source of flag "a" is not a source. Pass a source module, e.g. import * as shop from './flags/sources/shop', or a source of defineSource().`,
@@ -333,114 +329,248 @@ describe('flag with a source', () => {
   });
 
   it('throws if the flag also has an adapter or identify', () => {
-    const { source } = userSource(adapterWith({}));
+    const { source } = userSource(providerOf({}));
     const message =
-      'flags: Flag "a" has a source, so it can not also have an adapter or identify. The source gives both.';
+      'flags: Flag "a" has a source, so it can not also have an adapter or identify. The source gives the provider and the evaluation context.';
 
     expect(() =>
       // @ts-expect-error a source and an adapter
-      flag({ key: 'a', source, adapter: adapterWith({}) }),
+      flag({ key: 'a', source, adapter: { decide: () => true } }),
     ).toThrow(message);
     expect(() =>
       // @ts-expect-error a source and identify
-      flag({ key: 'a', source, identify: () => ({ user: { id: '1' } }) }),
+      flag({ key: 'a', source, identify: () => ({ targetingKey: '1' }) }),
     ).toThrow(message);
   });
 });
 
-describe('evaluate with sources', () => {
-  it('calls bulkDecide one time for the flags of a source, without an adapterId', async () => {
-    const bulkDecide = vi.fn(() => ({ a: 'A', b: 'B' }));
-    const adapter = adapterWith({}, { bulkDecide });
-    const { source, getEvaluationContext } = userSource(adapter);
+describe('the type of a flag with a source', () => {
+  const source = defineSource({ provider: providerOf({}) });
+
+  it('is boolean without "type", also with a defaultValue of another type', () => {
+    expect(() => flag({ key: 'a', source, defaultValue: 'on' })).toThrow(
+      'flags: Flag "a" has the type boolean, so its defaultValue must be of that type. A flag with a source and without "type" is a boolean flag. Set "type", e.g. type: "string".',
+    );
+    expect(() => flag({ key: 'b', source, options: [1, 2] })).toThrow(
+      'flags: Flag "b" has the type boolean, so each option must be of that type.',
+    );
+  });
+
+  it('checks the defaultValue and the options against "type"', () => {
+    expect(() =>
+      flag({ key: 'a', source, type: 'number', defaultValue: 'x' }),
+    ).toThrow(
+      'flags: Flag "a" has the type number, so its defaultValue must be of that type.',
+    );
+    expect(() =>
+      flag({
+        key: 'b',
+        source,
+        type: 'string',
+        options: ['a', 'b'],
+        defaultValue: 'a',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      flag({ key: 'c', source, type: 'object', defaultValue: null }),
+    ).not.toThrow();
+  });
+});
+
+describe('errors of the provider', () => {
+  it('returns the defaultValue for an error code, and throws without one', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const provider: Provider = {
+      metadata: { name: 'failing' },
+      resolveBooleanEvaluation: vi.fn(async (_key, defaultValue) => ({
+        value: defaultValue,
+        reason: 'ERROR',
+        errorCode: 'FLAG_NOT_FOUND',
+        errorMessage: 'Flag not found',
+      })),
+    };
+    const source = defineSource({ provider });
+    const withDefault = flag({ key: 'a', source, defaultValue: true });
+    const without = flag({ key: 'b', source });
+
+    await inRequest(async () => {
+      await expect(withDefault()).resolves.toBe(true);
+      const error = await without().catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(FlagEvaluationError);
+      expect(error).toMatchObject({
+        flagKey: 'b',
+        code: 'FLAG_NOT_FOUND',
+        message: 'flags: Could not evaluate flag "b": Flag not found',
+      });
+    });
+  });
+
+  it('fails for a value of another type', async () => {
+    const source = defineSource({ provider: providerOf({ a: 'yes' }) });
+    const a = flag({ key: 'a', source });
+
+    await expect(inRequest(() => a())).rejects.toMatchObject({
+      code: 'TYPE_MISMATCH',
+      message:
+        'flags: Could not evaluate flag "a": The provider returned "yes", but the flag has the type boolean.',
+    });
+  });
+
+  it('fails for a type without a method of the provider', async () => {
+    const source = defineSource({
+      provider: {
+        metadata: { name: 'booleans' },
+        resolveBooleanEvaluation: async () => ({ value: true }),
+      },
+    });
+    const a = flag({ key: 'a', source, type: 'string' });
+
+    await expect(inRequest(() => a())).rejects.toThrow(
+      'The provider "booleans" has no resolveStringEvaluation, so it can not evaluate flags of the type string.',
+    );
+  });
+
+  it('returns the defaultValue when the provider throws', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const source = defineSource({
+      provider: providerWith(() => {
+        throw new Error('network');
+      }),
+    });
+    const a = flag({ key: 'a', source, defaultValue: false });
+
+    await expect(inRequest(() => a())).resolves.toBe(false);
+  });
+});
+
+describe('the initialization of a provider', () => {
+  function initializing(initialize: Provider['initialize']): TestProvider {
+    return providerOf({ a: true, b: true }, { initialize });
+  }
+
+  it('happens one time, shared by concurrent evaluations, with the context', async () => {
+    let finish: () => void = () => {};
+    const initialize = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const provider = initializing(initialize);
+    const { source } = userSource(provider);
     const a = flag({ key: 'a', source });
     const b = flag({ key: 'b', source });
 
-    const values = await runtime.onInvoke(
-      requestWith({ cookie: 'user-id=u5' }),
-      () => evaluate([a, b]),
-    );
+    const values = inRequest(() => Promise.all([a(), b()]), {
+      cookie: 'user-id=u5',
+    });
+    await vi.waitFor(() => expect(initialize).toHaveBeenCalled());
+    expect(provider.resolve).not.toHaveBeenCalled();
+    finish();
 
-    expect(values).toEqual(['A', 'B']);
-    expect(bulkDecide).toHaveBeenCalledTimes(1);
-    expect(bulkDecide).toHaveBeenCalledWith(
-      expect.objectContaining({
-        flags: [
-          { key: 'a', defaultValue: undefined },
-          { key: 'b', defaultValue: undefined },
-        ],
-        entities: { user: { id: 'u5' } },
-      }),
-    );
+    await expect(values).resolves.toEqual([true, true]);
+    await inRequest(() => a());
+    expect(initialize).toHaveBeenCalledTimes(1);
+    expect(initialize).toHaveBeenCalledWith({ targetingKey: 'u5' });
+  });
+
+  it('happens again after a failure', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const initialize = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    const source = defineSource({ provider: initializing(initialize) });
+    const a = flag({ key: 'a', source, defaultValue: false });
+
+    await expect(inRequest(() => a())).resolves.toBe(false);
+    await expect(inRequest(() => a())).resolves.toBe(true);
+    expect(initialize).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not happen again after PROVIDER_FATAL', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fatal = Object.assign(new Error('invalid key'), {
+      code: 'PROVIDER_FATAL',
+    });
+    const initialize = vi.fn().mockRejectedValue(fatal);
+    const source = defineSource({ provider: initializing(initialize) });
+    const a = flag({ key: 'a', source, defaultValue: false });
+
+    await expect(inRequest(() => a())).resolves.toBe(false);
+    await expect(inRequest(() => a())).resolves.toBe(false);
+    expect(initialize).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('evaluate with sources', () => {
+  it('evaluates each flag with the provider, with one evaluation context', async () => {
+    const provider = providerOf({ a: true, b: false });
+    const { source, getEvaluationContext } = userSource(provider);
+    const a = flag({ key: 'a', source });
+    const b = flag({ key: 'b', source });
+
+    await expect(inRequest(() => evaluate([a, b]))).resolves.toEqual([
+      true,
+      false,
+    ]);
+    expect(provider.resolve).toHaveBeenCalledTimes(2);
     expect(getEvaluationContext).toHaveBeenCalledTimes(1);
-    expect(adapter.decide).not.toHaveBeenCalled();
   });
 
   it('returns the defaultValues when getEvaluationContext throws', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const bulkDecide = vi.fn(() => ({ a: 'A', b: 'B' }));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const provider = providerOf({ a: 'A', b: 'B' });
     const source = defineSource({
-      adapter: adapterWith({}, { bulkDecide }),
+      provider,
       getEvaluationContext: (): Context => {
         throw new Error('no user');
       },
     });
-    const a = flag({ key: 'a', source, defaultValue: 'default a' });
-    const b = flag({ key: 'b', source, defaultValue: 'default b' });
+    const a = flag({
+      key: 'a',
+      source,
+      type: 'string',
+      defaultValue: 'default a',
+    });
+    const b = flag({
+      key: 'b',
+      source,
+      type: 'string',
+      defaultValue: 'default b',
+    });
 
-    const values = await runtime.onInvoke(requestWith(), () =>
-      evaluate([a, b]),
-    );
-
-    expect(values).toEqual(['default a', 'default b']);
-    expect(bulkDecide).not.toHaveBeenCalled();
-    warn.mockRestore();
+    await expect(inRequest(() => evaluate([a, b]))).resolves.toEqual([
+      'default a',
+      'default b',
+    ]);
+    expect(provider.resolve).not.toHaveBeenCalled();
   });
 
-  it('makes one batch for each source', async () => {
-    const bulkDecide = vi.fn(() => ({ a: 'A', b: 'B' }));
-    const adapter = adapterWith({}, { bulkDecide });
-    const a = flag({ key: 'a', source: defineSource({ adapter }) });
-    const b = flag({ key: 'b', source: defineSource({ adapter }) });
-
-    await runtime.onInvoke(requestWith(), () => evaluate([a, b]));
-
-    expect(bulkDecide).toHaveBeenCalledTimes(2);
-  });
-
-  it('shares the values and the evaluation context with single calls', async () => {
-    const bulkDecide = vi.fn(() => ({ a: 'A', b: 'B' }));
-    const adapter = adapterWith({ a: 'single' }, { bulkDecide });
-    const { source, getEvaluationContext } = userSource(adapter);
+  it('shares the values with single calls', async () => {
+    const provider = providerOf({ a: true, b: false });
+    const { source } = userSource(provider);
     const a = flag({ key: 'a', source });
     const b = flag({ key: 'b', source });
 
-    await runtime.onInvoke(requestWith(), async () => {
-      await expect(a()).resolves.toBe('single');
-      await expect(evaluate([a, b])).resolves.toEqual(['single', 'B']);
+    await inRequest(async () => {
+      await a();
+      await expect(evaluate([a, b])).resolves.toEqual([true, false]);
       await expect(getEvaluatedFlagValues()).resolves.toEqual({
-        a: 'single',
-        b: 'B',
+        a: true,
+        b: false,
       });
     });
-
-    expect(getEvaluationContext).toHaveBeenCalledTimes(1);
-    expect(bulkDecide).toHaveBeenCalledWith(
-      expect.objectContaining({
-        flags: [{ key: 'b', defaultValue: undefined }],
-      }),
-    );
+    expect(provider.resolve).toHaveBeenCalledTimes(2);
   });
 
   it('precomputes the flags of a source', async () => {
     vi.stubEnv('FLAGS_SECRET', secret);
-    const { source } = userSource(adapterWith({ a: true, b: 'x' }));
+    const { source } = userSource(providerOf({ a: true, b: 'x' }));
     const a = flag({ key: 'a', source, options: [false, true] });
-    const b = flag({ key: 'b', source, options: ['x', 'y'] });
+    const b = flag({ key: 'b', source, type: 'string', options: ['x', 'y'] });
 
-    const code = await runtime.onInvoke(requestWith(), () =>
-      precompute([a, b]),
-    );
+    const code = await inRequest(() => precompute([a, b]));
 
     await expect(a(code, [a, b])).resolves.toBe(true);
     await expect(b(code, [a, b])).resolves.toBe('x');
@@ -449,7 +579,7 @@ describe('evaluate with sources', () => {
 
 describe('the manifest', () => {
   it('throws if a flags module exports a source', () => {
-    const { source } = userSource(adapterWith({}));
+    const { source } = userSource(providerOf({}));
 
     expect(() =>
       createManifest([{ id: 'shop.flags.ts', exports: { source } }]),
@@ -458,13 +588,13 @@ describe('the manifest', () => {
     );
   });
 
-  it('describes a flag with a source', () => {
-    const { source } = userSource(adapterWith({}));
+  it('describes a flag with a source, with its type', () => {
+    const { source } = userSource(providerOf({}));
     const banner = flag({
       key: 'banner',
       source,
-      defaultValue: false,
-      description: 'Shows the banner',
+      type: 'string',
+      description: 'The banner text',
     });
 
     const manifest = createManifest([
@@ -472,9 +602,8 @@ describe('the manifest', () => {
     ]);
 
     expect(manifest.definitions.banner).toMatchObject({
-      type: 'boolean',
-      defaultValue: false,
-      description: 'Shows the banner',
+      type: 'string',
+      description: 'The banner text',
     });
   });
 });
@@ -482,36 +611,14 @@ describe('the manifest', () => {
 describe('types', () => {
   it('infers the evaluation context from getEvaluationContext', () => {
     const source = defineSource({
-      adapter: adapterWith({}),
-      getEvaluationContext: () => ({ user: { id: '1' } }),
+      provider: providerOf({}),
+      getEvaluationContext: () => ({ targetingKey: '1' }),
     });
-    expectTypeOf(source).toEqualTypeOf<Source<{ user: { id: string } }>>();
-  });
-
-  it('gives a generic adapter factory the evaluation context', () => {
-    function genericAdapter<V, E>(): Adapter<V, E> {
-      return { decide: () => undefined as V };
-    }
-    const source = defineSource({
-      adapter: genericAdapter,
-      getEvaluationContext: () => ({ team: 't1' }),
-    });
-    expectTypeOf(source).toEqualTypeOf<Source<{ team: string }>>();
-  });
-
-  it('rejects an adapter for another evaluation context', () => {
-    const adapter: Adapter<boolean, { team: string }> = {
-      decide: () => true,
-    };
-    defineSource({
-      // @ts-expect-error the adapter needs a team
-      adapter,
-      getEvaluationContext: () => ({ user: '1' }),
-    });
+    expectTypeOf(source).toEqualTypeOf<Source<{ targetingKey: string }>>();
   });
 
   it('gives decide of the flag the evaluation context of the source', () => {
-    const { source } = userSource(adapterWith({}));
+    const { source } = userSource(providerOf({}));
     flag({
       key: 'a',
       source,

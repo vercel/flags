@@ -1,0 +1,158 @@
+/**
+ * Evaluates a flag of a source with the OpenFeature provider of the source.
+ */
+import { FlagEvaluationError } from './errors';
+import type {
+  EvaluationContext,
+  Logger,
+  Provider,
+  ResolutionDetails,
+} from './provider-types';
+
+/** The type of the values of a flag of a source */
+export type SourceFlagType = 'boolean' | 'string' | 'number' | 'object';
+
+/**
+ * The logger which providers receive. As the default logger of OpenFeature,
+ * it writes errors and warnings to the console, and ignores the rest.
+ */
+const logger: Logger = {
+  error: (...args) => console.error(...args),
+  warn: (...args) => console.warn(...args),
+  info: () => {},
+  debug: () => {},
+};
+
+const METHODS = {
+  boolean: 'resolveBooleanEvaluation',
+  string: 'resolveStringEvaluation',
+  number: 'resolveNumberEvaluation',
+  object: 'resolveObjectEvaluation',
+} as const;
+
+/**
+ * The default value for the provider when the flag has none. The SDK does
+ * not return it: a failed evaluation without a defaultValue throws.
+ */
+const PLACEHOLDERS = {
+  boolean: false,
+  string: '',
+  number: 0,
+  object: {},
+} as const;
+
+/** Whether a value has a type of flag. `object` is an object, an array or null. */
+export function hasFlagType(value: unknown, type: SourceFlagType): boolean {
+  if (type === 'object') {
+    return typeof value === 'object';
+  }
+  return typeof value === type;
+}
+
+// The initialization of each provider. Shared by all copies of the package
+// in one process, as the providers are.
+const key = Symbol.for('flags.v5.providerInitializations');
+const store = globalThis as unknown as Record<
+  symbol,
+  WeakMap<Provider, Promise<void>> | undefined
+>;
+store[key] ??= new WeakMap();
+const initializations = store[key];
+
+function isFatal(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: unknown }).code === 'PROVIDER_FATAL'
+  );
+}
+
+/**
+ * Initializes a provider one time. Concurrent calls share one call of
+ * `initialize`. After a failure, the next call tries again, except after an
+ * error with the code `PROVIDER_FATAL`.
+ *
+ * @internal
+ */
+export function initializeProvider(
+  provider: Provider,
+  context: EvaluationContext,
+): Promise<void> {
+  if (!provider.initialize) {
+    return Promise.resolve();
+  }
+  let initialization = initializations.get(provider);
+  if (!initialization) {
+    initialization = Promise.resolve()
+      .then(() => provider.initialize?.(context))
+      .catch((error: unknown) => {
+        if (!isFatal(error)) {
+          initializations.delete(provider);
+        }
+        throw error;
+      });
+    initializations.set(provider, initialization);
+  }
+  return initialization;
+}
+
+/**
+ * Evaluates a flag with a provider, and returns its value. Throws a
+ * `FlagEvaluationError` when the provider fails, returns an error code, or
+ * returns a value of another type. The SDK then returns the defaultValue of
+ * the flag, or throws if the flag has none.
+ *
+ * @internal
+ */
+export async function resolveWithProvider(options: {
+  readonly provider: Provider;
+  readonly flagKey: string;
+  readonly type: SourceFlagType;
+  readonly defaultValue: unknown;
+  readonly context: unknown;
+}): Promise<unknown> {
+  const { provider, flagKey, type } = options;
+  const context = (options.context ?? {}) as EvaluationContext;
+  const method = provider[METHODS[type]] as
+    | ((
+        flagKey: string,
+        defaultValue: unknown,
+        context: EvaluationContext,
+        logger: Logger,
+      ) => Promise<ResolutionDetails<unknown>> | ResolutionDetails<unknown>)
+    | undefined;
+  if (typeof method !== 'function') {
+    throw new FlagEvaluationError(
+      flagKey,
+      'GENERAL',
+      `The provider "${provider.metadata?.name}" has no ${METHODS[type]}, so it can not evaluate flags of the type ${type}.`,
+    );
+  }
+  await initializeProvider(provider, context);
+  const defaultValue =
+    options.defaultValue === undefined
+      ? PLACEHOLDERS[type]
+      : options.defaultValue;
+  const details = await method.call(
+    provider,
+    flagKey,
+    defaultValue,
+    context,
+    logger,
+  );
+  if (details.errorCode) {
+    throw new FlagEvaluationError(
+      flagKey,
+      details.errorCode,
+      details.errorMessage || details.errorCode,
+    );
+  }
+  if (!hasFlagType(details.value, type)) {
+    throw new FlagEvaluationError(
+      flagKey,
+      'TYPE_MISMATCH',
+      `The provider returned ${JSON.stringify(details.value)}, but the flag has the type ${type}.`,
+    );
+  }
+  return details.value;
+}

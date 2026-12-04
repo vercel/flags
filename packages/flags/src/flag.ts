@@ -10,6 +10,11 @@ import { logFlagEvaluation } from './lib/logging';
 import { getOptionLabel, normalizeOptions } from './lib/normalize-options';
 import { setSpanAttribute, trace } from './lib/tracing';
 import { getPrecomputed } from './precompute';
+import {
+  hasFlagType,
+  resolveWithProvider,
+  type SourceFlagType,
+} from './provider-evaluation';
 import { type Source, sourceOf } from './source';
 import type {
   Adapter,
@@ -100,10 +105,10 @@ export function flag<
   // Allow passing the adapter factory directly (`adapter: vercelAdapter`) as a
   // shorthand for calling it (`adapter: vercelAdapter()`). Resolve it once here
   // so every consumer below works with a concrete Adapter instance. A flag
-  // with a source uses the adapter of the source.
+  // with a source has no adapter: the provider of the source evaluates it.
   let adapter: Adapter<ValueType, EntitiesType> | undefined;
   if (source) {
-    adapter = source.adapter;
+    adapter = undefined;
   } else if (typeof definition.adapter === 'function') {
     adapter = definition.adapter();
   } else {
@@ -117,6 +122,12 @@ export function flag<
     adapter,
     // A source module becomes its source
     source,
+    // A flag with a source and without its own decide: the provider
+    decide:
+      definition.decide ??
+      (source
+        ? providerDecide<ValueType, EntitiesType>(source, definition)
+        : undefined),
   } as ResolvedFlagDeclaration<ValueType, EntitiesType>;
 
   const decide = getDecide<ValueType, EntitiesType>(resolvedDefinition);
@@ -257,10 +268,69 @@ function checkSource<ValueType, EntitiesType, InputType>(
   }
   if (definition.adapter !== undefined || definition.identify !== undefined) {
     throw new TypeError(
-      `flags: Flag "${key}" has a source, so it can not also have an adapter or identify. The source gives both.`,
+      `flags: Flag "${key}" has a source, so it can not also have an adapter or identify. The source gives the provider and the evaluation context.`,
     );
   }
+  checkSourceFlagType(definition);
   return source as Source<EntitiesType, InputType>;
+}
+
+/**
+ * The type of the values of a flag with a source: its field `type`, else
+ * boolean, as in flags files. It is never inferred from the values, and the
+ * provider evaluates the flag with the method of the type, e.g.
+ * `resolveStringEvaluation`.
+ */
+function sourceFlagTypeOf(definition: { type?: SourceFlagType }) {
+  return definition.type ?? 'boolean';
+}
+
+/**
+ * Throws if the defaultValue or an option of a flag with a source does not
+ * have the type of the flag.
+ */
+function checkSourceFlagType<ValueType, EntitiesType, InputType>(
+  definition: FlagDeclaration<ValueType, EntitiesType, InputType>,
+): void {
+  const type = sourceFlagTypeOf(definition);
+  const hint = definition.type
+    ? ''
+    : ` A flag with a source and without "type" is a boolean flag. Set "type", e.g. type: "string".`;
+  if (
+    definition.defaultValue !== undefined &&
+    !hasFlagType(definition.defaultValue, type)
+  ) {
+    throw new TypeError(
+      `flags: Flag "${definition.key}" has the type ${type}, so its defaultValue must be of that type.${hint}`,
+    );
+  }
+  for (const option of normalizeOptions<ValueType>(definition.options) ?? []) {
+    if (!hasFlagType(option.value, type)) {
+      throw new TypeError(
+        `flags: Flag "${definition.key}" has the type ${type}, so each option must be of that type.${hint}`,
+      );
+    }
+  }
+}
+
+/**
+ * The decide function of a flag with a source: the OpenFeature provider of
+ * the source evaluates the flag with the evaluation context. An error of the
+ * provider throws, so that the flag returns its defaultValue.
+ */
+function providerDecide<ValueType, EntitiesType>(
+  source: Source<EntitiesType, any>,
+  definition: { key: string; type?: SourceFlagType; defaultValue?: unknown },
+): Decide<ValueType, EntitiesType> {
+  const type = sourceFlagTypeOf(definition);
+  return ({ entities }) =>
+    resolveWithProvider({
+      provider: source.provider,
+      flagKey: definition.key,
+      type,
+      defaultValue: definition.defaultValue,
+      context: entities,
+    }) as Promise<ValueType>;
 }
 
 export type KeyedFlagDefinitionType = { key: string } & FlagDefinitionType;

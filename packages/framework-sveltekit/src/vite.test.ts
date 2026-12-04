@@ -53,7 +53,7 @@ describe('flags()', () => {
   it('compiles a flags file, and writes its declaration file', () => {
     const root = project({
       'src/flags/sources/shop.ts':
-        'export const adapter = { decide: () => true };',
+        'export const provider = { metadata: { name: "test" }, resolveBooleanEvaluation: () => ({ value: true }) };',
       'src/lib/shop.flags': 'source shop\n\nflag banner\n',
     });
     const plugin = flags();
@@ -83,7 +83,7 @@ describe('flags()', () => {
   it('writes the declaration files of the flags files in the server build', () => {
     const root = project({
       'src/flags/sources/shop.ts':
-        'export const adapter = { decide: () => true };',
+        'export const provider = { metadata: { name: "test" }, resolveBooleanEvaluation: () => ({ value: true }) };',
       'src/lib/shop.flags': 'source shop\n\nflag banner\n',
     });
     const plugin = flags();

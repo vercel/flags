@@ -1,0 +1,5 @@
+---
+'flags': minor
+---
+
+Sources use OpenFeature providers. A source module exports `provider` instead of `adapter`, e.g. `export const provider = new VercelProvider()` of `@vercel/flags-core/openfeature`, and `defineSource` takes `{ provider, getEvaluationContext }`. The provider receives the result of `getEvaluationContext` as the evaluation context, and evaluates a flag with the method of its type (`resolveBooleanEvaluation`, `resolveStringEvaluation`, …). A flag with a source and without `type` is a boolean flag, and a `defaultValue` or an option of another type throws when the flag is declared. The SDK initializes each provider one time, shares concurrent initializations, tries again after a failure, and not after `PROVIDER_FATAL`. An error code of the provider, an error, or a value of another type makes the flag return its `defaultValue`, or throw a `FlagEvaluationError` without one. The provider types (`Provider`, `EvaluationContext`, …) are the SDK's own, and fit the providers of `@openfeature/server-sdk`, which is not a dependency. Flags without a source keep their adapters.

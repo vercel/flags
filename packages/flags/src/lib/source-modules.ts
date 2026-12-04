@@ -77,6 +77,6 @@ export function sourceNameOf(id: string): string | undefined {
  * The exports which a source module can have.
  */
 export const SOURCE_MODULE_EXPORTS: readonly string[] = [
-  'adapter',
+  'provider',
   'getEvaluationContext',
 ];

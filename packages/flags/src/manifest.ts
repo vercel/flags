@@ -322,13 +322,13 @@ function sourcesOf(modules: readonly FlagsModule[]): Map<
     for (const exported of Object.keys(exports)) {
       if (!SOURCE_MODULE_EXPORTS.includes(exported)) {
         throw new Error(
-          `flags: Export "${exported}" of ${module.id} is not allowed. A source module exports only adapter and getEvaluationContext.`,
+          `flags: Export "${exported}" of ${module.id} is not allowed. A source module exports only provider and getEvaluationContext.`,
         );
       }
     }
-    if (exports.adapter === undefined) {
+    if (exports.provider === undefined) {
       throw new Error(
-        `flags: The source module ${module.id} must export its adapter, e.g. export const adapter = vercelAdapter();`,
+        `flags: The source module ${module.id} must export its OpenFeature provider, e.g. export const provider = new VercelProvider();`,
       );
     }
     sources.set(name, {
@@ -349,7 +349,7 @@ function sourcesOf(modules: readonly FlagsModule[]): Map<
  * if a flags module has two formats, e.g. `shop.flags.ts` and
  * `shop.flags.js`: both are the module `./shop.flags`.
  *
- * A source module exports only `adapter` and `getEvaluationContext`. A flag
+ * A source module exports only `provider` and `getEvaluationContext`. A flag
  * whose source is a source module gets the name of the source.
  *
  * @example

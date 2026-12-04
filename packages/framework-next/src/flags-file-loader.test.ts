@@ -40,7 +40,8 @@ function run(projectDir: string, file: string) {
 describe('flagsFileLoader', () => {
   it('compiles a flags file, and writes its declaration file', () => {
     const dir = project({
-      'flags/sources/shop.ts': 'export const adapter = { decide: () => true };',
+      'flags/sources/shop.ts':
+        'export const provider = { metadata: { name: "test" }, resolveBooleanEvaluation: () => ({ value: true }) };',
       'app/shop.flags':
         'source shop\n\nflag banner {\n  options: [true]\n  defaultValue: false\n}\n',
     });
