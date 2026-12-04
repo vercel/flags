@@ -162,15 +162,18 @@ flag summerSale {
 }
 
 flag checkout {
+  type: "string"
   options: ["control", { value: "express", label: "Express" }]
   defaultValue: "control"
 }
 
 flag maxItems {
+  type: "number"
   options: [10, 20]
 }
 
 flag theme {
+  type: "object"
   defaultValue: { color: "blue" }
   options: [{ value: { color: "blue" } }, { value: { color: "red" } }]
 }
@@ -180,6 +183,7 @@ flag bare
 flag heroText {
   key: "hero-text"
   source: "marketing"
+  type: "string"
   defaultValue: "Welcome"
 }
 
@@ -257,6 +261,58 @@ on two lines."
     ]);
   });
 
+  it('makes a flag without "type" a boolean flag, with a hint for other values', () => {
+    const text = `source shop
+
+flag bare
+
+flag withBoolean {
+  defaultValue: true
+  options: [true, false]
+}
+
+flag withText {
+  defaultValue: "on"
+}
+
+flag withNumbers {
+  options: [1, 2]
+}
+
+flag withObject {
+  defaultValue: { color: "red" }
+}
+`;
+    const document = parseFlagsFile(text);
+    expect(document.flags.map((flag) => [flag.name, flag.type])).toEqual([
+      ['bare', 'boolean'],
+      ['withBoolean', 'boolean'],
+    ]);
+    expect(
+      document.diagnostics.map((diagnostic) => [
+        text.slice(diagnostic.start, diagnostic.start + diagnostic.length),
+        diagnostic.message,
+      ]),
+    ).toEqual([
+      [
+        '"on"',
+        'The flag "withText" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For string values, set type: "string".',
+      ],
+      [
+        '1',
+        'The flag "withNumbers" has the type boolean, so each option must be a boolean. A flag without "type" is a boolean flag. For number values, set type: "number".',
+      ],
+      [
+        '2',
+        'The flag "withNumbers" has the type boolean, so each option must be a boolean. A flag without "type" is a boolean flag. For number values, set type: "number".',
+      ],
+      [
+        '{ color: "red" }',
+        'The flag "withObject" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For objects, arrays or null, set type: "object".',
+      ],
+    ]);
+  });
+
   it('needs a source for each flag', () => {
     const text = 'flag a\n\nflag b {\n  source: "shop"\n}\n';
     const document = parseFlagsFile(text);
@@ -290,10 +346,12 @@ flag wrongType {
 }
 
 flag mixed {
+  type: "number"
   options: [1, "a"]
 }
 
 flag dup {
+  type: "string"
   options: ["a", "a"]
 }
 
@@ -332,8 +390,8 @@ source "late"
         'The flag "wrongType" has the type string, so "defaultValue" must be a string.',
       ],
       [
-        '[1, "a"]',
-        'The options of "mixed" have different types. Set "type", or use options of one type.',
+        '"a"',
+        'The flag "mixed" has the type number, so each option must be a number.',
       ],
       ['"a"', 'The option "a" is in "options" two times.'],
       ['good', 'The flag good is declared two times.'],
@@ -373,7 +431,7 @@ source "late"
 
   it('warns about a default value which is not an option', () => {
     const document = parseFlagsFile(
-      'source self\nflag checkout {\n  options: ["a", "b"]\n  defaultValue: "c"\n}\n',
+      'source self\nflag checkout {\n  type: "string"\n  options: ["a", "b"]\n  defaultValue: "c"\n}\n',
     );
     expect(document.flags).toHaveLength(1);
     expect(document.diagnostics).toMatchObject([

@@ -5,5 +5,6 @@ source visitor
 flag sectionVisitor {
   key: "section-visitor"
   description: "The visitor and the section of the page"
+  type: "string"
   defaultValue: "unknown"
 }

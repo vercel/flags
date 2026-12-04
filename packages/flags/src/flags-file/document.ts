@@ -191,6 +191,14 @@ function typeOfValue(value: unknown): FlagType {
   return 'object';
 }
 
+/** The values of a type, for the hints */
+const VALUES_OF: Record<FlagType, string> = {
+  boolean: 'boolean values',
+  string: 'string values',
+  number: 'number values',
+  object: 'objects, arrays or null',
+};
+
 function describe(type: FlagType): string {
   if (type === 'object') {
     return 'an object, an array or null';
@@ -450,33 +458,23 @@ class Analyzer {
       );
     }
 
-    // The type: as declared, else of the default value, else of the
-    // options, else boolean
-    let type: FlagType = declaredType ?? 'boolean';
-    if (!declaredType) {
-      if (defaultValue) {
-        type = typeOfValue(defaultValue.value);
-      } else if (options && options.length > 0) {
-        const types = new Set(
-          options.map(({ option }) => typeOfValue(option.value)),
-        );
-        if (types.size > 1 && optionsField) {
-          this.report(
-            DiagnosticCode.TypeMismatch,
-            `The options of "${key}" have different types. Set "type", or use options of one type.`,
-            optionsField.value.span,
-          );
-          return undefined;
-        }
-        type = [...types][0] ?? 'boolean';
+    // The type: as declared, else boolean. It is never inferred from the
+    // values, so that a flag changes its type only with a change of "type".
+    const type: FlagType = declaredType ?? 'boolean';
+    // The hint for a value of another type, without "type"
+    const hintFor = (value: unknown): string => {
+      if (declaredType) {
+        return '';
       }
-    }
+      const other = typeOfValue(value);
+      return ` A flag without "type" is a boolean flag. For ${VALUES_OF[other]}, set type: "${other}".`;
+    };
 
     if (defaultValue && typeOfValue(defaultValue.value) !== type) {
       valid = false;
       this.report(
         DiagnosticCode.TypeMismatch,
-        `The flag "${key}" has the type ${type}, so "defaultValue" must be ${describe(type)}.`,
+        `The flag "${key}" has the type ${type}, so "defaultValue" must be ${describe(type)}.${hintFor(defaultValue.value)}`,
         defaultValue.span,
       );
     }
@@ -486,7 +484,7 @@ class Analyzer {
         valid = false;
         this.report(
           DiagnosticCode.TypeMismatch,
-          `The flag "${key}" has the type ${type}, so each option must be ${describe(type)}.`,
+          `The flag "${key}" has the type ${type}, so each option must be ${describe(type)}.${hintFor(option.value)}`,
           optionSpan,
         );
         continue;
