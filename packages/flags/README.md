@@ -298,6 +298,7 @@ const banner = await showBanner({ input: { slug }, request });
 ```
 
 - If the input can not be `undefined`, each call must give it. TypeScript shows an error for `showBanner()` or `showBanner(request)`. If the input can be `undefined`, the input is optional.
+- `evaluate()` gives one input to all its flags, so the input must fit the input of each flag: it is the intersection of their inputs. `{ locale: string } | undefined` means "no input, or an input with a `locale`". Next to a flag with a required `{ slug: string }`, the flag gets an input, so `evaluate()` needs both `slug` and `locale`. For keys which a source does not always need, make them optional: with `{ locale?: string } | undefined`, `{ input: { slug } }` is enough.
 - The SDK calls `getEvaluationContext` one time for each request, source and input. Two inputs with the same plain data are the same input, also in different objects. Other inputs, e.g. class instances, are compared by identity.
 - A flag whose input is required can not be precomputed, because the input is not known in advance. `precompute` and `generatePermutations` show a type error for it.
 - The input can also carry settings for the adapter of one evaluation, e.g. `disableExposureLogging`. `getEvaluationContext` puts them into the evaluation context, because the adapter receives only the evaluation context.
