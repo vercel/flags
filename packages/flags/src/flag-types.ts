@@ -189,10 +189,28 @@ export type AnyFlag = Flag<any, any, any>;
  * ```
  */
 export type FlagOfSource<S, ValueType extends JsonValue> = S extends {
-  readonly getEvaluationContext: (
-    params: GetEvaluationContextParams<infer InputType>,
-  ) => infer Result;
+  readonly getEvaluationContext: (...args: any[]) => infer Result;
 }
-  ? Flag<ValueType, Exclude<Awaited<Result>, undefined>, InputType>
+  ? Flag<
+      ValueType,
+      Exclude<Awaited<Result>, undefined>,
+      InputOfGetEvaluationContext<S['getEvaluationContext']>
+    >
   : // A source without getEvaluationContext has no input
     Flag<ValueType, any, undefined>;
+
+/** The input of getEvaluationContext which has a parameter */
+type InputOfParams<F> = F extends (
+  params: GetEvaluationContextParams<infer InputType>,
+) => unknown
+  ? InputType
+  : undefined;
+
+/**
+ * The input of a getEvaluationContext of a source module, as `flag()`
+ * infers it: `undefined` for a function without a parameter, for which
+ * `infer` would give `unknown`, i.e. any input.
+ */
+type InputOfGetEvaluationContext<F> = F extends () => unknown
+  ? undefined
+  : InputOfParams<F>;
