@@ -360,12 +360,29 @@ The format:
 - A flag without `type` is a boolean flag. The type never comes from `defaultValue` or `options`: `flag heroText { defaultValue: "Welcome" }` is an error, with the hint to set `type: "string"`. So the type of a flag changes only with its field `type`.
 - Only plain values: nothing is evaluated. An error, e.g. an unknown field or a value of the wrong type, fails the build with its line and column. A source without a source module is an error too.
 
-Types:
-
-- The plugins write a declaration file next to each flags file, e.g. `marketing.flags.d.ts`. TypeScript finds it for `import … from './marketing.flags'` without any setting. Each flag gets the type of its value and the input of its source, so a call without a required input is a type error.
-- `next dev`, `next build`, `vite dev` and `vite build` write the declaration files when they start, and again when a flags file changes. Add `*.flags.d.ts` to `.gitignore`, and run the type check after the build or the dev server, or commit the files.
-
 The manifest has the flags of the flags files, with the file as the module of each declaration, e.g. `{ "module": "marketing.flags", "export": "showBanner" }`. A flags file and a flags module of the same name in one directory, e.g. `marketing.flags` and `marketing.flags.ts`, fail the build, because the import `./marketing.flags` would not be clear.
+
+### Types of flags files
+
+Each flags file has a declaration file next to it, e.g. `marketing.flags.d.ts`. TypeScript finds it for `import … from './marketing.flags'` without any setting. Each flag gets the type of its value and the input of its source, so a call without a required input is a type error.
+
+Commit the declaration files. Then the type check works in a new clone, in CI and for agents, without a dev server or a build. A change of a flags file shows the change of its types in the same diff.
+
+- `npx flags typegen` writes the declaration files of all flags files, and removes those whose flags file is gone. It needs no build and no network. The header of each declaration file names the command, so whoever reads the file, e.g. an agent after a type error, knows how to update it.
+- `next dev`, `next build`, `vite dev` and `vite build` also write the declaration files: when they start, and when a flags file changes.
+- In CI, run `npx flags typegen --check`. It writes nothing, and fails if a declaration file is not up to date.
+- Mark the declaration files as generated, so that GitHub collapses them in diffs:
+
+  ```txt
+  # .gitattributes
+  *.flags.d.ts linguist-generated=true
+  ```
+
+- Exclude the declaration files from your formatter, e.g. `*.flags.d.ts` in `.prettierignore`, or `"!**/*.flags.d.ts"` in `files.includes` of `biome.json`. Otherwise the formatter changes them, also in a hook before a commit, and `--check` fails.
+
+- When a merge or a rebase stops with a conflict in a declaration file, run `npx flags typegen --resolve`. For each declaration file with a conflict whose flags file has no conflict, it writes the file again from the flags file and stages it with `git add`. A declaration file whose flags file has a conflict stays: resolve the flags file, then run the command again.
+
+When the content mappers of TypeScript are stable, TypeScript reads the flags files itself, and the declaration files are not necessary any more.
 
 ## Upgrading from v4
 

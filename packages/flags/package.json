@@ -64,6 +64,9 @@
       ]
     }
   },
+  "bin": {
+    "flags": "./dist/cli.js"
+  },
   "files": [
     "dist",
     "CHANGELOG.md"

@@ -131,7 +131,7 @@ export const theme = flag({ key: "theme", source: source_0, type: "object" });
     ]);
     expect(
       result.declaration,
-    ).toBe(`${DECLARATION_HEADER} from app/shop.flags. Do not edit.
+    ).toBe(`${DECLARATION_HEADER} from app/shop.flags. Do not edit. Run "npx flags typegen" after a change.
 import type { FlagOfSource } from 'flags';
 import type * as source_0 from "../flags/sources/shop";
 import type * as source_1 from "../src/flags/sources/plain";
