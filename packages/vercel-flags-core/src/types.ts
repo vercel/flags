@@ -143,6 +143,14 @@ export type BulkEvaluateInput<T = Value> = {
   defaultValue?: T;
 };
 
+/**
+ * Loads the entities of an evaluation.
+ *
+ * Pass a loader instead of the entities when they are expensive to build. The
+ * client calls it only when a flag's definition can read entities.
+ */
+export type EntitiesLoader<E> = () => E | Promise<E>;
+
 /** Options that control side effects of an evaluation call. */
 export type experimental_EvaluationOptions = {
   /**
@@ -238,16 +246,23 @@ export type FlagsClient<Entities = Record<string, unknown>> = {
    * are caught so evaluation can try its fallback sources and defaultValue.
    * With request-scoped Vercel OIDC, call this inside a request handler.
    *
+   * Pass a function as `entities` when they are expensive to build. The client
+   * calls it only when the flag's definition can read entities. It does not
+   * call it for a paused flag, for an active flag that serves one variant
+   * without targets or rules, or for a flag that is not defined. It always
+   * calls it for a flag that is linked to an experiment. If the function
+   * rejects, `evaluate()` rejects.
+   *
    * @param flagKey
    * @param defaultValue
-   * @param entities
+   * @param entities The entities, or a function that loads them.
    * @param options Evaluation side-effect options.
    * @returns
    */
   evaluate: <T = Value, E = Entities>(
     flagKey: string,
     defaultValue?: T,
-    entities?: E,
+    entities?: E | EntitiesLoader<E>,
     options?: experimental_EvaluationOptions,
   ) => Promise<EvaluationResult<T>>;
   /**
@@ -261,13 +276,19 @@ export type FlagsClient<Entities = Record<string, unknown>> = {
    * With request-scoped Vercel OIDC, call this inside a request handler.
    *
    * @param flags Array of `{ key, defaultValue? }` entries to evaluate.
-   * @param entities Shared entities used for every flag in the bulk call.
+   * Pass a function as `entities` when they are expensive to build. The client
+   * calls it once, and only when one or more of the flags can read entities.
+   * See `evaluate()`.
+   *
+   * @param flags Array of `{ key, defaultValue? }` entries to evaluate.
+   * @param entities Shared entities used for every flag in the bulk call, or a
+   * function that loads them.
    * @param options Evaluation side-effect options.
    * @returns Object mapping each key to its EvaluationResult.
    */
   bulkEvaluate: <T = Value, E = Entities>(
     flags: BulkEvaluateInput<T>[],
-    entities?: E,
+    entities?: E | EntitiesLoader<E>,
     options?: experimental_EvaluationOptions,
   ) => Promise<Record<string, EvaluationResult<T>>>;
   /**

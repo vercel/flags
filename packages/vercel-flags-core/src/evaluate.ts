@@ -920,3 +920,56 @@ export function bulkEvaluate<T = unknown>(
   }
   return results;
 }
+
+function hasTargets(targets: Packed.TargetList[] | undefined): boolean {
+  if (!targets) {
+    return false;
+  }
+  return targets.some((targetList) =>
+    Object.values(targetList).some((attributes) =>
+      Object.values(attributes).some((values) => values.length > 0),
+    ),
+  );
+}
+
+/**
+ * Tells if evaluating the flag in the given environment can read entities.
+ *
+ * Returns false when every context gets the same result: a paused flag, an
+ * active flag that serves one variant without targets or rules, or a flag
+ * without a config for the environment. Returns true for flags linked to an
+ * experiment, because exposure reports include the entities.
+ */
+export function dependsOnEntities(
+  definition: Packed.FlagDefinition,
+  environment: string,
+): boolean {
+  if (definition.experiment) {
+    return true;
+  }
+
+  const visited = new Set<string>();
+  let envConfig = definition.environments[environment];
+  while (
+    envConfig !== undefined &&
+    typeof envConfig === 'object' &&
+    'reuse' in envConfig
+  ) {
+    if (visited.has(envConfig.reuse)) {
+      // evaluate() returns an error for circular reuse, without entities.
+      return false;
+    }
+    visited.add(envConfig.reuse);
+    envConfig = definition.environments[envConfig.reuse];
+  }
+
+  if (envConfig === undefined || typeof envConfig === 'number') {
+    return false;
+  }
+
+  return (
+    hasTargets(envConfig.targets) ||
+    Boolean(envConfig.rules?.length) ||
+    typeof envConfig.fallthrough !== 'number'
+  );
+}

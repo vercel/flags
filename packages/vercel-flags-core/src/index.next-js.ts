@@ -64,6 +64,16 @@ const cachedFns: Parameters<typeof createCreateRawClient>[0] = {
     setCacheLife();
     return fns.bulkEvaluate(...args);
   },
+  evaluateWithoutEntities: async (...args) => {
+    'use cache';
+    setCacheLife();
+    return fns.evaluateWithoutEntities(...args);
+  },
+  bulkEvaluateWithoutEntities: async (...args) => {
+    'use cache';
+    setCacheLife();
+    return fns.bulkEvaluateWithoutEntities(...args);
+  },
 };
 
 export * from './index.common';
