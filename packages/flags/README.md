@@ -237,19 +237,21 @@ export const showBanner = flag<boolean>({
 });
 ```
 
+Adapters work for flags without a source. A source uses an OpenFeature provider instead (see [Sources](#sources)), e.g. `new VercelProvider()` of `@vercel/flags-core/openfeature` instead of `vercelAdapter()`.
+
 ## Sources
 
-A source combines an adapter with the function which creates the evaluation context for that adapter. Each source is a file in `flags/sources`, in the directory of the application or in `src`. The name of the file is the name of the source:
+A source combines an [OpenFeature](https://openfeature.dev) provider with the function which creates the evaluation context for that provider. Each source is a file in `flags/sources`, in the directory of the application or in `src`. The name of the file is the name of the source:
 
 ```ts
 // flags/sources/shop.ts
 import type { GetEvaluationContextParams } from 'flags';
-import { vercelAdapter } from '@flags-sdk/vercel';
+import { VercelProvider } from '@vercel/flags-core/openfeature';
 
-export const adapter = vercelAdapter();
+export const provider = new VercelProvider();
 
 export function getEvaluationContext({ request }: GetEvaluationContextParams) {
-  return { user: { id: request.cookies.get('user-id')?.value } };
+  return { targetingKey: request.cookies.get('user-id')?.value ?? 'anonymous' };
 }
 ```
 
@@ -265,21 +267,52 @@ export const showBanner = flag({
   source: shop,
   defaultValue: false,
 });
+
+export const heroText = flag({
+  key: 'hero-text',
+  source: shop,
+  type: 'string',
+  defaultValue: 'Welcome',
+});
 ```
 
-- A source module exports `adapter`, and `getEvaluationContext` if the adapter needs an evaluation context. It exports nothing else. The manifest fails with an error for other exports.
-- The source name has no dot, e.g. `flags/sources/shop.ts`. Other files in the directory, e.g. `shop.test.ts`, are not sources. Two files with the same source name, e.g. `flags/sources/shop.ts` and `src/flags/sources/shop.ts`, fail the build.
-- Two source modules with the same exports, e.g. the same shared adapter without `getEvaluationContext`, are one source: the manifest can not tell which flags belong to which name, and fails with an error. Keep one of them, or give each its own exports.
-- The SDK calls `getEvaluationContext({ request })` one time for each request and source. All flags of the source share the result, and the adapter receives it as `entities`.
+- A source module exports `provider`, and `getEvaluationContext` if the provider needs an evaluation context, and `origin` (see below). It exports nothing else. The manifest fails with an error for other exports.
+- The provider is an OpenFeature provider of the server, e.g. `new VercelProvider()` of `@vercel/flags-core/openfeature`, or the provider of another flag management system. The SDK does not depend on `@openfeature/server-sdk`: its types fit the providers of OpenFeature.
+- `new VercelProvider()` uses the default client, which reads the flags of the project of the deployment. To read another project, or to keep the options of a client of the application, pass the client: `new VercelProvider(client)`, e.g. with `createClient({ projectId: 'prj_…' })` of `@vercel/flags-core`. Use one client for each project, also for several sources.
+- `VercelProvider` needs `@openfeature/server-sdk`, and that needs `@openfeature/core`. Install both, e.g. `pnpm add @vercel/flags-core @openfeature/server-sdk @openfeature/core`.
+- The source name starts with a letter and has only letters, digits, `-` and `_`, e.g. `flags/sources/shop.ts`. Other files in the directory, e.g. `shop.test.ts` or `_shared.ts`, are not sources. Two files with the same source name, e.g. `flags/sources/shop.ts` and `src/flags/sources/shop.ts`, fail the build.
+- Two source modules with the same exports, e.g. the same shared provider object without `getEvaluationContext` and `origin`, are one source: the manifest can not tell which flags belong to which name, and fails with an error. Keep one of them, or give each its own exports, e.g. its own provider object.
+- The SDK calls `getEvaluationContext({ request })` one time for each request and source. All flags of the source share the result, and the provider receives it as the evaluation context, e.g. `{ targetingKey: 'user-1' }`. Without `getEvaluationContext`, the evaluation context is `{}`.
+- The result keeps its own type, also with `undefined` values, e.g. `{ targetingKey: cookie?.value }`. The provider receives it without the `undefined` values, which an OpenFeature context can not have: a property whose value is `undefined` is left out, and an `undefined` in an array becomes `null`. `OpenFeatureContext<C>` is the type which the provider receives. A function or an object with methods (e.g. a `Map`) in the result is a type error.
 - `request` has the same shape in each framework: `headers`, `cookies`, and `url` (if the framework gives it).
-- Without `getEvaluationContext`, the evaluation context is `undefined`.
-- When `getEvaluationContext` throws, the flags of the source return their `defaultValue`. Overrides still apply.
-- `evaluate()` gives the flags of one source to `bulkDecide` of the adapter in one call.
-- A flag with a source has no `adapter` and no `identify`, because the source gives both. A `decide` function of the flag replaces the adapter of the source, and receives the evaluation context as `entities`.
-- Importing a source module must have no side effects other than creating the adapter, because the build plugins import it for the manifest.
-- The manifest lists the sources by name, and gives each flag the name of its source.
 
-Where a file is not practical, e.g. in a library or a test, `defineSource({ adapter, getEvaluationContext })` creates a source in code. It works in the same way, but has no name in the manifest. A flags module exports only flags, so it can not export a source.
+The type of a flag:
+
+- A flag with a source and without `type` is a boolean flag. Set `type: 'string'`, `type: 'number'` or `type: 'object'` for other values. The type is never inferred from `defaultValue` or `options`: a `defaultValue` or an option of another type throws when the flag is declared.
+- The provider evaluates the flag with the method of its type, e.g. `resolveStringEvaluation`. A provider without the method fails the flag.
+
+Errors:
+
+- When the provider returns an error code, e.g. `FLAG_NOT_FOUND`, or throws, or returns a value of another type, the flag returns its `defaultValue`. Without a `defaultValue`, the flag throws a `FlagEvaluationError` with the `code` of the error.
+- Without a `defaultValue`, the provider gets a placeholder as its default value: `false`, `''`, `0` or `{}`. The SDK never returns it.
+- When `getEvaluationContext` throws, the flags of the source return their `defaultValue`. Overrides still apply.
+
+The provider:
+
+- A provider can have two settings of the Flags SDK, as adapters do: `config: { reportValue: false }`, when the provider reports each value to the Vercel request context itself, and `experimental_reportOverride`, which observes the values of the override cookie. `VercelProvider` of `@vercel/flags-core/openfeature` has both.
+- The SDK calls `initialize` of the provider one time, before the first evaluation, with the evaluation context. The evaluations which wait for it share one call. After a failure, the next evaluation tries again, except after an error with the code `PROVIDER_FATAL`.
+- `evaluate()` evaluates each flag with the provider. The flags of a source share one evaluation context.
+- A flag with a source has no `adapter` and no `identify`, because the source gives the provider and the evaluation context. A `decide` function of the flag replaces the provider, and receives the evaluation context as `entities`.
+- Importing a source module must have no side effects other than creating the provider, because the build plugins import it for the manifest.
+- The manifest lists the sources by name, and gives each flag the name of its source and its type.
+
+The origin:
+
+- `export const origin = 'https://…'` (or `{ provider: 'vercel', projectId: 'prj_…' }`) tells where the flags of the source are managed. Flags Explorer links each flag to it, and the manifest has it in the entry of the source. A flag with its own `origin` keeps it.
+- `origin` can also be a function of the key of a flag, e.g. ``(key) => `https://dashboard.example/flags/${key}` ``. Then each flag has its own origin in the manifest.
+- The origin is public information. Do not put credentials into it, e.g. an SDK key, because the manifest of the build stores it.
+
+Where a file is not practical, e.g. in a library or a test, `defineSource({ provider, getEvaluationContext, origin })` creates a source in code. It works in the same way, but has no name in the manifest. A flags module exports only flags, so it can not export a source.
 
 ### Input
 
@@ -288,17 +321,17 @@ A call can give an input to the source, e.g. data which only the page has, like 
 ```ts
 // flags/sources/pages.ts
 import type { GetEvaluationContextParams } from 'flags';
-import { vercelAdapter } from '@flags-sdk/vercel';
+import { VercelProvider } from '@vercel/flags-core/openfeature';
 
-export const adapter = vercelAdapter();
+export const provider = new VercelProvider();
 
 export function getEvaluationContext({
   request,
   input,
 }: GetEvaluationContextParams<{ slug: string }>) {
   return {
-    user: { id: request.cookies.get('user-id')?.value },
-    page: { slug: input.slug },
+    targetingKey: request.cookies.get('user-id')?.value ?? 'anonymous',
+    slug: input.slug,
   };
 }
 ```
@@ -320,7 +353,7 @@ const banner = await showBanner({ input: { slug }, request });
 - `evaluate()` gives one input to all its flags, so the input must fit the input of each flag: it is the intersection of their inputs. `{ locale: string } | undefined` means "no input, or an input with a `locale`". Next to a flag with a required `{ slug: string }`, the flag gets an input, so `evaluate()` needs both `slug` and `locale`. For keys which a source does not always need, make them optional: with `{ locale?: string } | undefined`, `{ input: { slug } }` is enough.
 - The SDK calls `getEvaluationContext` one time for each request, source and input. Two inputs with the same plain data are the same input, also in different objects. Other inputs, e.g. class instances, are compared by identity.
 - A flag whose input is required can not be precomputed, because the input is not known in advance. `precompute` and `generatePermutations` show a type error for it.
-- The input can also carry settings for the adapter of one evaluation, e.g. `disableExposureLogging`. `getEvaluationContext` puts them into the evaluation context, because the adapter receives only the evaluation context.
+- The input can also carry settings for the provider of one evaluation, e.g. `disableExposureLogging`. `getEvaluationContext` puts them into the evaluation context, because an OpenFeature provider receives only the evaluation context.
 - With a source, let TypeScript infer the types of `flag()`: `flag({ key, source, defaultValue })`. If you give only the value type, e.g. `flag<string>({ key, source })`, the input type falls back to `undefined`, and a source with an input does not fit.
 
 ## Flags files

@@ -56,13 +56,14 @@ function project(files: Record<string, string>, base = tmpdir()): string {
   return dir;
 }
 
-const SHOP_SOURCE = `import type { Adapter, GetEvaluationContextParams } from 'flags';
+const SHOP_SOURCE = `import type { GetEvaluationContextParams, Provider } from 'flags';
 
-export const adapter: Adapter<unknown, unknown> = {
-  decide: ({ key, entities }) => {
-    const slug = (entities as { slug?: string } | undefined)?.slug;
-    return key === 'show-banner' ? slug === 'sale' : \`\${key}:\${slug}\`;
-  },
+export const provider: Provider = {
+  metadata: { name: 'shop' },
+  resolveBooleanEvaluation: (key, _defaultValue, context) => ({
+    value: key === 'show-banner' && context.slug === 'sale',
+  }),
+  resolveObjectEvaluation: (_key, defaultValue) => ({ value: defaultValue }),
 };
 
 export function getEvaluationContext({
@@ -72,10 +73,12 @@ export function getEvaluationContext({
 }
 `;
 
-const PLAIN_SOURCE = `import type { Adapter } from 'flags';
+const PLAIN_SOURCE = `import type { Provider } from 'flags';
 
-export const adapter: Adapter<unknown, unknown> = {
-  decide: ({ key }) => \`plain:\${key}\`,
+export const provider: Provider = {
+  metadata: { name: 'plain' },
+  resolveBooleanEvaluation: (_key, defaultValue) => ({ value: defaultValue }),
+  resolveStringEvaluation: (key) => ({ value: \`plain:\${key}\` }),
 };
 `;
 

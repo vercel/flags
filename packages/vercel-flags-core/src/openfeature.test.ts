@@ -1,5 +1,5 @@
 import { StandardResolutionReasons } from '@openfeature/server-sdk';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as fns from './controller-fns';
 import { createCreateRawClient } from './create-raw-client';
 import { VercelProvider } from './openfeature.default';
@@ -33,6 +33,50 @@ function createStaticController(opts: {
 const createRawClient = createCreateRawClient(fns);
 
 describe('VercelProvider', () => {
+  describe('the extensions for the Flags SDK', () => {
+    it('turns off the report of values of the Flags SDK, because the client reports them', () => {
+      const controller = createStaticController({
+        data: { definitions: {}, segments: {} },
+        projectId: 'test',
+        environment: 'production',
+      });
+      const provider = new VercelProvider(createRawClient({ controller }));
+
+      expect(provider.config).toEqual({ reportValue: false });
+    });
+
+    it('gives an override of the Flags SDK to the client, with the context as entities', async () => {
+      const experimental_reportOverride = vi.fn(async () => {});
+      const client = {
+        experimental_reportOverride,
+      } as unknown as ConstructorParameters<typeof VercelProvider>[0];
+      const provider = new VercelProvider(client as never);
+
+      await provider.experimental_reportOverride({
+        key: 'show-banner',
+        value: true,
+        context: { targetingKey: 'user-1' },
+      });
+
+      expect(experimental_reportOverride).toHaveBeenCalledWith({
+        key: 'show-banner',
+        value: true,
+        entities: { targetingKey: 'user-1' },
+      });
+    });
+
+    it('does nothing for an override when the client can not report it', async () => {
+      const provider = new VercelProvider({} as never);
+      await expect(
+        provider.experimental_reportOverride({
+          key: 'a',
+          value: true,
+          context: {},
+        }),
+      ).resolves.toBeUndefined();
+    });
+  });
+
   describe('constructor', () => {
     it('should accept a FlagsClient', () => {
       const controller = createStaticController({

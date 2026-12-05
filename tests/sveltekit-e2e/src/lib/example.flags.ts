@@ -66,4 +66,8 @@ export const precomputedFlag = flag<string, Entities>({
 });
 
 // A flag of the source src/flags/sources/visitor.ts. Each call gives the input.
-export const visitorFlag = flag({ key: 'visitor', source: visitor });
+export const visitorFlag = flag({
+  key: 'visitor',
+  source: visitor,
+  type: 'string',
+});

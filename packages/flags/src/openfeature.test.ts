@@ -1,0 +1,76 @@
+/**
+ * The provider types of the SDK fit the OpenFeature server SDK, which is
+ * only a dev dependency: a provider of OpenFeature can be the provider of a
+ * source, and the SDK passes an evaluation context and a logger which
+ * OpenFeature accepts.
+ */
+import type {
+  EvaluationContext as OpenFeatureContext,
+  Logger as OpenFeatureLogger,
+  Provider as OpenFeatureProvider,
+} from '@openfeature/server-sdk';
+import { InMemoryProvider } from '@openfeature/server-sdk';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { flag } from './flag';
+import type { EvaluationContext, Logger, Provider } from './provider-types';
+import { runtime } from './runtime';
+import { defineSource } from './source';
+
+vi.mock('next/headers', () => ({
+  headers: vi.fn(() => {
+    throw new Error('headers() must not be called');
+  }),
+  cookies: vi.fn(() => {
+    throw new Error('cookies() must not be called');
+  }),
+}));
+
+describe('the provider types', () => {
+  it('take each provider of the OpenFeature server SDK', () => {
+    expectTypeOf<OpenFeatureProvider>().toMatchTypeOf<Provider>();
+    expectTypeOf<InMemoryProvider>().toMatchTypeOf<Provider>();
+  });
+
+  it('give the provider an evaluation context and a logger of OpenFeature', () => {
+    expectTypeOf<EvaluationContext>().toMatchTypeOf<OpenFeatureContext>();
+    expectTypeOf<Logger>().toMatchTypeOf<OpenFeatureLogger>();
+  });
+});
+
+describe('a provider of the OpenFeature server SDK', () => {
+  it('evaluates the flags of a source', async () => {
+    const provider = new InMemoryProvider({
+      'show-banner': {
+        variants: { on: true, off: false },
+        defaultVariant: 'off',
+        disabled: false,
+        contextEvaluator: (context) =>
+          context.targetingKey === 'beta' ? 'on' : 'off',
+      },
+      'hero-text': {
+        variants: { a: 'Welcome', b: 'Sale' },
+        defaultVariant: 'b',
+        disabled: false,
+      },
+    });
+    const source = defineSource({
+      provider,
+      getEvaluationContext: ({ request }) => ({
+        targetingKey: request.cookies.get('user')?.value ?? 'anonymous',
+      }),
+    });
+    const showBanner = flag({ key: 'show-banner', source });
+    const heroText = flag({ key: 'hero-text', source, type: 'string' });
+    const missing = flag({ key: 'missing', source, defaultValue: true });
+
+    const values = await runtime.onInvoke(
+      new Request('https://shop.example/', {
+        headers: { cookie: 'user=beta' },
+      }),
+      () => Promise.all([showBanner(), heroText(), missing()]),
+    );
+
+    // An unknown flag is FLAG_NOT_FOUND: the flag returns its defaultValue
+    expect(values).toEqual([true, 'Sale', true]);
+  });
+});

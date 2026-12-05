@@ -32,7 +32,8 @@ function project(files: Record<string, string>): string {
   return dir;
 }
 
-const SOURCE = 'export const adapter = { decide: () => true };\n';
+const SOURCE =
+  'export const provider = { metadata: { name: "test" }, resolveBooleanEvaluation: () => ({ value: true }) };\n';
 const FLAGS = 'source shop\n\nflag a\n';
 
 describe('findProjectDirectory', () => {

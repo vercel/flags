@@ -24,8 +24,8 @@ function requestWith(headers: Record<string, string> = {}) {
 
 describe('flag with a source module', () => {
   it('evaluates the flag with the exports of the module', async () => {
-    const banner = flag({ key: 'banner', source: pages });
-    const other = flag({ key: 'other', source: plain });
+    const banner = flag({ key: 'banner', source: pages, type: 'string' });
+    const other = flag({ key: 'other', source: plain, type: 'string' });
 
     await runtime.onInvoke(requestWith(), async () => {
       await expect(banner({ input: { slug: 'shoes' } })).resolves.toBe(
@@ -40,13 +40,13 @@ describe('flag with a source module', () => {
     const b = flag({ key: 'b', source: { ...pages } });
 
     expect(a.source).toBe(b.source);
-    expect(a.source?.adapter).toBe(pages.adapter);
+    expect(a.source?.provider).toBe(pages.provider);
     expect(a.source?.getEvaluationContext).toBe(pages.getEvaluationContext);
   });
 
   it('calls getEvaluationContext one time for the flags of the module', async () => {
     const getEvaluationContext = vi.fn(() => ({ slug: 'home' }));
-    const module = { adapter: plain.adapter, getEvaluationContext };
+    const module = { provider: plain.provider, getEvaluationContext };
     const a = flag({ key: 'a', source: module });
     const b = flag({ key: 'b', source: { ...module } });
 
@@ -59,8 +59,12 @@ describe('flag with a source module', () => {
     // As Node.js gives it to an ES module, e.g. for a source module which
     // tsx compiles to CommonJS
     const commonJs = { default: { ...pages }, 'module.exports': { ...pages } };
-    const a = flag({ key: 'a', source: pages });
-    const b = flag({ key: 'b', source: commonJs as unknown as typeof pages });
+    const a = flag({ key: 'a', source: pages, type: 'string' });
+    const b = flag({
+      key: 'b',
+      source: commonJs as unknown as typeof pages,
+      type: 'string',
+    });
 
     expect(b.source).toBe(a.source);
     await runtime.onInvoke(requestWith(), async () => {
@@ -68,18 +72,28 @@ describe('flag with a source module', () => {
     });
   });
 
-  it('throws if the adapter of the module is not an adapter', () => {
+  it('throws if the provider of the module is not a provider', () => {
     expect(() =>
-      // @ts-expect-error not an adapter
-      flag({ key: 'a', source: { adapter: 'vercel' } }),
+      // @ts-expect-error not a provider
+      flag({ key: 'a', source: { provider: 'vercel' } }),
     ).toThrow(
-      'flags: The export "adapter" of a source module must be an adapter.',
+      'flags: The export "provider" of a source module must be an OpenFeature provider, e.g. export const provider = new VercelProvider();',
     );
   });
 
   it('gives FlagOfSource the type of flag({ source })', () => {
-    const banner = flag({ key: 'banner', source: pages, defaultValue: 'off' });
-    const other = flag({ key: 'other', source: plain, defaultValue: 'x' });
+    const banner = flag({
+      key: 'banner',
+      source: pages,
+      type: 'string',
+      defaultValue: 'off',
+    });
+    const other = flag({
+      key: 'other',
+      source: plain,
+      type: 'string',
+      defaultValue: 'x',
+    });
     expectTypeOf<FlagOfSource<typeof pages, string>>().toEqualTypeOf(banner);
     expectTypeOf<FlagOfSource<typeof plain, string>>().toEqualTypeOf<
       Flag<string, any, undefined>
@@ -107,7 +121,12 @@ describe('flag with a source module', () => {
   });
 
   it('infers the types from the module', () => {
-    const banner = flag({ key: 'banner', source: pages, defaultValue: 'off' });
+    const banner = flag({
+      key: 'banner',
+      source: pages,
+      type: 'string',
+      defaultValue: 'off',
+    });
     expectTypeOf(banner).toEqualTypeOf<
       FlagWithInput<string, { slug: string }, { slug: string }>
     >();
@@ -120,8 +139,18 @@ describe('flag with a source module', () => {
 });
 
 describe('the manifest with source modules', () => {
-  const banner = flag({ key: 'banner', source: pages, defaultValue: 'off' });
-  const other = flag({ key: 'other', source: plain, defaultValue: 'x' });
+  const banner = flag({
+    key: 'banner',
+    source: pages,
+    type: 'string',
+    defaultValue: 'off',
+  });
+  const other = flag({
+    key: 'other',
+    source: plain,
+    type: 'string',
+    defaultValue: 'x',
+  });
   const inline = flag<boolean>({ key: 'inline', decide: () => true });
 
   it('names the sources by their files, and the source of each flag', () => {
@@ -162,7 +191,7 @@ describe('the manifest with source modules', () => {
   });
 
   it('gives no source name for a source of defineSource', () => {
-    const source = defineSource({ adapter: plain.adapter });
+    const source = defineSource({ provider: plain.provider });
     const f = flag({ key: 'f', source });
     const manifest = createManifest([
       { id: 'shop.flags.ts', exports: { f } },
@@ -176,15 +205,15 @@ describe('the manifest with source modules', () => {
       createManifest([
         {
           id: 'flags/sources/pages.ts',
-          exports: { ...pages, default: pages.adapter },
+          exports: { ...pages, default: pages.provider },
         },
       ]),
     ).toThrow(
-      'flags: Export "default" of flags/sources/pages.ts is not allowed. A source module exports only adapter and getEvaluationContext.',
+      'flags: Export "default" of flags/sources/pages.ts is not allowed. A source module exports only provider and getEvaluationContext.',
     );
   });
 
-  it('throws for a source module without an adapter', () => {
+  it('throws for a source module without a provider', () => {
     expect(() =>
       createManifest([
         {
@@ -193,12 +222,12 @@ describe('the manifest with source modules', () => {
         },
       ]),
     ).toThrow(
-      'flags: The source module flags/sources/pages.ts must export its adapter, e.g. export const adapter = vercelAdapter();',
+      'flags: The source module flags/sources/pages.ts must export its OpenFeature provider, e.g. export const provider = new VercelProvider();',
     );
   });
 
   it('throws for two source modules with the same exports', () => {
-    // E.g. two modules which export the same shared adapter, without
+    // E.g. two modules which export the same shared provider, without
     // getEvaluationContext: one source, which the manifest can not name
     expect(() =>
       createManifest([
@@ -210,7 +239,7 @@ describe('the manifest with source modules', () => {
     );
   });
 
-  it('takes two source modules with the same adapter and different contexts', () => {
+  it('takes two source modules with the same provider and different contexts', () => {
     const manifest = createManifest([
       {
         id: 'flags/sources/marketing.ts',
@@ -232,6 +261,80 @@ describe('the manifest with source modules', () => {
       ]),
     ).toThrow(
       'flags: flags/sources/pages.ts and src/flags/sources/pages.ts are the same source "pages". Keep one of them.',
+    );
+  });
+});
+
+describe('the origin in the manifest', () => {
+  const origin = { provider: 'vercel', projectId: 'prj_1' };
+  const withOrigin = { ...plain, origin };
+
+  it('is in the entry of the source, and a flag with another origin has its own', () => {
+    const a = flag({ key: 'a', source: withOrigin, type: 'string' });
+    const b = flag({
+      key: 'b',
+      source: withOrigin,
+      type: 'string',
+      origin: 'https://flags.example/b',
+    });
+
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { a, b } },
+      { id: 'flags/sources/plain.ts', exports: withOrigin },
+    ]);
+
+    expect(manifest.sources.plain).toEqual({
+      module: 'flags/sources/plain.ts',
+      origin,
+    });
+    expect(manifest.definitions.a).not.toHaveProperty('origin');
+    expect(manifest.definitions.b?.origin).toBe('https://flags.example/b');
+    expect(validateFlagsManifest(manifest)).toBe(manifest);
+  });
+
+  it('is in each definition for an origin of each flag', () => {
+    const byKey = {
+      ...plain,
+      origin: (key: string) => `https://flags.example/${key}`,
+    };
+    const a = flag({ key: 'a', source: byKey, type: 'string' });
+
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { a } },
+      { id: 'flags/sources/plain.ts', exports: byKey },
+    ]);
+
+    expect(manifest.sources.plain).toEqual({
+      module: 'flags/sources/plain.ts',
+    });
+    expect(manifest.definitions.a?.origin).toBe('https://flags.example/a');
+  });
+
+  it('is not in the manifest for a flag of an adapter', () => {
+    const adapterFlag = flag<boolean>({
+      key: 'adapter-flag',
+      adapter: {
+        decide: () => true,
+        origin: { provider: 'vercel', sdkKey: 'vf_server_secret' },
+      },
+    });
+
+    const manifest = createManifest([
+      { id: 'shop.flags.ts', exports: { adapterFlag } },
+    ]);
+
+    expect(manifest.definitions['adapter-flag']).not.toHaveProperty('origin');
+  });
+
+  it('is checked by validateFlagsManifest', () => {
+    expect(() =>
+      validateFlagsManifest({
+        version: 1,
+        sources: { plain: { module: 'flags/sources/plain.ts', origin: 1 } },
+        definitions: {},
+      }),
+    ).toThrow(
+      'flags: The flags manifest is not valid: the origin of source "plain" must be a string or an object.',
     );
   });
 });
