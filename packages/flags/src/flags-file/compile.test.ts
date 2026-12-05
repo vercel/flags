@@ -1,0 +1,373 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { createManifest } from '../manifest';
+import { runtime } from '../runtime';
+import {
+  compileFlagsFile,
+  DECLARATION_HEADER,
+  declarationFileOf,
+  FlagsFileError,
+  findSourceModule,
+  removeFlagsFileDeclaration,
+  writeFlagsFileDeclaration,
+  writeFlagsFilesDeclarations,
+} from './compile';
+
+// The framework gives no request: each flag gets it from the runtime
+vi.mock('next/headers', () => ({
+  headers: vi.fn(() => {
+    throw new Error('headers() must not be called');
+  }),
+  cookies: vi.fn(() => {
+    throw new Error('cookies() must not be called');
+  }),
+}));
+
+const here = dirname(fileURLToPath(import.meta.url));
+const packageSrc = join(here, '..');
+const temporary: string[] = [];
+
+afterAll(() => {
+  for (const dir of temporary) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A project with files, in the temporary directory of the system */
+function project(files: Record<string, string>, base = tmpdir()): string {
+  const dir = realpathSync(mkdtempSync(join(base, 'flags-file-')));
+  temporary.push(dir);
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), content);
+  }
+  return dir;
+}
+
+const SHOP_SOURCE = `import type { Adapter, GetEvaluationContextParams } from 'flags';
+
+export const adapter: Adapter<unknown, unknown> = {
+  decide: ({ key, entities }) => {
+    const slug = (entities as { slug?: string } | undefined)?.slug;
+    return key === 'show-banner' ? slug === 'sale' : \`\${key}:\${slug}\`;
+  },
+};
+
+export function getEvaluationContext({
+  input,
+}: GetEvaluationContextParams<{ slug: string }>) {
+  return { slug: input.slug };
+}
+`;
+
+const PLAIN_SOURCE = `import type { Adapter } from 'flags';
+
+export const adapter: Adapter<unknown, unknown> = {
+  decide: ({ key }) => \`plain:\${key}\`,
+};
+`;
+
+const SHOP_FLAGS = `source shop
+
+flag showBanner {
+  key: "show-banner"
+  description: "Shows the banner"
+  defaultValue: false
+}
+
+flag heroText {
+  source: "plain"
+  type: "string"
+  options: ["a", { value: "b", label: "B" }]
+}
+
+flag theme {
+  type: "object"
+}
+`;
+
+describe('compileFlagsFile', () => {
+  it('compiles a flags file into a module with the source modules', () => {
+    const dir = project({
+      'flags/sources/shop.ts': SHOP_SOURCE,
+      'src/flags/sources/plain.ts': PLAIN_SOURCE,
+      'app/shop.flags': SHOP_FLAGS,
+    });
+
+    const result = compileFlagsFile(SHOP_FLAGS, {
+      fileName: join(dir, 'app/shop.flags'),
+      projectDir: dir,
+    });
+
+    expect(result.code).toBe(`// Compiled by the Flags SDK from app/shop.flags
+import { flag } from 'flags';
+import * as source_0 from "../flags/sources/shop.ts";
+import * as source_1 from "../src/flags/sources/plain.ts";
+
+/**
+ * Shows the banner
+ * @key show-banner
+ * @defaultValue false
+ */
+export const showBanner = flag({ key: "show-banner", source: source_0, type: "boolean", description: "Shows the banner", defaultValue: false });
+export const heroText = flag({ key: "heroText", source: source_1, type: "string", options: [{"value":"a"},{"value":"b","label":"B"}] });
+export const theme = flag({ key: "theme", source: source_0, type: "object" });
+`);
+    expect(result.sources).toEqual([
+      join(dir, 'flags/sources/shop.ts'),
+      join(dir, 'src/flags/sources/plain.ts'),
+    ]);
+    expect(
+      result.declaration,
+    ).toBe(`${DECLARATION_HEADER} from app/shop.flags. Do not edit.
+import type { FlagOfSource } from 'flags';
+import type * as source_0 from "../flags/sources/shop";
+import type * as source_1 from "../src/flags/sources/plain";
+
+/**
+ * Shows the banner
+ * @key show-banner
+ * @defaultValue false
+ */
+export declare const showBanner: FlagOfSource<typeof source_0, boolean>;
+export declare const heroText: FlagOfSource<typeof source_1, string>;
+export declare const theme: FlagOfSource<typeof source_0, Record<string, unknown> | readonly unknown[] | null>;
+`);
+  });
+
+  it('throws for a source without a source module', () => {
+    const dir = project({ 'shop.flags': 'source shop\n\nflag a\n' });
+
+    expect(() =>
+      compileFlagsFile('source shop\n\nflag a\n', {
+        fileName: join(dir, 'shop.flags'),
+        projectDir: dir,
+      }),
+    ).toThrow(`shop.flags:1:8 - error: The source "shop" needs a source module, e.g. flags/sources/shop.ts or src/flags/sources/shop.ts.
+
+  source shop
+         ~~~~`);
+  });
+
+  it('throws one FlagsFileError with each error of the file', () => {
+    const dir = project({ 'flags/sources/shop.ts': PLAIN_SOURCE });
+    const text =
+      'source shop\n\nflag a {\n  defualtValue: true\n}\n\nflag b {\n  type: "text"\n}\n';
+
+    let error: unknown;
+    try {
+      compileFlagsFile(text, {
+        fileName: join(dir, 'shop.flags'),
+        projectDir: dir,
+      });
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toBeInstanceOf(FlagsFileError);
+    expect((error as FlagsFileError).diagnostics).toHaveLength(2);
+    expect((error as Error).message).toContain(
+      'shop.flags:4:3 - error: Unknown field "defualtValue" in the flag "a". Did you mean "defaultValue"?',
+    );
+    expect((error as Error).message).toContain(
+      'shop.flags:8:9 - error: "type" must be "boolean", "string", "number", "object".',
+    );
+  });
+
+  it('gives the warnings, and compiles the file', () => {
+    const dir = project({ 'flags/sources/shop.ts': PLAIN_SOURCE });
+    const result = compileFlagsFile(
+      'source shop\nflag a {\n  type: "string"\n  options: ["x"]\n  defaultValue: "y"\n}\n',
+      { fileName: join(dir, 'shop.flags'), projectDir: dir },
+    );
+    expect(result.warnings).toMatchObject([
+      { message: '"defaultValue" is not one of the options of "a".' },
+    ]);
+  });
+
+  it('finds the source module in the project before src', () => {
+    const dir = project({
+      'flags/sources/shop.mjs': '',
+      'src/flags/sources/shop.ts': '',
+      'src/flags/sources/cms.tsx': '',
+    });
+    expect(findSourceModule(dir, 'shop')).toBe(
+      join(dir, 'flags/sources/shop.mjs'),
+    );
+    expect(findSourceModule(dir, 'cms')).toBe(
+      join(dir, 'src/flags/sources/cms.tsx'),
+    );
+    expect(findSourceModule(dir, 'other')).toBeUndefined();
+  });
+});
+
+describe('the compiled module', () => {
+  it('declares flags which evaluate with their sources, and which the manifest describes', async () => {
+    // In the package, so that the bundler of the tests resolves its imports
+    const dir = project(
+      {
+        'flags/sources/shop.ts': SHOP_SOURCE,
+        'src/flags/sources/plain.ts': PLAIN_SOURCE,
+      },
+      join(packageSrc, '__fixtures__'),
+    );
+    const fileName = join(dir, 'shop.flags');
+    const { code } = compileFlagsFile(SHOP_FLAGS, {
+      fileName,
+      projectDir: dir,
+    });
+    const index = join(packageSrc, 'index.ts').split('\\').join('/');
+    writeFileSync(
+      join(dir, 'shop.flags.ts'),
+      code
+        .replace(`from 'flags'`, `from ${JSON.stringify(index)}`)
+        .replaceAll('.ts";', '";'),
+    );
+    const module = await import(join(dir, 'shop.flags.ts'));
+
+    await runtime.onInvoke(new Request('https://shop.example/'), async () => {
+      await expect(
+        module.showBanner({ input: { slug: 'sale' } }),
+      ).resolves.toBe(true);
+      await expect(module.heroText()).resolves.toBe('plain:heroText');
+    });
+
+    const shop = await import(join(dir, 'flags/sources/shop.ts'));
+    const manifest = createManifest([
+      { id: 'shop.flags', exports: { ...module } },
+      { id: 'flags/sources/shop.ts', exports: { ...shop } },
+    ]);
+    expect(manifest.definitions['show-banner']).toEqual({
+      type: 'boolean',
+      defaultValue: false,
+      description: 'Shows the banner',
+      declaredInCode: true,
+      source: 'shop',
+      declarations: [{ module: 'shop.flags', export: 'showBanner' }],
+    });
+    // The declared type, without a defaultValue or options
+    expect(manifest.definitions.theme?.type).toBe('object');
+  });
+});
+
+describe('the declaration file', () => {
+  it('gives each flag the types of its source', () => {
+    const dir = project({
+      'flags/sources/shop.ts': SHOP_SOURCE,
+      'src/flags/sources/plain.ts': PLAIN_SOURCE,
+      'app/page.ts': `import { heroText, showBanner, theme } from './shop.flags';
+
+export async function page() {
+  const banner: boolean = await showBanner({ input: { slug: 'sale' } });
+  // @ts-expect-error the input of the source shop is required
+  await showBanner();
+  const hero: string = await heroText();
+  // @ts-expect-error the source plain has no input
+  await heroText({ input: { slug: 'sale' } });
+  const value: Record<string, unknown> | readonly unknown[] | null =
+    await theme({ input: { slug: 'x' } });
+  // @ts-expect-error the value of heroText is a string
+  const wrong: number = await heroText();
+  return [banner, hero, value, wrong];
+}
+`,
+    });
+    const fileName = join(dir, 'app/shop.flags');
+    const { declaration } = compileFlagsFile(SHOP_FLAGS, {
+      fileName,
+      projectDir: dir,
+    });
+    writeFlagsFileDeclaration(fileName, declaration);
+
+    const program = ts.createProgram([join(dir, 'app/page.ts')], {
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
+      // The types of Node.js, e.g. for the request of the Pages Router
+      typeRoots: [join(packageSrc, '..', 'node_modules', '@types')],
+      types: ['node'],
+      paths: {
+        flags: [join(packageSrc, 'index.ts')],
+        'flags/framework': [join(packageSrc, 'framework-module.ts')],
+      },
+      resolveJsonModule: true,
+    });
+    const diagnostics = ts
+      .getPreEmitDiagnostics(program)
+      .filter((diagnostic) => diagnostic.file?.fileName.startsWith(dir))
+      .map((diagnostic) => {
+        const { line } = ts.getLineAndCharacterOfPosition(
+          diagnostic.file as ts.SourceFile,
+          diagnostic.start ?? 0,
+        );
+        const message = ts.flattenDiagnosticMessageText(
+          diagnostic.messageText,
+          '\n',
+        );
+        return `${diagnostic.file?.fileName.slice(dir.length + 1)}:${line + 1}: ${message}`;
+      });
+    expect(diagnostics).toEqual([]);
+  });
+
+  it('is written next to the flags file, and only if it changed', () => {
+    const dir = project({});
+    const fileName = join(dir, 'shop.flags');
+    const declaration = `${DECLARATION_HEADER} from shop.flags. Do not edit.\n`;
+
+    writeFlagsFileDeclaration(fileName, declaration);
+    expect(declarationFileOf(fileName)).toBe(join(dir, 'shop.flags.d.ts'));
+    expect(readFileSync(join(dir, 'shop.flags.d.ts'), 'utf8')).toBe(
+      declaration,
+    );
+
+    removeFlagsFileDeclaration(fileName);
+    expect(existsSync(join(dir, 'shop.flags.d.ts'))).toBe(false);
+  });
+
+  it('does not replace or remove a file which the SDK did not write', () => {
+    const dir = project({ 'shop.flags.d.ts': 'export declare const a: 1;\n' });
+    const fileName = join(dir, 'shop.flags');
+
+    writeFlagsFileDeclaration(fileName, `${DECLARATION_HEADER}\n`);
+    removeFlagsFileDeclaration(fileName);
+
+    expect(readFileSync(join(dir, 'shop.flags.d.ts'), 'utf8')).toBe(
+      'export declare const a: 1;\n',
+    );
+  });
+
+  it('is written for each flags file of a project, with the errors of the others', () => {
+    const dir = project({
+      'flags/sources/shop.ts': PLAIN_SOURCE,
+      'a.flags': 'source shop\nflag a\n',
+      'b.flags': 'source missing\nflag b\n',
+      'c.flags.ts': '',
+    });
+
+    const errors = writeFlagsFilesDeclarations(dir, [
+      'a.flags',
+      'b.flags',
+      'c.flags.ts',
+    ]);
+
+    expect(existsSync(join(dir, 'a.flags.d.ts'))).toBe(true);
+    expect(existsSync(join(dir, 'b.flags.d.ts'))).toBe(false);
+    expect(errors.map((error) => error.fileName)).toEqual(['b.flags']);
+  });
+});

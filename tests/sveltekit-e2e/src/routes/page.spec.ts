@@ -27,3 +27,8 @@ test('evaluates a flag of a source module with an input', async ({ page }) => {
   await page.goto(`http://localhost:${port}/`);
   await expect(page.getByText('Visitor: anonymous in home')).toBeVisible();
 });
+
+test('evaluates a flag of a flags file', async ({ page }) => {
+  await page.goto(`http://localhost:${port}/`);
+  await expect(page.getByText('Section: anonymous in marketing')).toBeVisible();
+});

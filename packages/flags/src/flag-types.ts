@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import type { Source } from './source';
+import type { GetEvaluationContextParams, Source } from './source';
 import type { Adapter, FlagDeclaration, FlagOption, JsonValue } from './types';
 
 type NextApiRequestCookies = Partial<{
@@ -55,6 +55,10 @@ type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
    * A description of this feature flag. Will show up in Vercel Toolbar.
    */
   description?: FlagDeclaration<ValueType, EntitiesType>['description'];
+  /**
+   * The type of the values, if the declaration has it.
+   */
+  type?: FlagDeclaration<ValueType, EntitiesType>['type'];
   /**
    * An array containing available options.
    *
@@ -171,3 +175,42 @@ export type Flag<
  * Any flag, whatever its value, entities and input.
  */
 export type AnyFlag = Flag<any, any, any>;
+
+/**
+ * The flag of a source module with a type of values, as
+ * `flag({ key, source })` gives it: with the evaluation context and the
+ * input of the source. The declaration files of flags files use it.
+ *
+ * @example
+ * ```ts
+ * import type * as shop from './flags/sources/shop';
+ *
+ * export declare const showBanner: FlagOfSource<typeof shop, boolean>;
+ * ```
+ */
+export type FlagOfSource<S, ValueType extends JsonValue> = S extends {
+  readonly getEvaluationContext: (...args: any[]) => infer Result;
+}
+  ? Flag<
+      ValueType,
+      Exclude<Awaited<Result>, undefined>,
+      InputOfGetEvaluationContext<S['getEvaluationContext']>
+    >
+  : // A source without getEvaluationContext has no input
+    Flag<ValueType, any, undefined>;
+
+/** The input of getEvaluationContext which has a parameter */
+type InputOfParams<F> = F extends (
+  params: GetEvaluationContextParams<infer InputType>,
+) => unknown
+  ? InputType
+  : undefined;
+
+/**
+ * The input of a getEvaluationContext of a source module, as `flag()`
+ * infers it: `undefined` for a function without a parameter, for which
+ * `infer` would give `unknown`, i.e. any input.
+ */
+type InputOfGetEvaluationContext<F> = F extends () => unknown
+  ? undefined
+  : InputOfParams<F>;

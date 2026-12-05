@@ -227,7 +227,13 @@ export type AdapterOrFactory<ValueType, EntitiesType> =
  */
 export type ResolvedFlagDeclaration<ValueType, EntitiesType> = Pick<
   FlagDeclaration<ValueType, EntitiesType>,
-  'key' | 'defaultValue' | 'origin' | 'description' | 'options' | 'config'
+  | 'key'
+  | 'defaultValue'
+  | 'origin'
+  | 'description'
+  | 'options'
+  | 'config'
+  | 'type'
 > & {
   adapter?: Adapter<ValueType, EntitiesType>;
   decide?: Decide<ValueType, EntitiesType>;
@@ -255,6 +261,12 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
    * A description of this feature flag. Will show up in Vercel Toolbar.
    */
   description?: string;
+  /**
+   * The type of the values, for the manifest of the flags. Without it, the
+   * manifest takes the type from `defaultValue` or from `options`. The SDK
+   * does not check the values against it.
+   */
+  type?: 'boolean' | 'string' | 'number' | 'object';
   /**
    * An array containing available options.
    *

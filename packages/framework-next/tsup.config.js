@@ -6,6 +6,7 @@ export default defineConfig({
     binding: 'src/binding.ts',
     manifest: 'src/manifest.ts',
     'manifest-loader': 'src/manifest-loader.ts',
+    'flags-file-loader': 'src/flags-file-loader.ts',
     plugin: 'src/plugin.ts',
   },
   format: ['esm', 'cjs'],

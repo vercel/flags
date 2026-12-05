@@ -114,12 +114,15 @@ describe('flags modules with two formats', () => {
       'b/shop.flags.ts': '',
       'c/shop.flags': '',
       'c/shop.d.flags.ts': '',
+      'c/shop.flags.d.ts': '',
     });
 
-    // Flags files are not compiled yet, so they are not modules
+    // A flags file is a module, which the plugins compile. Its declaration
+    // file is not.
     expect(findFlagsModules(dir)).toEqual([
       'a/shop.flags.ts',
       'b/shop.flags.ts',
+      'c/shop.flags',
     ]);
   });
 
