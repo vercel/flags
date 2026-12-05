@@ -9,35 +9,24 @@
  * In development, it returns the manifest. In production, it returns 404:
  * the manifest is a file of the build (`flags-manifest.json` in `distDir`),
  * not a public endpoint.
+ *
+ * For the manifest in code, use `getManifest` of `flags/manifest`.
  */
 
-import { createManifest, type FlagsManifest } from 'flags/manifest';
+import { type FlagsManifest, getManifest } from 'flags/manifest';
 
-interface FlagsModuleImport {
-  readonly id: string;
-  load(): Promise<Record<string, unknown>>;
-}
-
-// The loader of withFlags replaces the list with an import of each flags
-// module. Without withFlags, the list is empty.
-const modules: readonly FlagsModuleImport[] = /* flags:flags-modules */ [];
+export type { FlagsManifest } from 'flags/manifest';
 
 /**
- * Imports the flags modules, and creates the manifest from
- * their exports.
- *
- * @internal
+ * @deprecated Use `getManifest` of `flags/manifest`.
  */
-export async function loadManifest(): Promise<FlagsManifest> {
-  return createManifest(
-    await Promise.all(
-      modules.map(async (module) => ({
-        id: module.id,
-        exports: { ...(await module.load()) },
-      })),
-    ),
-  );
-}
+export const loadManifest: () => Promise<FlagsManifest> = getManifest;
+
+/**
+ * @deprecated Use `getManifest` of `flags/manifest`.
+ */
+const getManifestOfNext: () => Promise<FlagsManifest> = getManifest;
+export { getManifestOfNext as getManifest };
 
 export async function GET(): Promise<Response> {
   // The build of withFlags sets it, to write the manifest into the build
@@ -45,7 +34,7 @@ export async function GET(): Promise<Response> {
   if (process.env.NODE_ENV === 'production' && !forBuild) {
     return new Response(null, { status: 404 });
   }
-  return Response.json(await loadManifest(), {
+  return Response.json(await getManifest(), {
     headers: { 'cache-control': 'no-store' },
   });
 }

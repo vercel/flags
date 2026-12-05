@@ -201,6 +201,21 @@ The plugins also import the source modules (`flags/sources/<name>.ts`). `sources
 }
 ```
 
+### The manifest in code
+
+`getManifest()` of `flags/manifest` gives the manifest to server code, e.g. to a page which shows the flags for debugging. It is the same in each framework:
+
+```tsx
+// app/debug/flags/page.tsx (Next.js), or a load function of SvelteKit
+import { getManifest } from 'flags/manifest';
+
+const manifest = await getManifest();
+```
+
+- It imports the flags modules, the flags files and the source modules, and evaluates no flag. It works in development and in a build.
+- It needs the build plugin of the framework: the plugin points the module `flags/modules` to the list of the modules of the application. Without a plugin, `getManifest()` throws.
+- The manifest describes all flags of the application. Do not show it to each visitor in production: protect the page, e.g. with `verifyAccess`, or render it only in development.
+
 ## `FLAGS_SECRET` (optional)
 
 On Vercel, the SDK works without a `FLAGS_SECRET`. Flags Explorer overrides and the flags discovery endpoint use tokens that Vercel signs, `encryptFlagValues` encrypts flag values with the public key of Vercel, and precompute signs its codes with a key that Vercel provides for each deployment. For local development, run `vercel env pull` so the SDK can identify your project. On Vercel, your project must expose the [system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables).
@@ -470,6 +485,8 @@ app.use((c, next) => runtime.onInvoke(c.req.raw, next));
 ```
 
 A flag gets its request in this order: the request which the call passes, e.g. `flag(request)`, then the request of `runtime.onInvoke`, then the binding. The SDK identifies a request by its `headers` object, so the framework must give the same `headers` object during one request. Each request has one state: the cache of the flag values, the argument of `identify`, the overrides, and the cache of `dedupe`.
+
+For `getManifest()` of `flags/manifest`, the build plugin also points the alias `flags/modules` to a module which exports `provided = true` and `modules`: one `{ id, load }` for each flags module, flags file and source module, where `id` is the path relative to the project and `load` imports the module (type `FlagsModuleImport` of `flags/manifest`). `@flags-sdk/next` does it with a loader, and `@flags-sdk/sveltekit` with a virtual module.
 
 The manifest of the flags is a public contract too. `flags/tooling` has `isFlagsModuleName`, `findFlagsModules` (which throws a `FlagsModuleConflictError` for a flags module with two files), `createFlagsModulesIndex` (the flags modules, updated from the changed paths of a watcher), `watchFlagsModules` (for a dev server without a watcher of its own) and `writeManifestFromBuild`, and `flags/manifest` has `createManifest` and `validateFlagsManifest`. A build plugin finds the flags modules, imports them with the bundler of the framework, and gives their exports to `createManifest`.
 

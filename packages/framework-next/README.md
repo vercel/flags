@@ -62,6 +62,10 @@ export { GET } from '@flags-sdk/next/manifest';
 - The route also imports the source modules (`flags/sources/<name>.ts` in the project or in `src`), so the manifest lists the sources by name. Two source modules with the same name fail `next build`.
 - `withFlags(config, { dir })` looks for flags modules only in `dir`, e.g. `dir: 'src'`. The paths in the manifest are then relative to `dir`.
 
+### The manifest in code
+
+`getManifest()` of `flags/manifest` gives the same manifest to server code, e.g. to a page which shows the flags for debugging (see the README of `flags`). `withFlags` points the alias `flags/modules` to `@flags-sdk/next/modules`, which the loader fills with the modules of the application. `getManifest` and `loadManifest` of `@flags-sdk/next/manifest` are deprecated names of it.
+
 ## Flags Explorer
 
 `createFlagsDiscoveryEndpoint` creates the endpoint `/.well-known/vercel/flags`:

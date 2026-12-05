@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
 import { flags } from './vite';
@@ -41,6 +41,11 @@ describe('flags()', () => {
             find: /^flags\/framework$/,
             // The absolute path of the binding next to the plugin
             replacement: expect.stringMatching(/[\\/]binding\.js$/),
+          },
+          // The list of the modules for getManifest of flags/manifest
+          {
+            find: /^flags\/modules$/,
+            replacement: 'virtual:flags-sdk/modules',
           },
         ],
       },
@@ -95,6 +100,31 @@ describe('flags()', () => {
     });
 
     expect(existsSync(join(root, 'src/lib/shop.flags.d.ts'))).toBe(true);
+  });
+
+  it('gives the virtual module with an import of each module', () => {
+    const root = project({
+      'src/lib/shop.flags.ts': 'export {};',
+      'src/flags/sources/shop.ts': 'export {};',
+      'src/routes/+page.ts': 'export {};',
+    });
+    const plugin = flags();
+    hook(plugin, 'configResolved')({ root, command: 'build' });
+
+    expect(hook(plugin, 'resolveId')('virtual:flags-sdk/modules')).toBe(
+      '\0virtual:flags-sdk/modules',
+    );
+    expect(hook(plugin, 'resolveId')('./other')).toBeNull();
+    const code = hook(plugin, 'load').call(
+      { error: vi.fn() },
+      '\0virtual:flags-sdk/modules',
+    ) as string;
+
+    const path = (id: string) => join(root, id).split(sep).join('/');
+    expect(code).toBe(
+      `export const provided = true;\nexport const modules = [{ id: "src/flags/sources/shop.ts", load: () => import(${JSON.stringify(path('src/flags/sources/shop.ts'))}) }, { id: "src/lib/shop.flags.ts", load: () => import(${JSON.stringify(path('src/lib/shop.flags.ts'))}) }];\n`,
+    );
+    expect(hook(plugin, 'load').call({}, '/app/a.ts')).toBeNull();
   });
 
   it('emits a chunk for each flags module in the server build', () => {
