@@ -1,8 +1,8 @@
 import { base64url } from 'jose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  deploymentPrecomputeSecret,
   precomputeSecretOrThrow,
+  vercelPrecomputeSecret,
 } from './precompute-secret';
 
 const REQUEST_CONTEXT = Symbol.for('@vercel/request-context');
@@ -19,6 +19,7 @@ function oidcToken(environment: string): string {
 beforeEach(() => {
   vi.stubEnv('VERCEL', '');
   vi.stubEnv('VERCEL_DEPLOYMENT_KEY', '');
+  vi.stubEnv('VERCEL_PROJECT_KEY', '');
   vi.stubEnv('FLAGS_SECRET', '');
   vi.stubEnv('FLAGS_PRECOMPUTE_SECRET', '');
   vi.stubEnv('VERCEL_OIDC_TOKEN', oidcToken('development'));
@@ -30,31 +31,64 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, REQUEST_CONTEXT);
 });
 
-describe('deploymentPrecomputeSecret', () => {
-  it('returns undefined without VERCEL_DEPLOYMENT_KEY', async () => {
+describe('vercelPrecomputeSecret', () => {
+  it('returns undefined without VERCEL_PROJECT_KEY and VERCEL_DEPLOYMENT_KEY', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', '');
-    await expect(deploymentPrecomputeSecret()).resolves.toBeUndefined();
+    vi.stubEnv('VERCEL_PROJECT_KEY', '');
+    await expect(vercelPrecomputeSecret()).resolves.toBeUndefined();
   });
 
   it('derives the same 32 bytes for the same deployment key', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-a');
-    const secret = await deploymentPrecomputeSecret();
+    const secret = await vercelPrecomputeSecret();
     expect(base64url.decode(secret as string)).toHaveLength(32);
-    await expect(deploymentPrecomputeSecret()).resolves.toBe(secret);
+    await expect(vercelPrecomputeSecret()).resolves.toBe(secret);
   });
 
   it('does not return the deployment key itself', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-a');
-    await expect(deploymentPrecomputeSecret()).resolves.not.toBe(
+    await expect(vercelPrecomputeSecret()).resolves.not.toBe(
       'key-of-deployment-a',
     );
   });
 
   it('derives a different secret for another deployment key', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-a');
-    const a = await deploymentPrecomputeSecret();
+    const a = await vercelPrecomputeSecret();
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-b');
-    await expect(deploymentPrecomputeSecret()).resolves.not.toBe(a);
+    await expect(vercelPrecomputeSecret()).resolves.not.toBe(a);
+  });
+
+  it('derives the same secret from the project key in every deployment', async () => {
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-a');
+    const a = await vercelPrecomputeSecret();
+    expect(base64url.decode(a as string)).toHaveLength(32);
+    vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-b');
+    await expect(vercelPrecomputeSecret()).resolves.toBe(a);
+  });
+
+  it('prefers the project key over the deployment key', async () => {
+    vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-a');
+    const withDeploymentKey = await vercelPrecomputeSecret();
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    const withProjectKey = await vercelPrecomputeSecret();
+    expect(withProjectKey).not.toBe(withDeploymentKey);
+    expect(base64url.decode(withProjectKey as string)).toHaveLength(32);
+  });
+
+  it('derives from the project key without a deployment key', async () => {
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    const secret = await vercelPrecomputeSecret();
+    expect(secret).toBeDefined();
+    expect(secret).not.toBe('key-of-project-a');
+  });
+
+  it('derives a different secret for another project key', async () => {
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    const a = await vercelPrecomputeSecret();
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-b');
+    await expect(vercelPrecomputeSecret()).resolves.not.toBe(a);
   });
 });
 
@@ -109,9 +143,34 @@ describe('precomputeSecretOrThrow', () => {
   it('prefers the key of the deployment over the public secret', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-a');
     await expect(precomputeSecretOrThrow(undefined, 'missing')).resolves.toBe(
-      await deploymentPrecomputeSecret(),
+      await vercelPrecomputeSecret(),
     );
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('prefers the project key over the public secret', async () => {
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    await expect(precomputeSecretOrThrow(undefined, 'missing')).resolves.toBe(
+      await vercelPrecomputeSecret(),
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('prefers a secret of the user over the project key', async () => {
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    await expect(precomputeSecretOrThrow('given', 'missing')).resolves.toBe(
+      'given',
+    );
+
+    vi.stubEnv('FLAGS_PRECOMPUTE_SECRET', 'precompute');
+    await expect(precomputeSecretOrThrow(undefined, 'missing')).resolves.toBe(
+      'precompute',
+    );
+
+    vi.stubEnv('FLAGS_SECRET', 'flags');
+    await expect(precomputeSecretOrThrow(undefined, 'missing')).resolves.toBe(
+      'flags',
+    );
   });
 
   it('throws on Vercel without any secret', async () => {
