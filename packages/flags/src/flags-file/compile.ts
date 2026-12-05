@@ -286,7 +286,16 @@ function esModule(
   ].join('\n');
 }
 
-/** The module of a flags file as a CommonJS module */
+/**
+ * The module of a flags file as a CommonJS module, which looks like the ES
+ * module to its importers:
+ *
+ * - `__esModule`, so that the interop of `tsx`, esbuild and TypeScript adds
+ *   no `default` to `import * as flags`;
+ * - the exports in the order of the names, as in the namespace of an ES
+ *   module, so that e.g. `Object.values(flags)` for precompute gives the
+ *   flags in the same order as with a bundler.
+ */
 function commonJsModule(
   name: string,
   fileName: string,
@@ -294,16 +303,24 @@ function commonJsModule(
   flags: readonly FlagsFileFlag[],
   sources: ReadonlyMap<string, SourceImport>,
 ): string {
+  // The order of the namespace of an ES module: by UTF-16 code units
+  const byName = [...flags].sort((a, b) => {
+    if (a.name < b.name) {
+      return -1;
+    }
+    return a.name > b.name ? 1 : 0;
+  });
   return [
     `'use strict';`,
     `// Compiled by the Flags SDK from ${name}`,
+    `Object.defineProperty(exports, '__esModule', { value: true });`,
     `const { flag } = require('flags');`,
     ...imports.map(
       ({ file, binding }) =>
         `const ${binding} = require(${JSON.stringify(importPath(fileName, file))});`,
     ),
     '',
-    ...flags.map((flag) => {
+    ...byName.map((flag) => {
       const binding = sources.get(flag.source)?.binding as string;
       return `${jsDocOf(flag)}exports.${flag.name} = ${flagCall(flag, binding)};`;
     }),

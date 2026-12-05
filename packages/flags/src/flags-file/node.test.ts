@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { load } from '../register-hooks';
 import { findProjectDirectory } from './compile';
-import { compileForNode, moduleFormatOf } from './node';
+import { compileForNode } from './node';
 
 const temporary: string[] = [];
 
@@ -42,21 +42,6 @@ describe('findProjectDirectory', () => {
   });
 });
 
-describe('moduleFormatOf', () => {
-  it('is an ES module in a package with "type": "module", else CommonJS', () => {
-    const esm = project({ 'package.json': '{"type":"module"}', 'a.flags': '' });
-    const cjs = project({
-      'package.json': '{"type":"commonjs"}',
-      'a.flags': '',
-    });
-    const none = project({ 'package.json': '{}', 'a.flags': '' });
-
-    expect(moduleFormatOf(join(esm, 'a.flags'))).toBe('module');
-    expect(moduleFormatOf(join(cjs, 'a.flags'))).toBe('commonjs');
-    expect(moduleFormatOf(join(none, 'a.flags'))).toBe('commonjs');
-  });
-});
-
 describe('compileForNode', () => {
   it('compiles the flags file, and writes its declaration file', () => {
     const dir = project({
@@ -75,7 +60,7 @@ describe('compileForNode', () => {
 });
 
 describe('the load hook of flags/register', () => {
-  it('gives a flags file in the format of its package', async () => {
+  it('gives a flags file as an ES module, also in a CommonJS package', async () => {
     const esm = project({
       'package.json': '{"type":"module"}',
       'flags/sources/shop.ts': SOURCE,
@@ -101,8 +86,8 @@ describe('the load hook of flags/register', () => {
 
     expect(fromEsm).toMatchObject({ format: 'module', shortCircuit: true });
     expect(fromEsm.source).toContain('export const a = flag(');
-    expect(fromCjs).toMatchObject({ format: 'commonjs', shortCircuit: true });
-    expect(fromCjs.source).toContain('exports.a = flag(');
+    expect(fromCjs).toMatchObject({ format: 'module', shortCircuit: true });
+    expect(fromCjs.source).toContain('export const a = flag(');
     expect(nextLoad).not.toHaveBeenCalled();
   });
 
