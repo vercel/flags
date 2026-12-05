@@ -50,6 +50,10 @@
     "./tooling": {
       "import": "./dist/tooling.js",
       "require": "./dist/tooling.cjs"
+    },
+    "./register": {
+      "import": "./dist/register.js",
+      "require": "./dist/register.cjs"
     }
   },
   "typesVersions": {
