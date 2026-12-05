@@ -4,6 +4,7 @@ import { logEvaluation, setEvaluationError } from './lib/logging';
 import { internalReportValue, reportValue } from './lib/report-value';
 import { setSpanAttribute, setSpanError, trace } from './lib/tracing';
 import { type RequestScope, runtime } from './runtime';
+import { evaluationContextOf, isSource, type Source } from './source';
 import type {
   Adapter,
   Decide,
@@ -16,8 +17,9 @@ import type {
 // to partition flags into adapter groups.
 //
 // - BULK_IDENTIFY_REF: the raw identify source for reference-equality
-//   comparison across flags. The wrapped `api.identify` is created per
-//   `flag()` call, so it can't be used for grouping.
+//   comparison across flags: the source of the flag, or else its identify.
+//   The wrapped `api.identify` is created per `flag()` call, so it can't be
+//   used for grouping.
 // - BULKABLE: whether the flag can participate in adapter-level bulk
 //   evaluation. An inline `definition.decide` disqualifies the flag
 //   because `getDecide` prefers it over the adapter's decide.
@@ -82,13 +84,74 @@ function isIdentifyFunction<ValueType, EntitiesType>(
 }
 
 async function getEntities<ValueType, EntitiesType>(
-  identify: FlagDeclaration<ValueType, EntitiesType>['identify'] | EntitiesType,
+  identify:
+    | FlagDeclaration<ValueType, EntitiesType>['identify']
+    | Source<EntitiesType>
+    | EntitiesType,
   scope: RequestScope,
 ): Promise<EntitiesType | undefined> {
   if (!identify) return undefined;
-  if (!isIdentifyFunction(identify)) return identify;
+  if (isSource(identify)) {
+    return evaluationContextOf(identify, scope) as Promise<
+      EntitiesType | undefined
+    >;
+  }
+  const given = identify as
+    | FlagDeclaration<ValueType, EntitiesType>['identify']
+    | EntitiesType;
+  if (!isIdentifyFunction(given)) return given;
   // The same argument for each flag of the request
-  return identify(scope.identifyParams as FlagParamsType);
+  return given!(scope.identifyParams as FlagParamsType);
+}
+
+/**
+ * The `entitiesKey` of the flags whose source could not create the
+ * evaluation context. `JSON.stringify` never returns it.
+ */
+const CONTEXT_ERROR_KEY = '#context-error';
+
+type ResolvedEntities<EntitiesType> = {
+  entities: EntitiesType | undefined;
+  entitiesKey: string;
+  /** The error of `getEvaluationContext` of the source, if it failed */
+  contextError: { error: unknown } | undefined;
+};
+
+/**
+ * The entities of a flag, and their key in the cache of the request.
+ *
+ * If the source of the flag can not create the evaluation context, the
+ * flag goes on without entities, so that an override still applies, and
+ * the flag returns its defaultValue. A failure of `identify` and the signals
+ * of the framework are thrown, as before.
+ */
+async function resolveEntities<ValueType, EntitiesType>(
+  from:
+    | FlagDeclaration<ValueType, EntitiesType>['identify']
+    | Source<EntitiesType>
+    | EntitiesType,
+  scope: RequestScope,
+): Promise<ResolvedEntities<EntitiesType>> {
+  try {
+    // Skip the microtask if there are no entities
+    const entities = from
+      ? ((await getEntities(from, scope)) as EntitiesType | undefined)
+      : undefined;
+    return {
+      entities,
+      entitiesKey: JSON.stringify(entities) ?? '',
+      contextError: undefined,
+    };
+  } catch (error) {
+    if (!isSource(from) || isFrameworkSignal(error)) {
+      throw error;
+    }
+    return {
+      entities: undefined,
+      entitiesKey: CONTEXT_ERROR_KEY,
+      contextError: { error },
+    };
+  }
 }
 
 /**
@@ -258,15 +321,12 @@ export function getRun<ValueType, EntitiesType>(
     const scope = await scopeOf(options.request);
     const overrides = await scope.overrides();
 
-    // the flag is being used in app router
-    // skip microtask if identify does not exist
-    const entities = options.identify
-      ? ((await getEntities(options.identify, scope)) as
-          | EntitiesType
-          | undefined)
-      : undefined;
-
-    const entitiesKey = JSON.stringify(entities) ?? '';
+    // The entities which the call passes, or else the evaluation context of
+    // the source
+    const { entities, entitiesKey, contextError } = await resolveEntities(
+      options.identify ?? definition.source,
+      scope,
+    );
 
     return applyResult({
       definition,
@@ -274,14 +334,18 @@ export function getRun<ValueType, EntitiesType>(
       entitiesKey,
       entities,
       overrides,
-      produce: () =>
-        decide({
+      produce: () => {
+        if (contextError) {
+          throw contextError.error;
+        }
+        return decide({
           // @ts-expect-error TypeScript will not be able to process `getPrecomputed` when added to `Decide`. It is, however, part of the `Adapter` type
           defaultValue: definition.defaultValue,
           headers: scope.request.headers,
           cookies: scope.request.cookies,
           entities,
-        }),
+        });
+      },
     });
   };
 }
@@ -298,8 +362,9 @@ type EvaluateRequest = FlagRequest;
  * Resolves a set of flags in a single call.
  *
  * Pre-reads headers, cookies, and the override cookie once for the whole
- * batch, then partitions flags by `(adapterId, identify)` so adapters that
- * implement `bulkDecide` can evaluate an entire group through a single call.
+ * batch, then partitions flags by `(source or adapterId, identify)` so
+ * adapters that implement `bulkDecide` can evaluate an entire group through
+ * a single call.
  * Flags whose adapters don't opt into bulk evaluation (no `adapterId` or no
  * `bulkDecide`) and flags with an inline `decide` fall back to the per-flag
  * path — they still benefit from the shared pre-read of headers, cookies, and
@@ -366,9 +431,9 @@ async function evaluateImpl(
     const entries = Object.entries(flags);
 
     const standalone: { name: string; flagFn: Flag<any, any> }[] = [];
-    // adapterId -> identifyRef -> { adapter, entries }
+    // source or adapterId -> identifyRef -> { adapter, entries }
     const groups = new Map<
-      string | symbol,
+      unknown,
       Map<
         unknown,
         {
@@ -385,7 +450,8 @@ async function evaluateImpl(
         continue;
       }
       const adapter = flagFn.adapter as Adapter<any, any>;
-      const groupId = adapter.adapterId as string | symbol;
+      // The flags of a source share its adapter
+      const groupId = flagFn.source ?? adapter.adapterId;
       const identifyRef = (flagFn as any)[BULK_IDENTIFY_REF] ?? null;
       let byIdentify = groups.get(groupId);
       if (!byIdentify) {
@@ -422,10 +488,8 @@ async function evaluateImpl(
               // request is the same one `getRun` uses, so any flag called
               // individually before/after `evaluate()` gets the same identify
               // argument.
-              const entities = identifyRef
-                ? await getEntities(identifyRef as any, scope)
-                : undefined;
-              const entitiesKey = JSON.stringify(entities) ?? '';
+              const { entities, entitiesKey, contextError } =
+                await resolveEntities(identifyRef as any, scope);
 
               // Skip flags already resolved this request — `applyResult` would
               // discard the bulk result for them anyway.
@@ -443,8 +507,8 @@ async function evaluateImpl(
               // catch arm handles the per-flag defaultValue fallback (or
               // rejects for flags without a defaultValue).
               let bulkResult: Record<string, any> | null = null;
-              let bulkError: unknown = null;
-              if (undecided.length > 0) {
+              let bulkError: unknown = contextError ? contextError.error : null;
+              if (undecided.length > 0 && !contextError) {
                 try {
                   bulkResult = await adapter.bulkDecide!({
                     flags: undecided.map(({ flagFn }) => ({

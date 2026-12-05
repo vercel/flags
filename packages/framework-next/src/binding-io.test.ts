@@ -61,7 +61,8 @@ describe('a flag with an override cookie in the App Router', () => {
 
     await expect(ioFlag()).resolves.toBe(true);
 
-    expect(mocks.io).toHaveBeenCalledTimes(1);
+    // After the request, and again before the token is read
+    expect(mocks.io).toHaveBeenCalledTimes(2);
     expect(mocks.order[0]).toBe('io');
     expect(mocks.order).toContain('clock');
   });
@@ -80,12 +81,13 @@ describe('a flag with an override cookie in the App Router', () => {
     expect(settled).not.toHaveBeenCalled();
   });
 
-  it('does not call io() without an override cookie', async () => {
+  it('calls io() after the request, before the code of the flag, also without an override cookie', async () => {
     const ioFlag = createFlag();
 
     await expect(ioFlag()).resolves.toBe(false);
 
-    expect(mocks.io).not.toHaveBeenCalled();
+    // The code of a flag can read the clock or randomness, e.g. Math.random()
+    expect(mocks.io).toHaveBeenCalledTimes(1);
   });
 });
 
