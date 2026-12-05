@@ -1,5 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { loadFrameworkEnv, requireFramework } from './lib/framework';
+import {
+  beforeSyncIO,
+  loadFrameworkEnv,
+  requireFramework,
+} from './lib/framework';
 import { findOverridesToken, getOverrides } from './lib/overrides';
 import {
   createFlagsRequest,
@@ -187,7 +191,14 @@ class RuntimeImpl {
     }
     // Each call reads the request of the framework, e.g. headers() of
     // Next.js, which makes the page dynamic, as expected for a flag
-    return this.scopeOf(await requireFramework().getRequest());
+    const scope = this.scopeOf(await requireFramework().getRequest());
+    // The code of the flag runs after the request: decide, identify,
+    // getEvaluationContext and the provider. It can read the clock or
+    // randomness, e.g. Math.random(), which aborts a runtime prerender of
+    // Next.js with Cache Components. The framework can suspend the
+    // prerender here instead, e.g. with io() of Next.js.
+    await beforeSyncIO();
+    return scope;
   }
 
   /**
