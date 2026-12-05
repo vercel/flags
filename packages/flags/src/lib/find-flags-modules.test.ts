@@ -175,6 +175,82 @@ describe('createFlagsModulesIndex', () => {
   });
 });
 
+describe('source modules', () => {
+  it('finds flags/sources/<name> in the project and in src', () => {
+    const dir = project({
+      'flags/sources/shop.ts': '',
+      'flags/sources/cms.mjs': '',
+      'src/flags/sources/pages.tsx': '',
+      'shop.flags.ts': '',
+    });
+
+    expect(findFlagsModules(dir)).toEqual([
+      'flags/sources/cms.mjs',
+      'flags/sources/shop.ts',
+      'shop.flags.ts',
+      'src/flags/sources/pages.tsx',
+    ]);
+  });
+
+  it('skips other files in flags/sources and flags/sources in other places', () => {
+    const dir = project({
+      'flags/sources/shop.test.ts': '',
+      'flags/sources/shop.d.ts': '',
+      'flags/sources/shop.json': '',
+      'flags/sources/nested/shop.ts': '',
+      'lib/flags/sources/shop.ts': '',
+      'src/lib/flags/sources/shop.ts': '',
+      'node_modules/pkg/flags/sources/shop.ts': '',
+    });
+
+    expect(findFlagsModules(dir)).toEqual([]);
+  });
+
+  it('fails the scan for two source modules with the same name', () => {
+    const dir = project({
+      'flags/sources/shop.ts': '',
+      'src/flags/sources/shop.ts': '',
+      'flags/sources/cms.ts': '',
+      'flags/sources/cms.js': '',
+    });
+
+    let error: unknown;
+    try {
+      findFlagsModules(dir);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(FlagsModuleConflictError);
+    expect((error as FlagsModuleConflictError).conflicts).toEqual([
+      ['flags/sources/cms.js', 'flags/sources/cms.ts'],
+      ['flags/sources/shop.ts', 'src/flags/sources/shop.ts'],
+    ]);
+    expect((error as Error).message).toBe(
+      'flags: Keep one file for each source. The name of the file is the name of the source, in flags/sources or in src/flags/sources.\n' +
+        '- flags/sources/cms.js and flags/sources/cms.ts are the same source "cms".\n' +
+        '- flags/sources/shop.ts and src/flags/sources/shop.ts are the same source "shop".',
+    );
+  });
+
+  it('are kept up to date by the index', () => {
+    const dir = project({ 'shop.flags.ts': '' });
+    const index = createFlagsModulesIndex(dir);
+
+    mkdirSync(join(dir, 'flags/sources'), { recursive: true });
+    writeFileSync(join(dir, 'flags/sources/shop.ts'), '');
+    expect(index.update(join(dir, 'flags/sources/shop.ts'))).toBe(true);
+    expect(index.modules()).toEqual(['flags/sources/shop.ts', 'shop.flags.ts']);
+
+    // Other files in the directory are no change
+    writeFileSync(join(dir, 'flags/sources/shop.test.ts'), '');
+    expect(index.update(join(dir, 'flags/sources/shop.test.ts'))).toBe(false);
+
+    rmSync(join(dir, 'flags'), { recursive: true });
+    expect(index.update(join(dir, 'flags'))).toBe(true);
+    expect(index.modules()).toEqual(['shop.flags.ts']);
+  });
+});
+
 describe('watchFlagsModules', () => {
   it('reports a new flags module, but not other changes', async () => {
     const dir = project({ 'src/page.ts': 'export {};' });

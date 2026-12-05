@@ -68,7 +68,8 @@ function importForServer(
  *   that a flag gets the current request from `getRequestEvent()` of
  *   `$app/server`.
  * - The manifest of the flags in the flags modules (`*.flags.ts`,
- *   `*.flags.js`, …), e.g. for Flags Explorer: in development at
+ *   `*.flags.js`, …), with the sources of the source modules
+ *   (`flags/sources/<name>.ts`), e.g. for Flags Explorer: in development at
  *   `/.well-known/flags/manifest.json`, and after a build as
  *   `flags-manifest.json` in the directory of the server output.
  *

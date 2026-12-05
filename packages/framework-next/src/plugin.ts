@@ -272,8 +272,9 @@ function addFlags<T extends object>(
  *   that a flag gets the current request of the App Router from `headers()`
  *   and `cookies()`.
  * - The route `@flags-sdk/next/manifest` gets the flags modules
- *   (`*.flags.ts`, `*.flags.js`, …), and `next build` writes `flags-manifest.json`
- *   into `distDir`.
+ *   (`*.flags.ts`, `*.flags.js`, …) and the source modules
+ *   (`flags/sources/<name>.ts`), and `next build` writes
+ *   `flags-manifest.json` into `distDir`.
  *
  * `next dev` and `next build` find the flags modules one time. In `next dev`,
  * a watch keeps their list up to date, without node_modules, the output of

@@ -188,7 +188,18 @@ The manifest reads only the exports, and evaluates no flag:
 }
 ```
 
-The `type` comes from `defaultValue`, or from `options` when all options have the same type. Without them, the manifest has no `type` for the flag. `sources` is empty for now.
+The `type` comes from `defaultValue`, or from `options` when all options have the same type. Without them, the manifest has no `type` for the flag.
+
+The plugins also import the source modules (`flags/sources/<name>.ts`). `sources` lists them by name, and a flag of a source module has the name of its source:
+
+```json
+{
+  "sources": { "shop": { "module": "flags/sources/shop.ts" } },
+  "definitions": {
+    "show-banner": { "source": "shop", "declaredInCode": true, "declarations": [] }
+  }
+}
+```
 
 ## `FLAGS_SECRET` (optional)
 
@@ -228,25 +239,26 @@ export const showBanner = flag<boolean>({
 
 ## Sources
 
-A source combines an adapter with the function which creates the evaluation context for that adapter. Define the source in a module of its own, and pass it to each flag which it evaluates:
+A source combines an adapter with the function which creates the evaluation context for that adapter. Each source is a file in `flags/sources`, in the directory of the application or in `src`. The name of the file is the name of the source:
 
 ```ts
-// sources/shop.ts
-import { defineSource } from 'flags';
+// flags/sources/shop.ts
+import type { GetEvaluationContextParams } from 'flags';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
-export const shop = defineSource({
-  adapter: vercelAdapter(),
-  getEvaluationContext: ({ request }) => ({
-    user: { id: request.cookies.get('user-id')?.value },
-  }),
-});
+export const adapter = vercelAdapter();
+
+export function getEvaluationContext({ request }: GetEvaluationContextParams) {
+  return { user: { id: request.cookies.get('user-id')?.value } };
+}
 ```
+
+A flag imports the source module, and gets it as its `source`:
 
 ```ts
 // shop.flags.ts
 import { flag } from 'flags';
-import { shop } from './sources/shop';
+import * as shop from './flags/sources/shop';
 
 export const showBanner = flag({
   key: 'show-banner',
@@ -255,33 +267,40 @@ export const showBanner = flag({
 });
 ```
 
+- A source module exports `adapter`, and `getEvaluationContext` if the adapter needs an evaluation context. It exports nothing else. The manifest fails with an error for other exports.
+- The source name has no dot, e.g. `flags/sources/shop.ts`. Other files in the directory, e.g. `shop.test.ts`, are not sources. Two files with the same source name, e.g. `flags/sources/shop.ts` and `src/flags/sources/shop.ts`, fail the build.
+- Two source modules with the same exports, e.g. the same shared adapter without `getEvaluationContext`, are one source: the manifest can not tell which flags belong to which name, and fails with an error. Keep one of them, or give each its own exports.
 - The SDK calls `getEvaluationContext({ request })` one time for each request and source. All flags of the source share the result, and the adapter receives it as `entities`.
 - `request` has the same shape in each framework: `headers`, `cookies`, and `url` (if the framework gives it).
 - Without `getEvaluationContext`, the evaluation context is `undefined`.
 - When `getEvaluationContext` throws, the flags of the source return their `defaultValue`. Overrides still apply.
 - `evaluate()` gives the flags of one source to `bulkDecide` of the adapter in one call.
 - A flag with a source has no `adapter` and no `identify`, because the source gives both. A `decide` function of the flag replaces the adapter of the source, and receives the evaluation context as `entities`.
-- A flags module exports only flags, so a source must be in a different module.
+- Importing a source module must have no side effects other than creating the adapter, because the build plugins import it for the manifest.
+- The manifest lists the sources by name, and gives each flag the name of its source.
+
+Where a file is not practical, e.g. in a library or a test, `defineSource({ adapter, getEvaluationContext })` creates a source in code. It works in the same way, but has no name in the manifest. A flags module exports only flags, so it can not export a source.
 
 ### Input
 
 A call can give an input to the source, e.g. data which only the page has, like a route parameter. `getEvaluationContext` receives it next to the request, and its type sets the input of the flags of the source:
 
 ```ts
-// sources/pages.ts
-import { defineSource, type GetEvaluationContextParams } from 'flags';
+// flags/sources/pages.ts
+import type { GetEvaluationContextParams } from 'flags';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
-export const pages = defineSource({
-  adapter: vercelAdapter(),
-  getEvaluationContext: ({
-    request,
-    input,
-  }: GetEvaluationContextParams<{ slug: string }>) => ({
+export const adapter = vercelAdapter();
+
+export function getEvaluationContext({
+  request,
+  input,
+}: GetEvaluationContextParams<{ slug: string }>) {
+  return {
     user: { id: request.cookies.get('user-id')?.value },
     page: { slug: input.slug },
-  }),
-});
+  };
+}
 ```
 
 ```ts

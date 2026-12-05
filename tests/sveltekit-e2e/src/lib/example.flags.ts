@@ -2,6 +2,7 @@
 // lists them in the manifest of the flags.
 import type { ReadonlyHeaders, ReadonlyRequestCookies } from 'flags';
 import { flag } from 'flags';
+import * as visitor from '../flags/sources/visitor';
 
 export const showDashboard = flag<boolean>({
   key: 'showDashboard',
@@ -63,3 +64,6 @@ export const precomputedFlag = flag<string, Entities>({
     );
   },
 });
+
+// A flag of the source src/flags/sources/visitor.ts. Each call gives the input.
+export const visitorFlag = flag({ key: 'visitor', source: visitor });

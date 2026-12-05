@@ -12,3 +12,4 @@ const { data }: PageProps = $props();
 <div>Dashboard Flag Value: {@html data.dashboard}</div>
 <div>Host: {@html data.host}</div>
 <div>Cookie: {@html data.cookie}</div>
+<div>Visitor: {data.visitor}</div>
