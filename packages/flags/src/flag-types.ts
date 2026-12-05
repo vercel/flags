@@ -21,9 +21,24 @@ export type PagesRouterRequest = IncomingMessage & {
 export type FlagRequest = PagesRouterRequest | Request;
 
 /**
+ * The options of a call of a flag, e.g. `flag({ input: { slug } })`.
+ */
+export interface FlagCallOptions<InputType> {
+  /**
+   * The input for `getEvaluationContext` of the source of the flag.
+   */
+  input?: InputType;
+  /**
+   * The request, where the framework gives no current request, e.g. in the
+   * Pages Router of Next.js or in routing middleware.
+   */
+  request?: FlagRequest;
+}
+
+/**
  * Metadata on a feature flag function
  */
-type FlagMeta<ValueType, EntitiesType> = {
+type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
   /**
    * The key of the feature flag
    */
@@ -72,7 +87,7 @@ type FlagMeta<ValueType, EntitiesType> = {
   /**
    * The source of the flag, if it has one. See `defineSource`.
    */
-  source?: Source<EntitiesType>;
+  source?: Source<EntitiesType, InputType>;
   /**
    * Flag-level configuration (e.g. `reportValue`).
    */
@@ -90,24 +105,69 @@ type FlagMeta<ValueType, EntitiesType> = {
   }) => Promise<ValueType>;
 };
 
-export type AppRouterFlag<ValueType, EntitiesType> =
-  (() => Promise<ValueType>) & FlagMeta<ValueType, EntitiesType>;
+export type AppRouterFlag<ValueType, EntitiesType, InputType = undefined> = {
+  (): Promise<ValueType>;
+  (options: FlagCallOptions<InputType>): Promise<ValueType>;
+} & FlagMeta<ValueType, EntitiesType, InputType>;
 
-export type PagesRouterFlag<ValueType, EntitiesType> = {
+export type PagesRouterFlag<ValueType, EntitiesType, InputType = undefined> = {
   (): never;
   (request: FlagRequest): Promise<ValueType>;
-} & FlagMeta<ValueType, EntitiesType>;
+} & FlagMeta<ValueType, EntitiesType, InputType>;
 
-export type PrecomputedFlag<ValueType, EntitiesType> = {
+export type PrecomputedFlag<ValueType, EntitiesType, InputType = undefined> = {
   (): never;
   (
     groupCode: string,
     groupFlags: readonly Flag<any>[],
     secret?: string,
   ): Promise<ValueType>;
-} & FlagMeta<ValueType, EntitiesType>;
+} & FlagMeta<ValueType, EntitiesType, InputType>;
 
-export type Flag<ValueType extends JsonValue, EntitiesType = any> =
-  | AppRouterFlag<ValueType, EntitiesType>
-  | PagesRouterFlag<ValueType, EntitiesType>
-  | PrecomputedFlag<ValueType, EntitiesType>;
+/**
+ * A flag whose source needs an input: each call gives it, e.g.
+ * `flag({ input: { slug } })`. It can not be precomputed.
+ */
+export type FlagWithInput<ValueType, EntitiesType, InputType> = ((
+  options: FlagCallOptions<InputType> & { input: InputType },
+) => Promise<ValueType>) &
+  FlagMeta<ValueType, EntitiesType, InputType>;
+
+type IsAny<T> = 0 extends 1 & T ? true : false;
+
+/**
+ * The flag types for an input which is not `any`.
+ */
+type FlagForInput<ValueType, EntitiesType, InputType> =
+  undefined extends InputType
+    ?
+        | AppRouterFlag<ValueType, EntitiesType, InputType>
+        | PagesRouterFlag<ValueType, EntitiesType, InputType>
+        | PrecomputedFlag<ValueType, EntitiesType, InputType>
+    : FlagWithInput<ValueType, EntitiesType, InputType>;
+
+/**
+ * A feature flag function.
+ *
+ * - Without an input, or with an input which can be `undefined`, the flag
+ *   can be called without arguments, with a request, with options, or with
+ *   a precomputed code.
+ * - With an input which can not be `undefined`, each call gives the input
+ *   (see {@link FlagWithInput}).
+ * - `Flag<V, E, any>` is any of these.
+ */
+export type Flag<
+  ValueType extends JsonValue,
+  EntitiesType = any,
+  InputType = undefined,
+> =
+  IsAny<InputType> extends true
+    ?
+        | FlagForInput<ValueType, EntitiesType, undefined>
+        | FlagWithInput<ValueType, EntitiesType, any>
+    : FlagForInput<ValueType, EntitiesType, InputType>;
+
+/**
+ * Any flag, whatever its value, entities and input.
+ */
+export type AnyFlag = Flag<any, any, any>;

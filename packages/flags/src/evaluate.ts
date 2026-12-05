@@ -1,10 +1,20 @@
-import type { Flag, FlagRequest } from './flag-types';
+import type {
+  AnyFlag,
+  FlagCallOptions,
+  FlagRequest,
+  FlagWithInput,
+} from './flag-types';
 import { isFrameworkSignal } from './lib/framework';
 import { logEvaluation, setEvaluationError } from './lib/logging';
 import { internalReportValue, reportValue } from './lib/report-value';
 import { setSpanAttribute, setSpanError, trace } from './lib/tracing';
 import { type RequestScope, runtime } from './runtime';
-import { evaluationContextOf, isSource, type Source } from './source';
+import {
+  type AnySource,
+  evaluationContextOf,
+  isSource,
+  type Source,
+} from './source';
 import type {
   Adapter,
   Decide,
@@ -86,13 +96,14 @@ function isIdentifyFunction<ValueType, EntitiesType>(
 async function getEntities<ValueType, EntitiesType>(
   identify:
     | FlagDeclaration<ValueType, EntitiesType>['identify']
-    | Source<EntitiesType>
+    | AnySource
     | EntitiesType,
   scope: RequestScope,
+  input: unknown,
 ): Promise<EntitiesType | undefined> {
   if (!identify) return undefined;
   if (isSource(identify)) {
-    return evaluationContextOf(identify, scope) as Promise<
+    return evaluationContextOf(identify, scope, input) as Promise<
       EntitiesType | undefined
     >;
   }
@@ -128,14 +139,15 @@ type ResolvedEntities<EntitiesType> = {
 async function resolveEntities<ValueType, EntitiesType>(
   from:
     | FlagDeclaration<ValueType, EntitiesType>['identify']
-    | Source<EntitiesType>
+    | AnySource
     | EntitiesType,
   scope: RequestScope,
+  input: unknown,
 ): Promise<ResolvedEntities<EntitiesType>> {
   try {
     // Skip the microtask if there are no entities
     const entities = from
-      ? ((await getEntities(from, scope)) as EntitiesType | undefined)
+      ? ((await getEntities(from, scope, input)) as EntitiesType | undefined)
       : undefined;
     return {
       entities,
@@ -304,6 +316,10 @@ type Run<ValueType, EntitiesType> = (options: {
    * For use outside App Router only, e.g. Pages Router or routing middleware
    */
   request?: FlagRequest;
+  /**
+   * The input of the call for `getEvaluationContext` of the source
+   */
+  input?: unknown;
 }) => Promise<ValueType>;
 
 /**
@@ -326,6 +342,7 @@ export function getRun<ValueType, EntitiesType>(
     const { entities, entitiesKey, contextError } = await resolveEntities(
       options.identify ?? definition.source,
       scope,
+      options.input,
     );
 
     return applyResult({
@@ -353,10 +370,62 @@ export function getRun<ValueType, EntitiesType>(
 // Distributive value extraction. `Flag` is itself a union
 // (AppRouterFlag | PagesRouterFlag | PrecomputedFlag), so inferring V against
 // a union element type only works when the conditional's check type is a
-// naked type parameter — hence the helper.
-type BulkValue<F> = F extends Flag<infer V, any> ? V : never;
+// naked type parameter — hence the helper. `run` has one signature for each
+// kind of flag, also for a flag with an input.
+type BulkValue<F> = F extends { run: (...args: any[]) => Promise<infer V> }
+  ? V
+  : never;
 
 type EvaluateRequest = FlagRequest;
+
+/** `unknown` for a flag without an input, so that the input adds nothing */
+type NoInputAsUnknown<I> = [I] extends [undefined] ? unknown : I;
+
+/** The input of a flag, from its source */
+type InputOf<F> = F extends { source?: Source<any, infer I> }
+  ? NoInputAsUnknown<I>
+  : unknown;
+
+/** The intersection of the parameters of a union of functions */
+type IntersectParams<Fns> = [Fns] extends [(input: infer I) => void]
+  ? I
+  : never;
+
+/** `undefined` if no flag takes an input */
+type UnknownAsNoInput<I> = unknown extends I ? undefined : I;
+
+/**
+ * The input of `evaluate()`: one object which fits the input of each flag.
+ */
+type EvaluateInput<Fns> = UnknownAsNoInput<IntersectParams<Fns>>;
+
+type InputsOfArray<T extends readonly unknown[]> = {
+  [K in keyof T]: (input: InputOf<T[K]>) => void;
+}[number];
+
+type InputsOfRecord<T> = {
+  [K in keyof T]: (input: InputOf<T[K]>) => void;
+}[keyof T];
+
+/**
+ * The arguments of `evaluate()` after the flags: a request or options, and
+ * the options with `input` when a flag needs an input.
+ */
+type EvaluateArgs<I> = undefined extends I
+  ? [requestOrOptions?: EvaluateRequest | FlagCallOptions<I>]
+  : [options: FlagCallOptions<I> & { input: I }];
+
+function optionsOf(
+  requestOrOptions: EvaluateRequest | FlagCallOptions<unknown> | undefined,
+): FlagCallOptions<unknown> {
+  if (!requestOrOptions) {
+    return {};
+  }
+  if ('headers' in requestOrOptions) {
+    return { request: requestOrOptions };
+  }
+  return requestOrOptions;
+}
 
 /**
  * Resolves a set of flags in a single call.
@@ -378,23 +447,32 @@ type EvaluateRequest = FlagRequest;
  * or a `NextRequest` / Web `Request` from routing middleware. Without it,
  * `evaluate()` reads from `next/headers`, which is only available in App
  * Router and routing middleware.
+ *
+ * Pass `{ input }` for the sources of the flags, e.g.
+ * `evaluate([a, b], { input: { slug } })`. All flags get the same input, so
+ * it must fit the input of each flag: its type is the intersection of their
+ * inputs. A flag without an input adds nothing. A flag whose input is
+ * `{ locale: string } | undefined` gets the input too, so it needs a
+ * `locale` next to a flag with a required input; with
+ * `{ locale?: string } | undefined`, it does not. Add `request` to the
+ * options where a request is necessary.
  */
-export function evaluate<const T extends readonly Flag<any, any>[]>(
+export function evaluate<const T extends readonly AnyFlag[]>(
   flags: T,
-  request?: EvaluateRequest,
+  ...args: EvaluateArgs<EvaluateInput<InputsOfArray<T>>>
 ): Promise<{ [K in keyof T]: BulkValue<T[K]> }>;
-export function evaluate<T extends Record<string, Flag<any, any>>>(
+export function evaluate<T extends Record<string, AnyFlag>>(
   flags: T,
-  request?: EvaluateRequest,
+  ...args: EvaluateArgs<EvaluateInput<InputsOfRecord<T>>>
 ): Promise<{ [K in keyof T]: BulkValue<T[K]> }>;
 export function evaluate(
-  flags: Record<string, Flag<any, any>> | readonly Flag<any, any>[],
-  request?: EvaluateRequest,
+  flags: Record<string, AnyFlag> | readonly AnyFlag[],
+  requestOrOptions?: EvaluateRequest | FlagCallOptions<unknown>,
 ): Promise<any> {
   // Non-async wrapper so the returned promise is the traced one verbatim — no
   // extra microtask. `trace` short-circuits to `evaluateImpl` when no tracer
   // is registered.
-  return tracedEvaluate(flags, request);
+  return tracedEvaluate(flags, optionsOf(requestOrOptions));
 }
 
 const tracedEvaluate = trace(evaluateImpl, {
@@ -409,8 +487,8 @@ const tracedEvaluate = trace(evaluateImpl, {
 });
 
 async function evaluateImpl(
-  flags: Record<string, Flag<any, any>> | readonly Flag<any, any>[],
-  request?: EvaluateRequest,
+  flags: Record<string, AnyFlag> | readonly AnyFlag[],
+  { request, input }: FlagCallOptions<unknown>,
 ): Promise<any> {
   // Skip the `next/headers` read when there's nothing to evaluate. This also
   // lets `precompute([])` return `__no_flags__` outside a request scope (e.g.
@@ -430,7 +508,7 @@ async function evaluateImpl(
   return runtime.runInScope(scope, async () => {
     const entries = Object.entries(flags);
 
-    const standalone: { name: string; flagFn: Flag<any, any> }[] = [];
+    const standalone: { name: string; flagFn: AnyFlag }[] = [];
     // source or adapterId -> identifyRef -> { adapter, entries }
     const groups = new Map<
       unknown,
@@ -438,7 +516,7 @@ async function evaluateImpl(
         unknown,
         {
           adapter: Adapter<any, any>;
-          entries: { name: string; flagFn: Flag<any, any> }[];
+          entries: { name: string; flagFn: AnyFlag }[];
         }
       >
     >();
@@ -489,7 +567,7 @@ async function evaluateImpl(
               // individually before/after `evaluate()` gets the same identify
               // argument.
               const { entities, entitiesKey, contextError } =
-                await resolveEntities(identifyRef as any, scope);
+                await resolveEntities(identifyRef as any, scope, input);
 
               // Skip flags already resolved this request — `applyResult` would
               // discard the bulk result for them anyway.
@@ -583,7 +661,9 @@ async function evaluateImpl(
       groupPromises.push(
         (async () => {
           const values = await Promise.all(
-            standalone.map(({ flagFn }) => flagFn()),
+            standalone.map(({ flagFn }) =>
+              (flagFn as FlagWithInput<unknown, unknown, unknown>)({ input }),
+            ),
           );
           standalone.forEach(({ name }, i) => {
             valuesByName[name] = values[i];

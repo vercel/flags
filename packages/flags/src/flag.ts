@@ -1,5 +1,10 @@
 import { BULK_IDENTIFY_REF, BULKABLE, getRun } from './evaluate';
-import type { Flag, PagesRouterFlag, PrecomputedFlag } from './flag-types';
+import type {
+  Flag,
+  FlagCallOptions,
+  PagesRouterFlag,
+  PrecomputedFlag,
+} from './flag-types';
 import { isFrameworkSignal } from './lib/framework';
 import { logFlagEvaluation } from './lib/logging';
 import { getOptionLabel, normalizeOptions } from './lib/normalize-options';
@@ -87,9 +92,10 @@ function getOrigin<ValueType, EntitiesType>(
 export function flag<
   ValueType extends JsonValue = boolean | string | number,
   EntitiesType = any,
+  InputType = undefined,
 >(
-  definition: FlagDeclaration<ValueType, EntitiesType>,
-): Flag<ValueType, EntitiesType> {
+  definition: FlagDeclaration<ValueType, EntitiesType, InputType>,
+): Flag<ValueType, EntitiesType, InputType> {
   const source = checkSource(definition);
   // Allow passing the adapter factory directly (`adapter: vercelAdapter`) as a
   // shorthand for calling it (`adapter: vercelAdapter()`). Resolve it once here
@@ -134,8 +140,9 @@ export function flag<
             args as Parameters<PrecomputedFlag<ValueType, EntitiesType>>;
           if (precomputedCode && precomputedGroup) {
             setSpanAttribute('method', 'precomputed');
+            // A flag with a required input has no precomputed call
             const value = await getPrecomputed(
-              api,
+              api as unknown as Flag<ValueType, EntitiesType>,
               precomputedGroup,
               precomputedCode,
               secret,
@@ -160,6 +167,12 @@ export function flag<
           return run({ identify, request });
         }
 
+        // the options of the call, e.g. flag({ input })
+        if (args[0] && typeof args[0] === 'object') {
+          const { input, request } = args[0] as FlagCallOptions<InputType>;
+          return run({ identify, request, input });
+        }
+
         // the flag is being used in app router
         return run({ identify, request: undefined });
       },
@@ -177,7 +190,7 @@ export function flag<
         return label ? { 'feature_flag.result.variant': label } : {};
       },
     },
-  ) as Flag<ValueType, EntitiesType>;
+  ) as Flag<ValueType, EntitiesType, InputType>;
 
   api.key = definition.key;
   api.defaultValue = definition.defaultValue;
@@ -226,9 +239,9 @@ export function flag<
  * The source of a flag declaration, checked. A flag with a source has no
  * adapter and no identify.
  */
-function checkSource<ValueType, EntitiesType>(
-  definition: FlagDeclaration<ValueType, EntitiesType>,
-): Source<EntitiesType> | undefined {
+function checkSource<ValueType, EntitiesType, InputType>(
+  definition: FlagDeclaration<ValueType, EntitiesType, InputType>,
+): Source<EntitiesType, InputType> | undefined {
   const { key, source } = definition;
   if (source === undefined) {
     return undefined;
@@ -243,7 +256,7 @@ function checkSource<ValueType, EntitiesType>(
       `flags: Flag "${key}" has a source, so it can not also have an adapter or identify. The source gives both.`,
     );
   }
-  return source as Source<EntitiesType>;
+  return source as Source<EntitiesType, InputType>;
 }
 
 export type KeyedFlagDefinitionType = { key: string } & FlagDefinitionType;

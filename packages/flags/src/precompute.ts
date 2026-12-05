@@ -1,10 +1,14 @@
 import { evaluate } from './evaluate';
-import type { Flag } from './flag-types';
+import type { Flag, FlagRequest } from './flag-types';
 import { loadFrameworkEnv } from './lib/framework';
 import { precomputeSecretOrThrow } from './lib/precompute-secret';
 import * as s from './lib/serialization';
 import type { JsonValue } from './types';
 
+/**
+ * The flags of a precompute group. A flag whose source needs an input can
+ * not be precomputed, because the input is not known in advance.
+ */
 type FlagsArray = readonly Flag<any, any>[];
 type ValuesArray = readonly any[];
 
@@ -20,9 +24,10 @@ type ValuesArray = readonly any[];
  */
 export async function precompute<T extends FlagsArray>(
   flags: T,
-  request?: Parameters<typeof evaluate>[1],
+  request?: FlagRequest,
 ): Promise<string> {
-  const values = await evaluate(flags, request);
+  // `FlagsArray` has no flag which needs an input
+  const values = await evaluate(flags as FlagsArray, request);
   return serialize(flags, values);
 }
 
