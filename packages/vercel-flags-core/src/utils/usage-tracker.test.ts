@@ -1420,6 +1420,33 @@ describe('runtime ingest transport', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  // Guards against flushing once per evaluation, which repeats the flush
+  // work for every flag a request evaluates.
+  it('flushes evaluations tracked in the same tick together', async () => {
+    ingestMock.mockReturnValue(true);
+
+    const tracker = createTracker();
+    for (const flagKey of ['flag-a', 'flag-b', 'flag-a']) {
+      tracker.trackEvaluation({
+        flagKey,
+        variant: 'on',
+        reason: ResolutionReason.RULE_MATCH,
+      });
+    }
+
+    expect(ingestMock).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(ingestMock).toHaveBeenCalledTimes(2));
+
+    const payloads = ingestMock.mock.calls.flatMap((call) =>
+      call[0].body.map((event) => event.payload),
+    );
+    expect(payloads).toEqual([
+      expect.objectContaining({ flagKey: 'flag-a', evaluationCount: 2 }),
+      expect.objectContaining({ flagKey: 'flag-b', evaluationCount: 1 }),
+    ]);
+    expect(waitUntilMock).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to fetch for events the runtime does not accept', async () => {
     ingestMock.mockReturnValue(false);
     fetchMock.mockImplementation(() => jsonResponse({ ok: true }));

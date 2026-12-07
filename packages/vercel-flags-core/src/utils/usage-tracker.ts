@@ -24,6 +24,7 @@ export class UsageTracker {
   private scheduler: Scheduler;
   private waitUntil: WaitUntil;
   private inflightFlushes = new Set<Promise<void>>();
+  private pendingImmediateFlush: Promise<void> | null = null;
 
   private trackedRequests = new WeakSet<object>();
 
@@ -118,13 +119,23 @@ export class UsageTracker {
    */
   private requestFlush(): void {
     if (getRuntimeIngestFor(this.options.auth)) {
+      // A request usually evaluates many flags back to back. Flush once after
+      // the current microtasks instead of once per event, so those events
+      // share one flush and repeated evaluations are counted in one event.
+      if (this.pendingImmediateFlush) return;
+
       // Track the flush so shutdown() can drain it: events the runtime does
-      // not accept fall back to the async HTTP transport, which outlives this
-      // synchronous call. When the runtime accepts everything the promise is
-      // already settled, so neither waitUntil nor shutdown() waits on it.
-      const flush = this.flushEvents('immediate').catch((error) => {
-        console.error('@vercel/flags-core: Failed to flush events:', error);
-      });
+      // not accept fall back to the async HTTP transport, which outlives the
+      // flush itself.
+      const flush = new Promise<void>((resolve) => queueMicrotask(resolve))
+        .then(() => {
+          this.pendingImmediateFlush = null;
+          return this.flushEvents('immediate');
+        })
+        .catch((error) => {
+          console.error('@vercel/flags-core: Failed to flush events:', error);
+        });
+      this.pendingImmediateFlush = flush;
       this.inflightFlushes.add(flush);
       void flush.finally(() => this.inflightFlushes.delete(flush));
       try {
