@@ -12,7 +12,12 @@ import {
   SOURCE_MODULE_EXPORTS,
   sourceNameOf,
 } from './lib/source-modules';
-import { type AnySource, isSource, sourceOf } from './source';
+import {
+  type AnySource,
+  isSource,
+  sourceModuleExports,
+  sourceOf,
+} from './source';
 
 /**
  * A flags module, e.g. `shop.flags.ts`, and its exports.
@@ -332,19 +337,24 @@ function sourcesOf(modules: readonly FlagsModule[]): Map<
         `flags: ${other.id} and ${module.id} are the same source "${name}". Keep one of them.`,
       );
     }
-    for (const exported of Object.keys(module.exports)) {
+    // The exports in default, if the source module is CommonJS
+    const exports = sourceModuleExports(module.exports) as Record<
+      string,
+      unknown
+    >;
+    for (const exported of Object.keys(exports)) {
       if (!SOURCE_MODULE_EXPORTS.includes(exported)) {
         throw new Error(
           `flags: Export "${exported}" of ${module.id} is not allowed. A source module exports only adapter and getEvaluationContext.`,
         );
       }
     }
-    if (module.exports.adapter === undefined) {
+    if (exports.adapter === undefined) {
       throw new Error(
         `flags: The source module ${module.id} must export its adapter, e.g. export const adapter = vercelAdapter();`,
       );
     }
-    const source = sourceOf(module.exports) as AnySource;
+    const source = sourceOf(exports) as AnySource;
     assertDistinctSource(sources, name, module.id, source);
     sources.set(name, { id: module.id, source });
   }

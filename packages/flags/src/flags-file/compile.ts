@@ -78,6 +78,11 @@ export interface CompileFlagsFileOptions {
    * `src/flags/sources`.
    */
   readonly projectDir: string;
+  /**
+   * The format of the module: an ES module (the default), or CommonJS,
+   * e.g. for `require()` in Node.js.
+   */
+  readonly format?: 'module' | 'commonjs';
 }
 
 export interface CompiledFlagsFile {
@@ -173,6 +178,25 @@ export function findSourceModule(
 }
 
 /**
+ * The directory of the application of a flags file, for a loader without a
+ * framework plugin: the nearest directory with a `package.json`, or else the
+ * directory of the file.
+ */
+export function findProjectDirectory(fileName: string): string {
+  let directory = dirname(fileName);
+  for (;;) {
+    if (existsSync(join(directory, 'package.json'))) {
+      return directory;
+    }
+    const parent = dirname(directory);
+    if (parent === directory) {
+      return dirname(fileName);
+    }
+    directory = parent;
+  }
+}
+
+/**
  * Text for a line comment of generated code, e.g. the path of a flags file.
  * A line terminator would end the comment, and the rest of the text would
  * be code: a file name with a line break could put code into the module.
@@ -254,6 +278,57 @@ function sourceSpanOf(
   return flag.sourceSpan ?? fileSourceSpan ?? flag.nameSpan;
 }
 
+type SourceImport = { readonly file: string; readonly binding: string };
+
+/** The module of a flags file as an ES module */
+function esModule(
+  name: string,
+  fileName: string,
+  imports: readonly SourceImport[],
+  flags: readonly FlagsFileFlag[],
+  sources: ReadonlyMap<string, SourceImport>,
+): string {
+  return [
+    `// Compiled by the Flags SDK from ${commentText(name)}`,
+    `import { flag } from 'flags';`,
+    ...imports.map(
+      ({ file, binding }) =>
+        `import * as ${binding} from ${JSON.stringify(importPath(fileName, file))};`,
+    ),
+    '',
+    ...flags.map((flag) => {
+      const binding = sources.get(flag.source)?.binding as string;
+      return `${jsDocOf(flag)}export const ${flag.name} = ${flagCall(flag, binding)};`;
+    }),
+    '',
+  ].join('\n');
+}
+
+/** The module of a flags file as a CommonJS module */
+function commonJsModule(
+  name: string,
+  fileName: string,
+  imports: readonly SourceImport[],
+  flags: readonly FlagsFileFlag[],
+  sources: ReadonlyMap<string, SourceImport>,
+): string {
+  return [
+    `'use strict';`,
+    `// Compiled by the Flags SDK from ${commentText(name)}`,
+    `const { flag } = require('flags');`,
+    ...imports.map(
+      ({ file, binding }) =>
+        `const ${binding} = require(${JSON.stringify(importPath(fileName, file))});`,
+    ),
+    '',
+    ...flags.map((flag) => {
+      const binding = sources.get(flag.source)?.binding as string;
+      return `${jsDocOf(flag)}exports.${flag.name} = ${flagCall(flag, binding)};`;
+    }),
+    '',
+  ].join('\n');
+}
+
 /**
  * Compiles a flags file into a module and its declaration file. Throws a
  * `FlagsFileError` with each error of the file, also for a source without
@@ -296,20 +371,10 @@ export function compileFlagsFile(
   }
 
   const imports = [...sources.values()];
-  const code = [
-    `// Compiled by the Flags SDK from ${commentText(name)}`,
-    `import { flag } from 'flags';`,
-    ...imports.map(
-      ({ file, binding }) =>
-        `import * as ${binding} from ${JSON.stringify(importPath(fileName, file))};`,
-    ),
-    '',
-    ...document.flags.map((flag) => {
-      const binding = sources.get(flag.source)?.binding as string;
-      return `${jsDocOf(flag)}export const ${flag.name} = ${flagCall(flag, binding)};`;
-    }),
-    '',
-  ].join('\n');
+  const code =
+    options.format === 'commonjs'
+      ? commonJsModule(name, fileName, imports, document.flags, sources)
+      : esModule(name, fileName, imports, document.flags, sources);
 
   const declaration = [
     `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,

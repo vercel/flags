@@ -27,6 +27,8 @@ const defaultConfig = {
   dts: true,
   external: [/^node:.*/, 'node_modules'],
   esbuildPlugins: [keepFrameworkImport],
+  // import.meta.url in the CommonJS build, for flags/register
+  shims: true,
 };
 
 export default defineConfig({
@@ -41,6 +43,10 @@ export default defineConfig({
     tooling: 'src/tooling.ts',
     // The command `flags`, the bin of the package
     cli: 'src/cli.ts',
+    // node --import flags/register: flags files without a bundler
+    register: 'src/node-register.ts',
+    // The hooks of flags/register, which module.register loads
+    'register-hooks': 'src/register-hooks.ts',
   },
   ...defaultConfig,
 });

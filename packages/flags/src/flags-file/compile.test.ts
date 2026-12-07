@@ -149,6 +149,33 @@ export declare const theme: FlagOfSource<typeof source_0, Record<string, unknown
 `);
   });
 
+  it('compiles a flags file into a CommonJS module', () => {
+    const dir = project({
+      'flags/sources/shop.ts': SHOP_SOURCE,
+      'shop.flags': 'source shop\n\nflag a {\n  description: "A"\n}\n',
+    });
+
+    const { code } = compileFlagsFile(
+      'source shop\n\nflag a {\n  description: "A"\n}\n',
+      {
+        fileName: join(dir, 'shop.flags'),
+        projectDir: dir,
+        format: 'commonjs',
+      },
+    );
+
+    expect(code).toBe(`'use strict';
+// Compiled by the Flags SDK from shop.flags
+const { flag } = require('flags');
+const source_0 = require("./flags/sources/shop.ts");
+
+/**
+ * A
+ */
+exports.a = flag({ key: "a", source: source_0, type: "boolean", description: "A" });
+`);
+  });
+
   it('throws for a source without a source module', () => {
     const dir = project({ 'shop.flags': 'source shop\n\nflag a\n' });
 
@@ -232,8 +259,14 @@ describe('the path of a flags file in the generated code', () => {
       projectDir: dir,
     });
 
+    const { code: commonJs } = compileFlagsFile('source shop\n\nflag a\n', {
+      fileName,
+      projectDir: dir,
+      format: 'commonjs',
+    });
+
     // The comment stays one line, and no line starts with the payload
-    for (const output of [code, declaration]) {
+    for (const output of [code, declaration, commonJs]) {
       expect(output).toContain('globalThis.__flagsInjected');
       expect(
         lines(output).some((line) =>
