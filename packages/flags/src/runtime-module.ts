@@ -4,4 +4,4 @@
  * runtime.
  */
 export type { FlagsRequest, FlagsRequestInit } from './request';
-export { type Runtime, runtime } from './runtime';
+export { type OnInvokeOptions, type Runtime, runtime } from './runtime';

@@ -70,7 +70,15 @@ export function findOverridesToken(cookies: {
   return undefined;
 }
 
-export async function getOverrides(cookie: string | undefined) {
+/**
+ * The overrides of an override cookie. `secret` is the secret which the
+ * application gives for the request, e.g. of `createHandle({ secret })`. It
+ * comes before `FLAGS_SECRET`.
+ */
+export async function getOverrides(
+  cookie: string | undefined,
+  secret?: string,
+) {
   if (typeof cookie !== 'string' || cookie === '') {
     return null;
   }
@@ -86,9 +94,9 @@ export async function getOverrides(cookie: string | undefined) {
   }
   // Without a secret, the host can not read the cookie, e.g. an encrypted
   // cookie which is still in the browser after the secret was removed
-  const secret = readFlagsSecret();
-  if (!secret) {
+  const key = secret || readFlagsSecret();
+  if (!key) {
     return null;
   }
-  return (await decryptCached(cookie, secret)) ?? null;
+  return (await decryptCached(cookie, key)) ?? null;
 }
