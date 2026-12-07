@@ -195,6 +195,23 @@ export function findProjectDirectory(fileName: string): string {
   }
 }
 
+/**
+ * Text for a line comment of generated code, e.g. the path of a flags file.
+ * A line terminator would end the comment, and the rest of the text would
+ * be code: a file name with a line break could put code into the module.
+ * So each ECMAScript line terminator (LF, CR, U+2028, U+2029) becomes an
+ * escape sequence.
+ *
+ * @internal
+ */
+export function commentText(text: string): string {
+  return text.replace(
+    /[\n\r\u2028\u2029]/g,
+    (terminator) =>
+      `\\u${terminator.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
 /** A relative import from one file to another, with `/` */
 function importPath(from: string, to: string): string {
   const path = relative(dirname(from), to).split(sep).join('/');
@@ -271,7 +288,7 @@ function esModule(
   sources: ReadonlyMap<string, SourceImport>,
 ): string {
   return [
-    `// Compiled by the Flags SDK from ${name}`,
+    `// Compiled by the Flags SDK from ${commentText(name)}`,
     `import { flag } from 'flags';`,
     ...imports.map(
       ({ file, binding }) =>
@@ -312,7 +329,7 @@ function commonJsModule(
   });
   return [
     `'use strict';`,
-    `// Compiled by the Flags SDK from ${name}`,
+    `// Compiled by the Flags SDK from ${commentText(name)}`,
     `Object.defineProperty(exports, '__esModule', { value: true });`,
     `const { flag } = require('flags');`,
     ...imports.map(
@@ -376,7 +393,7 @@ export function compileFlagsFile(
       : esModule(name, fileName, imports, document.flags, sources);
 
   const declaration = [
-    `${DECLARATION_HEADER} from ${name}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,
+    `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,
     `import type { FlagOfSource } from 'flags';`,
     ...imports.map(
       ({ file, binding }) =>

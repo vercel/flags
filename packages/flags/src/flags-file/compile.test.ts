@@ -251,6 +251,77 @@ exports.zeta = flag({ key: "zeta", source: source_0, type: "boolean" });
   });
 });
 
+describe('the path of a flags file in the generated code', () => {
+  const terminators = ['\n', '\r', '\u2028', '\u2029'];
+  // Each line terminator of ECMAScript ends a line comment
+  const lines = (code: string) => code.split(/[\n\r\u2028\u2029]/);
+
+  it.each(
+    terminators.map((t) => [JSON.stringify(t), t]),
+  )('escapes the line terminator %s in a file name and a directory name', (_label, terminator) => {
+    const dir = project({ 'flags/sources/shop.ts': PLAIN_SOURCE });
+    const payload = `${terminator}globalThis.__flagsInjected = true;${terminator}`;
+    const fileName = join(dir, `evil${payload}dir`, `a${payload}.flags`);
+
+    const { code, declaration } = compileFlagsFile('source shop\n\nflag a\n', {
+      fileName,
+      projectDir: dir,
+    });
+
+    const { code: commonJs } = compileFlagsFile('source shop\n\nflag a\n', {
+      fileName,
+      projectDir: dir,
+      format: 'commonjs',
+    });
+
+    // The comment stays one line, and no line starts with the payload
+    for (const output of [code, declaration, commonJs]) {
+      expect(output).toContain('globalThis.__flagsInjected');
+      expect(
+        lines(output).some((line) =>
+          line.startsWith('globalThis.__flagsInjected'),
+        ),
+      ).toBe(false);
+    }
+    expect(lines(code)[0]).toMatch(/^\/\/ Compiled by the Flags SDK from evil/);
+    expect(lines(code)[1]).toBe(`import { flag } from 'flags';`);
+    expect(lines(declaration)[1]).toBe(
+      `import type { FlagOfSource } from 'flags';`,
+    );
+  });
+
+  it('runs no code from the name of a directory when the module is imported', async () => {
+    const dir = project(
+      { 'flags/sources/plain.ts': PLAIN_SOURCE },
+      join(packageSrc, '__fixtures__'),
+    );
+    const directory = join(dir, 'x\nglobalThis.__flagsInjected = true;\n');
+    mkdirSync(directory, { recursive: true });
+    const fileName = join(directory, 'app.flags');
+    const { code } = compileFlagsFile('source plain\n\nflag a\n', {
+      fileName,
+      projectDir: dir,
+    });
+    const index = join(packageSrc, 'index.ts').split('\\').join('/');
+    writeFileSync(
+      join(dir, 'app.flags.ts'),
+      code
+        .replace(`from 'flags'`, `from ${JSON.stringify(index)}`)
+        .replace(
+          /from "\.\.\/flags\/sources\/plain\.ts"/,
+          `from "./flags/sources/plain"`,
+        ),
+    );
+
+    const module = await import(join(dir, 'app.flags.ts'));
+
+    expect(module.a.key).toBe('a');
+    expect(
+      (globalThis as { __flagsInjected?: unknown }).__flagsInjected,
+    ).toBeUndefined();
+  });
+});
+
 describe('the compiled module', () => {
   it('declares flags which evaluate with their sources, and which the manifest describes', async () => {
     // In the package, so that the bundler of the tests resolves its imports
