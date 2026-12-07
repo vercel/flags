@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# The declaration files of the flags files, which withFlags writes
+*.flags.d.ts

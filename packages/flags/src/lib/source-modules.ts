@@ -7,18 +7,40 @@
 const extensions = 'ts|tsx|mts|cts|js|jsx|mjs|cjs';
 
 /**
- * The id of a source module, relative to the project and with `/`. The name
- * of the source has no dot, so that e.g. `shop.test.ts` and `shop.d.ts` are
- * not sources.
+ * The name of a source: it starts with a letter, and has only letters,
+ * digits, `-` and `_`, as in flags files (`source shop`). So `shop.test.ts`,
+ * `shop.d.ts` and `_shared.ts` are not sources.
+ */
+const sourceName = '[A-Za-z][A-Za-z0-9_-]*';
+
+/**
+ * The id of a source module, relative to the project and with `/`.
  */
 const sourceModuleId = new RegExp(
-  `^(?:src/)?flags/sources/([^./]+)\\.(?:${extensions})$`,
+  `^(?:src/)?flags/sources/(${sourceName})\\.(?:${extensions})$`,
 );
 
 /**
  * The name of a file which can be a source module, whatever its directory.
  */
-const sourceModuleName = new RegExp(`^[^./]+\\.(?:${extensions})$`);
+const sourceModuleName = new RegExp(`^${sourceName}\\.(?:${extensions})$`);
+
+/**
+ * The directories of the source modules, relative to the project, in the
+ * order of their priority.
+ */
+export const SOURCE_DIRECTORIES: readonly string[] = [
+  'flags/sources',
+  'src/flags/sources',
+];
+
+/**
+ * The extensions of source modules, in the order in which a compiler of a
+ * flags file looks for them.
+ */
+export const SOURCE_MODULE_EXTENSIONS: readonly string[] = extensions
+  .split('|')
+  .map((extension) => `.${extension}`);
 
 /**
  * Whether a file can be a source module by its name and the names of its

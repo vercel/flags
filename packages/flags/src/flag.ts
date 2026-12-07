@@ -199,6 +199,7 @@ export function flag<
   api.origin = origin;
   api.options = options;
   api.description = definition.description;
+  api.type = definition.type;
   api.identify = identify
     ? trace(identify, {
         isVerboseTrace: false,

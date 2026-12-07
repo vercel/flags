@@ -10,6 +10,7 @@ export type {
   AppRouterFlag,
   Flag,
   FlagCallOptions,
+  FlagOfSource,
   FlagRequest,
   FlagWithInput,
   PagesRouterFlag,

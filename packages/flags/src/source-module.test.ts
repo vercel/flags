@@ -3,7 +3,7 @@ import * as pages from './__fixtures__/flags/sources/pages';
 import * as plain from './__fixtures__/flags/sources/plain';
 import { evaluate } from './evaluate';
 import { flag } from './flag';
-import type { FlagWithInput } from './flag-types';
+import type { Flag, FlagOfSource, FlagWithInput } from './flag-types';
 import { createManifest, validateFlagsManifest } from './manifest';
 import { runtime } from './runtime';
 import { defineSource } from './source';
@@ -62,6 +62,35 @@ describe('flag with a source module', () => {
     ).toThrow(
       'flags: The export "adapter" of a source module must be an adapter.',
     );
+  });
+
+  it('gives FlagOfSource the type of flag({ source })', () => {
+    const banner = flag({ key: 'banner', source: pages, defaultValue: 'off' });
+    const other = flag({ key: 'other', source: plain, defaultValue: 'x' });
+    expectTypeOf<FlagOfSource<typeof pages, string>>().toEqualTypeOf(banner);
+    expectTypeOf<FlagOfSource<typeof plain, string>>().toEqualTypeOf<
+      Flag<string, any, undefined>
+    >();
+    expectTypeOf(other).toMatchTypeOf<Flag<string, any, undefined>>();
+  });
+
+  it('gives FlagOfSource no input for a getEvaluationContext without a parameter', () => {
+    const module = { ...plain, getEvaluationContext: () => ({ id: 'x' }) };
+    const f = flag({
+      key: 'f',
+      source: module,
+      type: 'string',
+      defaultValue: 'x',
+    });
+    expectTypeOf<FlagOfSource<typeof module, string>>().toEqualTypeOf(f);
+    expectTypeOf<FlagOfSource<typeof module, string>>().toEqualTypeOf<
+      Flag<string, { id: string }, undefined>
+    >();
+    const check = () => {
+      // @ts-expect-error a flag without an input takes none
+      f({ input: 123 });
+    };
+    expect(check).toBeTypeOf('function');
   });
 
   it('infers the types from the module', () => {
