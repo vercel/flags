@@ -90,7 +90,9 @@ export function createHandle({
           transformPageChunk: async ({ html }) => {
             // SvelteKit renders the response outside of getRequestEvent(), so
             // the request of the event identifies it
-            const values = await getEvaluatedFlagValues(event.request);
+            const values = await getEvaluatedFlagValues(event.request, {
+              secret,
+            });
             if (Object.keys(values).length === 0) {
               return html;
             }

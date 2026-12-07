@@ -126,6 +126,37 @@ describe('createHandle', () => {
     expect(value).toBe('shop.example');
   });
 
+  it('uses no value which an earlier handler accepted with FLAGS_SECRET', async () => {
+    const environmentSecret = 'A'.repeat(43);
+    vi.stubEnv('FLAGS_SECRET', environmentSecret);
+    const sale = flag<boolean>({ key: 'early-sale', decide: () => false });
+    const cookie = await encryptOverrides(
+      { 'early-sale': true },
+      environmentSecret,
+    );
+    const url = 'https://shop.example/';
+    const request = new Request(url, {
+      headers: { cookie: `flag-overrides=${cookie}` },
+    });
+    const event = { request, url: new URL(url), params: {} } as RequestEvent;
+    getRequestEvent.mockReturnValue({ request, url: event.url } as never);
+
+    // E.g. a handle hook before createHandle, with getRequestEvent()
+    await expect(sale()).resolves.toBe(true);
+
+    let inHook: boolean | undefined;
+    await createHandle({ secret, flags: { summerSale } })({
+      event,
+      resolve: async () => {
+        inHook = await sale();
+        return new Response('page');
+      },
+    });
+
+    // The same flag with the same entities, with the secret of the hook
+    expect(inHook).toBe(false);
+  });
+
   it('checks the override cookie with its secret, not with another FLAGS_SECRET', async () => {
     // FLAGS_SECRET of the environment is another key than the one of the hook
     const environmentSecret = 'A'.repeat(43);

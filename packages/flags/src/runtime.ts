@@ -43,9 +43,19 @@ export class RequestScope {
    */
   readonly #contexts = new Map<object, Map<string, Promise<unknown>>>();
 
-  constructor(key: object, request: FlagsRequest) {
+  /**
+   * The secret for the overrides of this request, e.g. of
+   * `createHandle({ secret })` of SvelteKit. It comes before `FLAGS_SECRET`.
+   * Without it, the SDK reads `FLAGS_SECRET`. A state never changes its
+   * secret: each secret of a request has its own state, so that no value of
+   * an override of one key is used with another key.
+   */
+  readonly secret: string | undefined;
+
+  constructor(key: object, request: FlagsRequest, secret?: string) {
     this.key = key;
     this.request = request;
+    this.secret = secret;
     this.identifyParams = {
       headers: request.headers,
       cookies: request.cookies,
@@ -57,30 +67,8 @@ export class RequestScope {
    * cookie, read one time for the request.
    */
   overrides(): Promise<Record<string, unknown> | null> {
-    this.#overrides ??= readOverrides(this.request, this.#secret);
+    this.#overrides ??= readOverrides(this.request, this.secret);
     return this.#overrides;
-  }
-
-  /**
-   * The secret for the overrides of this request, e.g. of
-   * `createHandle({ secret })` of SvelteKit. It comes before `FLAGS_SECRET`.
-   * Without it, the SDK reads `FLAGS_SECRET`.
-   */
-  #secret: string | undefined;
-
-  get secret(): string | undefined {
-    return this.#secret;
-  }
-
-  /**
-   * Sets the secret for the overrides. If the overrides were read with
-   * another secret, they are read again.
-   */
-  setSecret(secret: string): void {
-    if (secret !== this.#secret) {
-      this.#secret = secret;
-      this.#overrides = undefined;
-    }
   }
 
   /**
@@ -182,7 +170,11 @@ export interface OnInvokeOptions {
  */
 class RuntimeImpl {
   readonly #storage = new AsyncLocalStorage<RequestScope>();
-  readonly #scopes = new WeakMap<object, RequestScope>();
+  /**
+   * The state of each request, by its headers, and then by the secret for
+   * its overrides ('' for FLAGS_SECRET).
+   */
+  readonly #scopes = new WeakMap<object, Map<string, RequestScope>>();
 
   /**
    * Call for each request. Pass the request of your framework, and the
@@ -203,10 +195,9 @@ class RuntimeImpl {
     next: () => T | Promise<T>,
     options: OnInvokeOptions = {},
   ): Promise<T> {
-    const scope = this.scopeOf(request);
-    if (options.secret) {
-      scope.setSecret(options.secret);
-    }
+    // Its own state for its secret: no value, evaluation context or
+    // override of the state without the secret is used
+    const scope = this.scopeOf(request, options.secret);
     return this.#storage.run(scope, async () => next());
   }
 
@@ -215,12 +206,21 @@ class RuntimeImpl {
    *
    * @internal
    */
-  scopeOf(init: FlagsRequestInit): RequestScope {
+  scopeOf(init: FlagsRequestInit, secret?: string): RequestScope {
     const key = init.headers ?? init;
-    let scope = this.#scopes.get(key);
+    let bySecret = this.#scopes.get(key);
+    if (!bySecret) {
+      bySecret = new Map();
+      this.#scopes.set(key, bySecret);
+    }
+    let scope = bySecret.get(secret ?? '');
     if (!scope) {
-      scope = new RequestScope(key, createFlagsRequest(init));
-      this.#scopes.set(key, scope);
+      scope = new RequestScope(
+        key,
+        createFlagsRequest(init),
+        secret || undefined,
+      );
+      bySecret.set(secret ?? '', scope);
     }
     return scope;
   }
@@ -231,11 +231,22 @@ class RuntimeImpl {
    *
    * @internal
    */
-  async currentScope(request?: FlagsRequestInit): Promise<RequestScope> {
-    if (request) {
-      return this.scopeOf(request);
-    }
+  async currentScope(
+    request?: FlagsRequestInit,
+    secret?: string,
+  ): Promise<RequestScope> {
     const stored = this.#storage.getStore();
+    if (request) {
+      // The same request as the one of onInvoke: its state, with its secret
+      if (
+        stored &&
+        stored.key === (request.headers ?? request) &&
+        secret === undefined
+      ) {
+        return stored;
+      }
+      return this.scopeOf(request, secret);
+    }
     if (stored) {
       return stored;
     }

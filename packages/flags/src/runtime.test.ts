@@ -196,18 +196,45 @@ describe('the secret of runtime.onInvoke', () => {
     await expect(valueWith(environmentSecret, {} as never)).resolves.toBe(true);
   });
 
-  it('reads the overrides again for a new secret of the same request', async () => {
+  it('keeps no value of an override of another key for the same request and flag', async () => {
     vi.stubEnv('FLAGS_SECRET', environmentSecret);
     const sale = flag<boolean>({ key: 'sale-2', decide: () => false });
-    const cookie = await encryptOverrides({ 'sale-2': true }, secret);
+    // A cookie which only FLAGS_SECRET accepts
+    const cookie = await encryptOverrides(
+      { 'sale-2': true },
+      environmentSecret,
+    );
     const request = requestWith({ cookie: `flag-overrides=${cookie}` });
 
-    // The state of the request was read before, with FLAGS_SECRET
-    await expect(runtime.onInvoke(request, () => sale())).resolves.toBe(false);
+    // E.g. an earlier handler evaluates the flag with FLAGS_SECRET
+    await expect(runtime.onInvoke(request, () => sale())).resolves.toBe(true);
+    // The same flag with the same entities, with the secret of the hook
     await expect(
-      runtime.onInvoke(request, () => sale.run({ identify: { n: 1 } }), {
-        secret,
-      }),
-    ).resolves.toBe(true);
+      runtime.onInvoke(request, () => sale(), { secret }),
+    ).resolves.toBe(false);
+    // Also for a call with the request itself, inside the hook
+    await expect(
+      runtime.onInvoke(request, () => sale(request), { secret }),
+    ).resolves.toBe(false);
+  });
+
+  it('does not share an evaluation which is still running with another secret', async () => {
+    vi.stubEnv('FLAGS_SECRET', environmentSecret);
+    const pending: ((value: boolean) => void)[] = [];
+    const decide = vi.fn(
+      () => new Promise<boolean>((resolve) => pending.push(resolve)),
+    );
+    const slow = flag<boolean>({ key: 'slow', decide });
+    const request = requestWith();
+
+    const before = runtime.onInvoke(request, () => slow());
+    const other = runtime.onInvoke(request, () => slow(), { secret });
+
+    // Each state evaluates the flag itself
+    await vi.waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    pending[0]?.(true);
+    pending[1]?.(false);
+    await expect(before).resolves.toBe(true);
+    await expect(other).resolves.toBe(false);
   });
 });
