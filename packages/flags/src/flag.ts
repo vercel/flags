@@ -5,7 +5,9 @@ import { logFlagEvaluation } from './lib/logging';
 import { getOptionLabel, normalizeOptions } from './lib/normalize-options';
 import { setSpanAttribute, trace } from './lib/tracing';
 import { getPrecomputed } from './precompute';
+import { isSource, type Source } from './source';
 import type {
+  Adapter,
   Decide,
   FlagDeclaration,
   FlagDefinitionsType,
@@ -88,13 +90,19 @@ export function flag<
 >(
   definition: FlagDeclaration<ValueType, EntitiesType>,
 ): Flag<ValueType, EntitiesType> {
+  const source = checkSource(definition);
   // Allow passing the adapter factory directly (`adapter: vercelAdapter`) as a
   // shorthand for calling it (`adapter: vercelAdapter()`). Resolve it once here
-  // so every consumer below works with a concrete Adapter instance.
-  const adapter =
-    typeof definition.adapter === 'function'
-      ? definition.adapter()
-      : definition.adapter;
+  // so every consumer below works with a concrete Adapter instance. A flag
+  // with a source uses the adapter of the source.
+  let adapter: Adapter<ValueType, EntitiesType> | undefined;
+  if (source) {
+    adapter = source.adapter;
+  } else if (typeof definition.adapter === 'function') {
+    adapter = definition.adapter();
+  } else {
+    adapter = definition.adapter;
+  }
   // Cast: spreading the discriminated union widens `decide`/`adapter` so TS no
   // longer sees the "decide or adapter is present" guarantee, but the original
   // `definition` upheld it and we only narrowed `adapter` to an instance.
@@ -104,7 +112,10 @@ export function flag<
   } as ResolvedFlagDeclaration<ValueType, EntitiesType>;
 
   const decide = getDecide<ValueType, EntitiesType>(resolvedDefinition);
-  const identify = getIdentify<ValueType, EntitiesType>(resolvedDefinition);
+  // A flag with a source gets its entities from the source, see `getRun`
+  const identify = source
+    ? undefined
+    : getIdentify<ValueType, EntitiesType>(resolvedDefinition);
   const run = getRun<ValueType, EntitiesType>(resolvedDefinition, decide);
   const origin = getOrigin(resolvedDefinition);
   const options = normalizeOptions<ValueType>(definition.options);
@@ -194,18 +205,45 @@ export function flag<
     attributes: { key: definition.key },
   });
   api.adapter = adapter;
+  api.source = source;
   api.config = definition.config;
 
   // Internal markers used by `evaluate()` to partition flags into adapter
   // groups. See `./evaluate.ts` for the symbol definitions.
+  // The flags of a source share its adapter, so they can be evaluated
+  // together also without an `adapterId`.
   (api as any)[BULK_IDENTIFY_REF] =
-    definition.identify ?? adapter?.identify ?? null;
+    source ?? definition.identify ?? adapter?.identify ?? null;
   (api as any)[BULKABLE] =
     !definition.decide &&
     !!adapter?.bulkDecide &&
-    adapter.adapterId !== undefined;
+    (source !== undefined || adapter.adapterId !== undefined);
 
   return api;
+}
+
+/**
+ * The source of a flag declaration, checked. A flag with a source has no
+ * adapter and no identify.
+ */
+function checkSource<ValueType, EntitiesType>(
+  definition: FlagDeclaration<ValueType, EntitiesType>,
+): Source<EntitiesType> | undefined {
+  const { key, source } = definition;
+  if (source === undefined) {
+    return undefined;
+  }
+  if (!isSource(source)) {
+    throw new TypeError(
+      `flags: The source of flag "${key}" is not a source. Create it with defineSource().`,
+    );
+  }
+  if (definition.adapter !== undefined || definition.identify !== undefined) {
+    throw new TypeError(
+      `flags: Flag "${key}" has a source, so it can not also have an adapter or identify. The source gives both.`,
+    );
+  }
+  return source as Source<EntitiesType>;
 }
 
 export type KeyedFlagDefinitionType = { key: string } & FlagDefinitionType;

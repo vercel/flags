@@ -226,6 +226,43 @@ export const showBanner = flag<boolean>({
 });
 ```
 
+## Sources
+
+A source combines an adapter with the function which creates the evaluation context for that adapter. Define the source in a module of its own, and pass it to each flag which it evaluates:
+
+```ts
+// sources/shop.ts
+import { defineSource } from 'flags';
+import { vercelAdapter } from '@flags-sdk/vercel';
+
+export const shop = defineSource({
+  adapter: vercelAdapter(),
+  getEvaluationContext: ({ request }) => ({
+    user: { id: request.cookies.get('user-id')?.value },
+  }),
+});
+```
+
+```ts
+// shop.flags.ts
+import { flag } from 'flags';
+import { shop } from './sources/shop';
+
+export const showBanner = flag({
+  key: 'show-banner',
+  source: shop,
+  defaultValue: false,
+});
+```
+
+- The SDK calls `getEvaluationContext({ request })` one time for each request and source. All flags of the source share the result, and the adapter receives it as `entities`.
+- `request` has the same shape in each framework: `headers`, `cookies`, and `url` (if the framework gives it).
+- Without `getEvaluationContext`, the evaluation context is `undefined`.
+- When `getEvaluationContext` throws, the flags of the source return their `defaultValue`. Overrides still apply.
+- `evaluate()` gives the flags of one source to `bulkDecide` of the adapter in one call.
+- A flag with a source has no `adapter` and no `identify`, because the source gives both. A `decide` function of the flag replaces the adapter of the source, and receives the evaluation context as `entities`.
+- A flags module exports only flags, so a source must be in a different module.
+
 ## Upgrading from v4
 
 - Import `flag`, `evaluate`, `dedupe`, `precompute`, `generatePermutations` and `getPrecomputed` from `flags`. `flags/next` and `flags/sveltekit` are removed.

@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import type { Source } from './source';
 import type { Adapter, FlagDeclaration, FlagOption, JsonValue } from './types';
 
 type NextApiRequestCookies = Partial<{
@@ -68,6 +69,10 @@ type FlagMeta<ValueType, EntitiesType> = {
    * it has already been called.
    */
   adapter?: Adapter<ValueType, EntitiesType>;
+  /**
+   * The source of the flag, if it has one. See `defineSource`.
+   */
+  source?: Source<EntitiesType>;
   /**
    * Flag-level configuration (e.g. `reportValue`).
    */

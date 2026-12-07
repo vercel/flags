@@ -7,6 +7,8 @@
  * flags.
  */
 
+import { isSource } from './source';
+
 /**
  * A flags module, e.g. `shop.flags.ts`, and its exports.
  */
@@ -277,6 +279,11 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
   assertOneFormat(modules);
   for (const module of modules) {
     for (const [name, value] of Object.entries(module.exports)) {
+      if (isSource(value)) {
+        throw new Error(
+          `flags: Export "${name}" of ${module.id} is a source. A flags module exports only flags, so define the source in another module and import it.`,
+        );
+      }
       if (!isExportedFlag(value)) {
         throw new Error(
           `flags: Export "${name}" of ${module.id} is not a flag. A flags module exports only flags.`,

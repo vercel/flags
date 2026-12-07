@@ -42,6 +42,13 @@ export {
 } from './precompute';
 export type { FlagsRequest, FlagsRequestInit } from './request';
 export {
+  defineSource,
+  type GetEvaluationContext,
+  type GetEvaluationContextParams,
+  type Source,
+  type SourceOptions,
+} from './source';
+export {
   HeadersAdapter,
   type ReadonlyHeaders,
 } from './spec-extension/adapters/headers';
