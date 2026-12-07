@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -222,6 +223,89 @@ describe('resolveFlagsFileTypeConflicts', () => {
       ['app.flags.d.ts'],
     );
     expect(git(dir, 'diff', '--name-only', '--diff-filter=U')).toBe('');
+  });
+
+  it('takes file names literally, also with the magic of Git pathspecs', () => {
+    // A declaration file named like an exclusion pathspec would make
+    // git add stage all other changes of the repository
+    const name = ':(exclude)evil';
+    const dir = repository({
+      'flags/sources/shop.ts': SOURCE,
+      'flags/sources/cms.ts': SOURCE,
+      'flags/sources/plain.ts': SOURCE,
+      [`${name}.flags`]: BASE,
+    });
+    git(dir, 'switch', '--quiet', '-c', 'other');
+    commit(dir, {
+      [`${name}.flags`]: `${BASE}\nflag b {\n  source: "plain"\n}\n`,
+    });
+    git(dir, 'switch', '--quiet', 'main');
+    commit(dir, {
+      [`${name}.flags`]:
+        'source shop\n\nflag z {\n  source: "cms"\n}\n\nflag a\n\n// The end of the flags of shop\n',
+    });
+    merge(dir, 'other');
+    // Unrelated changes which must stay out of the index
+    write(dir, {
+      'private.txt': 'secret',
+      'flags/sources/shop.ts': `${SOURCE}// changed\n`,
+    });
+
+    const result = resolveFlagsFileTypeConflicts({ projectDir: dir });
+
+    expect(result.resolved).toEqual([`${name}.flags.d.ts`]);
+    const staged = git(
+      dir,
+      '-c',
+      'core.quotepath=off',
+      'diff',
+      '--cached',
+      '--name-only',
+      '-z',
+    )
+      .split('\0')
+      .filter(Boolean);
+    expect(staged).not.toContain('private.txt');
+    expect(staged).not.toContain('flags/sources/shop.ts');
+    expect(git(dir, 'diff', '--name-only', '--diff-filter=U')).toBe('');
+  });
+
+  it('does not write through a symbolic link of a conflict', () => {
+    const outside = project({ 'target.txt': 'keep me\n' });
+    const target = join(outside, 'target.txt');
+    const dir = repository({
+      'flags/sources/shop.ts': SOURCE,
+      'app.flags': 'source shop\n\nflag a\n',
+    });
+    // One side turns the declaration file into a link to a file outside
+    git(dir, 'switch', '--quiet', '-c', 'other');
+    rmSync(join(dir, 'app.flags.d.ts'));
+    symlinkSync(target, join(dir, 'app.flags.d.ts'));
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '--quiet', '--no-verify', '-m', 'link');
+    // The other side changes the declaration file
+    git(dir, 'switch', '--quiet', 'main');
+    write(dir, {
+      'app.flags.d.ts': `${declarationOf(dir, 'app.flags')}// changed\n`,
+    });
+    git(dir, 'commit', '--quiet', '--no-verify', '-am', 'change');
+    merge(dir, 'other');
+    // Git also keeps one side of the type change as app.flags.d.ts~HEAD
+    expect(git(dir, 'diff', '--name-only', '--diff-filter=U')).toContain(
+      'app.flags.d.ts\n',
+    );
+
+    const result = resolveFlagsFileTypeConflicts({ projectDir: dir });
+
+    expect(result.resolved).toEqual([]);
+    expect(result.blocked).toEqual([
+      {
+        file: 'app.flags.d.ts',
+        reason:
+          'It or its flags file is not a regular file in the project, e.g. a symbolic link. Resolve the conflict by hand.',
+      },
+    ]);
+    expect(readFileSync(target, 'utf8')).toBe('keep me\n');
   });
 
   it('removes the declaration file of a flags file which the merge removed', () => {

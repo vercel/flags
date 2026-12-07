@@ -23,7 +23,7 @@
  * The source of a flag is the source module `flags/sources/<name>.ts` of
  * the project, or of its `src` directory.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import {
   SOURCE_DIRECTORIES,
@@ -36,6 +36,7 @@ import {
   parseFlagsFile,
   type Span,
 } from './document';
+import { kindOf, replaceFileSafely } from './safe-files';
 
 /**
  * The first line of a declaration file of a flags file. Only a file with
@@ -426,13 +427,17 @@ export function declarationFileOf(fileName: string): string {
 
 /**
  * Writes the declaration file of a flags file, if it changed. A file with
- * the same name which the SDK did not write stays as it is.
+ * the same name which the SDK did not write stays as it is, and so does a
+ * path which is not a regular file, e.g. a symbolic link.
  */
 export function writeFlagsFileDeclaration(
   fileName: string,
   declaration: string,
 ): void {
   const file = declarationFileOf(fileName);
+  if (kindOf(file) === 'other') {
+    return;
+  }
   let existing: string | undefined;
   try {
     existing = readFileSync(file, 'utf8');
@@ -445,7 +450,8 @@ export function writeFlagsFileDeclaration(
   if (existing !== undefined && !isGeneratedDeclaration(existing)) {
     return;
   }
-  writeFileSync(file, declaration);
+  // Next to the flags file, never through a link
+  replaceFileSafely(file, declaration, dirname(fileName));
 }
 
 /**
@@ -454,6 +460,9 @@ export function writeFlagsFileDeclaration(
  */
 export function removeFlagsFileDeclaration(fileName: string): void {
   const file = declarationFileOf(fileName);
+  if (kindOf(file) !== 'file') {
+    return;
+  }
   try {
     if (isGeneratedDeclaration(readFileSync(file, 'utf8'))) {
       rmSync(file, { force: true });
