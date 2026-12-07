@@ -49,13 +49,16 @@ export class RequestScope {
    * Without it, the SDK reads `FLAGS_SECRET`. A state never changes its
    * secret: each secret of a request has its own state, so that no value of
    * an override of one key is used with another key.
+   *
+   * Private, so that it is not in a log or a serialization of the state,
+   * e.g. `console.log(scope)` or `JSON.stringify(scope)`.
    */
-  readonly secret: string | undefined;
+  readonly #secret: string | undefined;
 
   constructor(key: object, request: FlagsRequest, secret?: string) {
     this.key = key;
     this.request = request;
-    this.secret = secret;
+    this.#secret = secret;
     this.identifyParams = {
       headers: request.headers,
       cookies: request.cookies,
@@ -67,7 +70,7 @@ export class RequestScope {
    * cookie, read one time for the request.
    */
   overrides(): Promise<Record<string, unknown> | null> {
-    this.#overrides ??= readOverrides(this.request, this.secret);
+    this.#overrides ??= readOverrides(this.request, this.#secret);
     return this.#overrides;
   }
 
