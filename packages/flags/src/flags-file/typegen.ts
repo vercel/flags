@@ -9,7 +9,7 @@
  * not necessary any more.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import {
   findFlagsFileDeclarations,
@@ -22,6 +22,7 @@ import {
   hasConflictMarkers,
   isGeneratedDeclaration,
 } from './compile';
+import { isInsideProject, kindOf, replaceFileSafely } from './safe-files';
 
 export interface TypegenOptions {
   /** The directory of the application */
@@ -90,6 +91,10 @@ export function generateFlagsFileTypes(options: TypegenOptions): TypegenResult {
       throw error;
     }
     const file = declarationFileOf(fileName);
+    // A symbolic link or another file type stays, and is never followed
+    if (kindOf(file) === 'other') {
+      continue;
+    }
     const existing = read(file);
     if (existing === declaration) {
       continue;
@@ -100,7 +105,7 @@ export function generateFlagsFileTypes(options: TypegenOptions): TypegenResult {
     }
     changed.push(toId(projectDir, file));
     if (!check) {
-      writeFileSync(file, declaration);
+      replaceFileSafely(file, declaration, projectDir);
     }
   }
 
@@ -138,8 +143,39 @@ export interface ResolveResult {
   }[];
 }
 
+/**
+ * Runs Git. Each path is literal (`--literal-pathspecs`), so that a file name
+ * from a merge, e.g. `:(exclude)x.flags.d.ts`, is never a pathspec with
+ * magic, which could select other files.
+ */
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' });
+  return execFileSync('git', ['--literal-pathspecs', ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, GIT_LITERAL_PATHSPECS: '1' },
+  });
+}
+
+/** The modes of the regular files of Git: a normal file, an executable */
+const REGULAR_MODES = new Set(['100644', '100755']);
+
+/**
+ * The modes of each unmerged path, from `git ls-files -u`: e.g. 120000 for a
+ * symbolic link on one side of the conflict.
+ */
+function unmergedModes(root: string): Map<string, Set<string>> {
+  const modes = new Map<string, Set<string>>();
+  for (const entry of git(root, ['ls-files', '-u', '-z']).split('\0')) {
+    // <mode> <object> <stage>\t<path>
+    const tab = entry.indexOf('\t');
+    if (tab === -1) {
+      continue;
+    }
+    const mode = entry.slice(0, entry.indexOf(' '));
+    const path = entry.slice(tab + 1);
+    modes.set(path, new Set([...(modes.get(path) ?? []), mode]));
+  }
+  return modes;
 }
 
 /**
@@ -157,11 +193,8 @@ export function resolveFlagsFileTypeConflicts(options: {
 }): ResolveResult {
   const { projectDir } = options;
   const root = git(projectDir, ['rev-parse', '--show-toplevel']).trim();
-  const unmerged = new Set(
-    git(root, ['diff', '--name-only', '--diff-filter=U', '-z'])
-      .split('\0')
-      .filter(Boolean),
-  );
+  const modes = unmergedModes(root);
+  const unmerged = new Set(modes.keys());
 
   const resolved: string[] = [];
   const removed: string[] = [];
@@ -178,6 +211,25 @@ export function resolveFlagsFileTypeConflicts(options: {
     const flagsPath = path.slice(0, -'.d.ts'.length);
     const fileName = join(root, flagsPath);
     const flagsId = toId(projectDir, fileName);
+
+    // Only regular files: a conflict with a symbolic link or a submodule, or
+    // a path through a linked directory, is resolved by hand
+    const notRegular = [...(modes.get(path) ?? [])].some(
+      (mode) => !REGULAR_MODES.has(mode),
+    );
+    if (
+      notRegular ||
+      kindOf(file) === 'other' ||
+      kindOf(fileName) === 'other' ||
+      !isInsideProject(file, projectDir)
+    ) {
+      blocked.push({
+        file: id,
+        reason:
+          'It or its flags file is not a regular file in the project, e.g. a symbolic link. Resolve the conflict by hand.',
+      });
+      continue;
+    }
 
     if (!existsSync(fileName)) {
       // The flags file is gone, so its declaration file goes too
@@ -205,8 +257,16 @@ export function resolveFlagsFileTypeConflicts(options: {
       throw error;
     }
     // Written also over the conflict markers, which isGeneratedDeclaration
-    // can not always tell from a file of the application
-    writeFileSync(file, declaration);
+    // can not always tell from a file of the application. Through a rename,
+    // never through a link.
+    if (!replaceFileSafely(file, declaration, projectDir)) {
+      blocked.push({
+        file: id,
+        reason:
+          'It is not a regular file in the project. Resolve the conflict by hand.',
+      });
+      continue;
+    }
     git(root, ['add', '--', path]);
     resolved.push(id);
   }

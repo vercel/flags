@@ -1,10 +1,12 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -403,6 +405,21 @@ export async function page() {
 
     removeFlagsFileDeclaration(fileName);
     expect(existsSync(join(dir, 'shop.flags.d.ts'))).toBe(false);
+  });
+
+  it('does not write through or remove a symbolic link', () => {
+    const outside = project({ 'target.txt': `${DECLARATION_HEADER}\n` });
+    const dir = project({});
+    const fileName = join(dir, 'shop.flags');
+    symlinkSync(join(outside, 'target.txt'), join(dir, 'shop.flags.d.ts'));
+
+    writeFlagsFileDeclaration(fileName, `${DECLARATION_HEADER} new\n`);
+    removeFlagsFileDeclaration(fileName);
+
+    expect(readFileSync(join(outside, 'target.txt'), 'utf8')).toBe(
+      `${DECLARATION_HEADER}\n`,
+    );
+    expect(lstatSync(join(dir, 'shop.flags.d.ts')).isSymbolicLink()).toBe(true);
   });
 
   it('does not replace or remove a file which the SDK did not write', () => {
