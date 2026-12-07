@@ -81,32 +81,36 @@ export function createHandle({
       });
     }
 
-    // The flags which the request evaluates get its state from the runtime
-    return runtime.onInvoke(event.request, () =>
-      resolve(event, {
-        transformPageChunk: async ({ html }) => {
-          // SvelteKit renders the response outside of getRequestEvent(), so
-          // the request of the event identifies it
-          const values = await getEvaluatedFlagValues(event.request);
-          if (Object.keys(values).length === 0) {
-            return html;
-          }
-          // The values of the flags which the page used, for the Vercel
-          // Toolbar. The client is never aware of them.
-          const encrypted = await encryptFlagValues(
-            values as FlagValuesType,
-            await secretOf(secret),
-          ).catch(() => '');
-          // Empty without a secret and without the public key of Vercel
-          if (!encrypted) {
-            return html;
-          }
-          return html.replace(
-            '</body>',
-            `<script type="application/json" data-flag-values>${safeJsonStringify(encrypted)}</script></body>`,
-          );
-        },
-      }),
+    // The flags which the request evaluates get its state from the runtime,
+    // with the secret of the hook for their overrides, before FLAGS_SECRET
+    return runtime.onInvoke(
+      event.request,
+      () =>
+        resolve(event, {
+          transformPageChunk: async ({ html }) => {
+            // SvelteKit renders the response outside of getRequestEvent(), so
+            // the request of the event identifies it
+            const values = await getEvaluatedFlagValues(event.request);
+            if (Object.keys(values).length === 0) {
+              return html;
+            }
+            // The values of the flags which the page used, for the Vercel
+            // Toolbar. The client is never aware of them.
+            const encrypted = await encryptFlagValues(
+              values as FlagValuesType,
+              await secretOf(secret),
+            ).catch(() => '');
+            // Empty without a secret and without the public key of Vercel
+            if (!encrypted) {
+              return html;
+            }
+            return html.replace(
+              '</body>',
+              `<script type="application/json" data-flag-values>${safeJsonStringify(encrypted)}</script></body>`,
+            );
+          },
+        }),
+      { secret },
     );
   };
 }

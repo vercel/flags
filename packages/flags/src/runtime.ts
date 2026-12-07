@@ -57,8 +57,30 @@ export class RequestScope {
    * cookie, read one time for the request.
    */
   overrides(): Promise<Record<string, unknown> | null> {
-    this.#overrides ??= readOverrides(this.request);
+    this.#overrides ??= readOverrides(this.request, this.#secret);
     return this.#overrides;
+  }
+
+  /**
+   * The secret for the overrides of this request, e.g. of
+   * `createHandle({ secret })` of SvelteKit. It comes before `FLAGS_SECRET`.
+   * Without it, the SDK reads `FLAGS_SECRET`.
+   */
+  #secret: string | undefined;
+
+  get secret(): string | undefined {
+    return this.#secret;
+  }
+
+  /**
+   * Sets the secret for the overrides. If the overrides were read with
+   * another secret, they are read again.
+   */
+  setSecret(secret: string): void {
+    if (secret !== this.#secret) {
+      this.#secret = secret;
+      this.#overrides = undefined;
+    }
   }
 
   /**
@@ -119,6 +141,7 @@ export class RequestScope {
 
 function readOverrides(
   request: FlagsRequest,
+  secret: string | undefined,
 ): Promise<Record<string, unknown> | null> {
   // flag-overrides, or else vercel-flag-overrides, the cookie of v4
   const cookie = findOverridesToken(request.cookies);
@@ -126,7 +149,19 @@ function readOverrides(
     return Promise.resolve(null);
   }
   // The secret can come from the environment of the framework
-  return loadFrameworkEnv().then(() => getOverrides(cookie));
+  return loadFrameworkEnv().then(() => getOverrides(cookie, secret));
+}
+
+/**
+ * The options of `runtime.onInvoke`.
+ */
+export interface OnInvokeOptions {
+  /**
+   * The secret of the application for the override cookies of this request,
+   * e.g. the `secret` of `createHandle` of SvelteKit. It comes before
+   * `FLAGS_SECRET`: a cookie for another key is not accepted.
+   */
+  readonly secret?: string;
 }
 
 /**
@@ -166,8 +201,13 @@ class RuntimeImpl {
   onInvoke<T>(
     request: FlagsRequestInit,
     next: () => T | Promise<T>,
+    options: OnInvokeOptions = {},
   ): Promise<T> {
-    return this.#storage.run(this.scopeOf(request), async () => next());
+    const scope = this.scopeOf(request);
+    if (options.secret) {
+      scope.setSecret(options.secret);
+    }
+    return this.#storage.run(scope, async () => next());
   }
 
   /**

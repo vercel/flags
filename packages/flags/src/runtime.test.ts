@@ -174,3 +174,40 @@ describe('createFlagsRequest', () => {
     ).toBe('/x');
   });
 });
+
+describe('the secret of runtime.onInvoke', () => {
+  const environmentSecret = 'A'.repeat(43);
+
+  it('checks the overrides with the secret of the call, before FLAGS_SECRET', async () => {
+    vi.stubEnv('FLAGS_SECRET', environmentSecret);
+    const sale = flag<boolean>({ key: 'sale', decide: () => false });
+    const valueWith = async (key: string, options = { secret }) => {
+      const cookie = await encryptOverrides({ sale: true }, key);
+      return runtime.onInvoke(
+        requestWith({ cookie: `flag-overrides=${cookie}` }),
+        () => sale(),
+        options,
+      );
+    };
+
+    await expect(valueWith(environmentSecret)).resolves.toBe(false);
+    await expect(valueWith(secret)).resolves.toBe(true);
+    // Without a secret of the call, FLAGS_SECRET counts
+    await expect(valueWith(environmentSecret, {} as never)).resolves.toBe(true);
+  });
+
+  it('reads the overrides again for a new secret of the same request', async () => {
+    vi.stubEnv('FLAGS_SECRET', environmentSecret);
+    const sale = flag<boolean>({ key: 'sale-2', decide: () => false });
+    const cookie = await encryptOverrides({ 'sale-2': true }, secret);
+    const request = requestWith({ cookie: `flag-overrides=${cookie}` });
+
+    // The state of the request was read before, with FLAGS_SECRET
+    await expect(runtime.onInvoke(request, () => sale())).resolves.toBe(false);
+    await expect(
+      runtime.onInvoke(request, () => sale.run({ identify: { n: 1 } }), {
+        secret,
+      }),
+    ).resolves.toBe(true);
+  });
+});
