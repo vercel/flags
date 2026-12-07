@@ -44,11 +44,15 @@ const adapterInitializationCache = new WeakMap<object, Promise<void>>();
  * Pages Router request are a plain object, so the SDK reads the `Cookie`
  * header.
  */
-function scopeOf(request: { readonly headers: unknown } | undefined) {
+function scopeOf(
+  request: { readonly headers: unknown } | undefined,
+  secret?: string,
+) {
   return runtime.currentScope(
     request
       ? ({ headers: request.headers } as Parameters<typeof runtime.scopeOf>[0])
       : undefined,
+    secret,
   );
 }
 
@@ -61,11 +65,14 @@ function scopeOf(request: { readonly headers: unknown } | undefined) {
  * @param request - The request, e.g. where the framework gives no current
  * request any more, as SvelteKit while it renders the response. Without
  * it, the current request of the framework.
+ * @param options - `secret`: the secret of `runtime.onInvoke` for the
+ * request, e.g. of `createHandle`, whose state has the values.
  */
-export async function getEvaluatedFlagValues(request?: {
-  readonly headers: unknown;
-}): Promise<Record<string, unknown>> {
-  return (await scopeOf(request)).evaluatedValues();
+export async function getEvaluatedFlagValues(
+  request?: { readonly headers: unknown },
+  options: { readonly secret?: string } = {},
+): Promise<Record<string, unknown>> {
+  return (await scopeOf(request, options.secret)).evaluatedValues();
 }
 
 async function ensureAdapterInitialized(
