@@ -48,6 +48,26 @@
       "isIgnored": true
     },
     {
+      "label": "Provider templates use the published flags v4 SDK",
+      "packages": ["flags-sdk-*"],
+      "dependencies": ["flags"],
+      "dependencyTypes": ["prod"],
+      "pinVersion": "npm:flags@^4.6.1"
+    },
+    {
+      "label": "Docs, playground and examples use the published flags v4 SDK",
+      "packages": [
+        "docs",
+        "playground",
+        "shirt-shop",
+        "snippets",
+        "svelte-example"
+      ],
+      "dependencies": ["flags"],
+      "dependencyTypes": ["prod"],
+      "pinVersion": "npm:flags@^4.5.1"
+    },
+    {
       "label": "Provider templates must remain installable outside this workspace",
       "packages": [
         "flags-sdk-flagsmith",
