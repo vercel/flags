@@ -257,8 +257,14 @@ describe('the path of a flags file in the generated code', () => {
       projectDir: dir,
     });
 
+    const { code: commonJs } = compileFlagsFile('source shop\n\nflag a\n', {
+      fileName,
+      projectDir: dir,
+      format: 'commonjs',
+    });
+
     // The comment stays one line, and no line starts with the payload
-    for (const output of [code, declaration]) {
+    for (const output of [code, declaration, commonJs]) {
       expect(output).toContain('globalThis.__flagsInjected');
       expect(
         lines(output).some((line) =>
