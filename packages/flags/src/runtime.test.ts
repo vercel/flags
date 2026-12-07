@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dedupe } from './dedupe';
 import { evaluate, getEvaluatedFlagValues } from './evaluate';
@@ -236,5 +237,14 @@ describe('the secret of runtime.onInvoke', () => {
     pending[1]?.(false);
     await expect(before).resolves.toBe(true);
     await expect(other).resolves.toBe(false);
+  });
+
+  it('keeps the secret out of a log or a serialization of the state', () => {
+    const scope = runtime.scopeOf(requestWith(), secret);
+
+    expect(JSON.stringify(scope)).not.toContain(secret);
+    // A public property would be on the top level of the state
+    expect(inspect(scope, { depth: 0 })).not.toContain(secret);
+    expect(Object.values(scope)).not.toContain(secret);
   });
 });
