@@ -1,5 +1,10 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { createAccessProof, decryptFlagValues, flag } from 'flags';
+import {
+  createAccessProof,
+  decryptFlagValues,
+  encryptOverrides,
+  flag,
+} from 'flags';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as svelteKit from '$app/server';
 import { createHandle } from '.';
@@ -119,5 +124,60 @@ describe('createHandle', () => {
     );
 
     expect(value).toBe('shop.example');
+  });
+
+  it('uses no value which an earlier handler accepted with FLAGS_SECRET', async () => {
+    const environmentSecret = 'A'.repeat(43);
+    vi.stubEnv('FLAGS_SECRET', environmentSecret);
+    const sale = flag<boolean>({ key: 'early-sale', decide: () => false });
+    const cookie = await encryptOverrides(
+      { 'early-sale': true },
+      environmentSecret,
+    );
+    const url = 'https://shop.example/';
+    const request = new Request(url, {
+      headers: { cookie: `flag-overrides=${cookie}` },
+    });
+    const event = { request, url: new URL(url), params: {} } as RequestEvent;
+    getRequestEvent.mockReturnValue({ request, url: event.url } as never);
+
+    // E.g. a handle hook before createHandle, with getRequestEvent()
+    await expect(sale()).resolves.toBe(true);
+
+    let inHook: boolean | undefined;
+    await createHandle({ secret, flags: { summerSale } })({
+      event,
+      resolve: async () => {
+        inHook = await sale();
+        return new Response('page');
+      },
+    });
+
+    // The same flag with the same entities, with the secret of the hook
+    expect(inHook).toBe(false);
+  });
+
+  it('checks the override cookie with its secret, not with another FLAGS_SECRET', async () => {
+    // FLAGS_SECRET of the environment is another key than the one of the hook
+    const environmentSecret = 'A'.repeat(43);
+    vi.stubEnv('FLAGS_SECRET', environmentSecret);
+    const sale = flag<boolean>({ key: 'sale', decide: () => false });
+    const valueWith = async (key: string) => {
+      const cookie = await encryptOverrides({ sale: true }, key);
+      let value: boolean | undefined;
+      await render(
+        'https://shop.example/',
+        async () => {
+          value = await sale();
+        },
+        { cookie: `flag-overrides=${cookie}` },
+      );
+      return value;
+    };
+
+    // A cookie for the key of the environment is not accepted
+    await expect(valueWith(environmentSecret)).resolves.toBe(false);
+    // A cookie for the secret of the hook is
+    await expect(valueWith(secret)).resolves.toBe(true);
   });
 });
