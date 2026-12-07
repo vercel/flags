@@ -325,10 +325,10 @@ describe('flag with a source', () => {
 
   it('throws if the source is not a source', () => {
     expect(() =>
-      // @ts-expect-error not a source
-      flag({ key: 'a', source: { adapter: adapterWith({}) } }),
+      // @ts-expect-error not a source: no adapter
+      flag({ key: 'a', source: { getEvaluationContext: () => undefined } }),
     ).toThrow(
-      'flags: The source of flag "a" is not a source. Create it with defineSource().',
+      `flags: The source of flag "a" is not a source. Pass a source module, e.g. import * as shop from './flags/sources/shop', or a source of defineSource().`,
     );
   });
 
@@ -454,7 +454,7 @@ describe('the manifest', () => {
     expect(() =>
       createManifest([{ id: 'shop.flags.ts', exports: { source } }]),
     ).toThrow(
-      'flags: Export "source" of shop.flags.ts is a source. A flags module exports only flags, so define the source in another module and import it.',
+      'flags: Export "source" of shop.flags.ts is a source. A flags module exports only flags, so put the source into flags/sources/<name>.ts and import it.',
     );
   });
 

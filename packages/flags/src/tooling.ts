@@ -17,3 +17,4 @@ export {
   isFlagsModuleName,
   watchFlagsModules,
 } from './lib/find-flags-modules';
+export { isSourceModuleId, sourceNameOf } from './lib/source-modules';

@@ -10,7 +10,7 @@ import { logFlagEvaluation } from './lib/logging';
 import { getOptionLabel, normalizeOptions } from './lib/normalize-options';
 import { setSpanAttribute, trace } from './lib/tracing';
 import { getPrecomputed } from './precompute';
-import { isSource, type Source } from './source';
+import { type Source, sourceOf } from './source';
 import type {
   Adapter,
   Decide,
@@ -115,6 +115,8 @@ export function flag<
   const resolvedDefinition = {
     ...definition,
     adapter,
+    // A source module becomes its source
+    source,
   } as ResolvedFlagDeclaration<ValueType, EntitiesType>;
 
   const decide = getDecide<ValueType, EntitiesType>(resolvedDefinition);
@@ -242,13 +244,14 @@ export function flag<
 function checkSource<ValueType, EntitiesType, InputType>(
   definition: FlagDeclaration<ValueType, EntitiesType, InputType>,
 ): Source<EntitiesType, InputType> | undefined {
-  const { key, source } = definition;
-  if (source === undefined) {
+  const { key } = definition;
+  if (definition.source === undefined) {
     return undefined;
   }
-  if (!isSource(source)) {
+  const source = sourceOf(definition.source);
+  if (!source) {
     throw new TypeError(
-      `flags: The source of flag "${key}" is not a source. Create it with defineSource().`,
+      `flags: The source of flag "${key}" is not a source. Pass a source module, e.g. import * as shop from './flags/sources/shop', or a source of defineSource().`,
     );
   }
   if (definition.adapter !== undefined || definition.identify !== undefined) {

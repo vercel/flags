@@ -96,6 +96,21 @@ export interface Source<EvaluationContext = any, Input = undefined> {
 export type AnySource = Source<any, any>;
 
 /**
+ * A source module, e.g. `flags/sources/shop.ts`: it exports the `adapter`
+ * and, if necessary, `getEvaluationContext`. A flag gets the module
+ * namespace as its source:
+ *
+ * ```ts
+ * import * as shop from './flags/sources/shop';
+ *
+ * export const showBanner = flag({ key: 'show-banner', source: shop });
+ * ```
+ */
+export type SourceModule<EvaluationContext = any, Input = undefined> = Readonly<
+  SourceOptions<EvaluationContext, Input>
+>;
+
+/**
  * Defines a source: the adapter which evaluates its flags, and the function
  * which creates the evaluation context for that adapter.
  *
@@ -161,6 +176,62 @@ export function isSource(value: unknown): value is AnySource {
     value !== null &&
     (value as Record<symbol, unknown>)[SOURCE] === true
   );
+}
+
+/**
+ * Whether a value has the shape of a source module: an object with an
+ * `adapter`.
+ */
+function isSourceModule(value: unknown): value is SourceModule<any, any> {
+  return typeof value === 'object' && value !== null && 'adapter' in value;
+}
+
+// The source of each source module, by its adapter and its
+// getEvaluationContext. By the exports and not by the module namespace,
+// because a bundler can wrap the namespace in a new object. Shared by all
+// copies of the package in one process.
+const sourcesKey = Symbol.for('flags.v5.sourceModules');
+const sourcesStore = globalThis as unknown as Record<
+  symbol,
+  WeakMap<object, Map<unknown, AnySource>> | undefined
+>;
+sourcesStore[sourcesKey] ??= new WeakMap();
+const sourcesOfModules = sourcesStore[sourcesKey];
+
+/**
+ * The source of a value: a source of `defineSource`, or the source of a
+ * source module, which is the same object for the same exports. Returns
+ * `undefined` for other values, and throws if a source module is not valid.
+ *
+ * @internal
+ */
+export function sourceOf(value: unknown): AnySource | undefined {
+  if (isSource(value)) {
+    return value;
+  }
+  if (!isSourceModule(value)) {
+    return undefined;
+  }
+  const { adapter, getEvaluationContext } = value;
+  if (
+    (typeof adapter !== 'object' && typeof adapter !== 'function') ||
+    adapter === null
+  ) {
+    throw new TypeError(
+      'flags: The export "adapter" of a source module must be an adapter.',
+    );
+  }
+  let byContext = sourcesOfModules.get(adapter);
+  if (!byContext) {
+    byContext = new Map();
+    sourcesOfModules.set(adapter, byContext);
+  }
+  let source = byContext.get(getEvaluationContext);
+  if (!source) {
+    source = defineSource({ adapter, getEvaluationContext });
+    byContext.set(getEvaluationContext, source);
+  }
+  return source;
 }
 
 /**

@@ -7,7 +7,12 @@
  * flags.
  */
 
-import { isSource } from './source';
+import {
+  isSourceModuleId,
+  SOURCE_MODULE_EXPORTS,
+  sourceNameOf,
+} from './lib/source-modules';
+import { type AnySource, isSource, sourceOf } from './source';
 
 /**
  * A flags module, e.g. `shop.flags.ts`, and its exports.
@@ -73,18 +78,33 @@ export interface FlagManifestDefinition {
    */
   readonly declaredInCode: true;
   /**
+   * The name of the source of the flag in `sources`, if the flag has the
+   * source of a source module.
+   */
+  readonly source?: string;
+  /**
    * The exports which declare the flag. Usually one.
    */
   readonly declarations: readonly FlagDeclaration[];
 }
 
+/**
+ * A source of the flags: a source module, e.g. `flags/sources/shop.ts`.
+ */
+export interface FlagManifestSource {
+  /**
+   * The path of the source module, relative to the project.
+   */
+  readonly module: string;
+}
+
 export interface FlagsManifest {
   readonly version: 1;
   /**
-   * The sources of the flags, by an id. Always empty for now: a later
-   * version of the SDK adds the sources of the flags.
+   * The sources, by their names: the names of the source modules, e.g.
+   * `shop` for `flags/sources/shop.ts`. In the order of the names.
    */
-  readonly sources: Readonly<Record<string, never>>;
+  readonly sources: Readonly<Record<string, FlagManifestSource>>;
   /**
    * The flags, by key, in the order of their keys.
    */
@@ -99,6 +119,7 @@ interface ExportedFlag {
   readonly options?: unknown;
   readonly defaultValue?: unknown;
   readonly description?: unknown;
+  readonly source?: unknown;
 }
 
 /**
@@ -253,13 +274,79 @@ function assertOneFormat(modules: readonly FlagsModule[]): void {
 }
 
 /**
+ * The sources of the source modules, by their names. Throws if a source
+ * module is not valid, or if two source modules have the same name.
+ */
+/**
+ * Throws if another source module gives the same source. The SDK keys a
+ * source by its exports, not by its file, because a bundler can wrap the
+ * namespace of a module in a new object. Two source modules with the same
+ * exports, e.g. the same shared adapter and no getEvaluationContext, are
+ * thus one source, and the manifest can not tell to which of the two names
+ * a flag belongs.
+ */
+function assertDistinctSource(
+  sources: ReadonlyMap<string, { id: string; source: AnySource }>,
+  name: string,
+  id: string,
+  source: AnySource,
+): void {
+  for (const [otherName, other] of sources) {
+    if (other.source === source) {
+      throw new Error(
+        `flags: ${other.id} and ${id} have the same exports, so they are one source, and the manifest can not tell which flags belong to "${otherName}" and which to "${name}". Keep one of them, or give each its own exports, e.g. its own getEvaluationContext.`,
+      );
+    }
+  }
+}
+
+function sourcesOf(modules: readonly FlagsModule[]): Map<
+  string,
+  {
+    id: string;
+    source: AnySource;
+  }
+> {
+  const sources = new Map<string, { id: string; source: AnySource }>();
+  for (const module of modules) {
+    const name = sourceNameOf(module.id) as string;
+    const other = sources.get(name);
+    if (other) {
+      throw new Error(
+        `flags: ${other.id} and ${module.id} are the same source "${name}". Keep one of them.`,
+      );
+    }
+    for (const exported of Object.keys(module.exports)) {
+      if (!SOURCE_MODULE_EXPORTS.includes(exported)) {
+        throw new Error(
+          `flags: Export "${exported}" of ${module.id} is not allowed. A source module exports only adapter and getEvaluationContext.`,
+        );
+      }
+    }
+    if (module.exports.adapter === undefined) {
+      throw new Error(
+        `flags: The source module ${module.id} must export its adapter, e.g. export const adapter = vercelAdapter();`,
+      );
+    }
+    const source = sourceOf(module.exports) as AnySource;
+    assertDistinctSource(sources, name, module.id, source);
+    sources.set(name, { id: module.id, source });
+  }
+  return sources;
+}
+
+/**
  * Creates the manifest from the exports of the flags modules
- * (`*.flags.ts`, `*.flags.js`, …).
+ * (`*.flags.ts`, `*.flags.js`, …) and of the source modules
+ * (`flags/sources/<name>.ts`). The id of a module tells which kind it is.
  *
  * Throws if an export is not a flag, because a flags module exports only
  * flags. Two exports with the same key must declare the same flag. Throws
  * if a flags module has two formats, e.g. `shop.flags.ts` and
  * `shop.flags.js`: both are the module `./shop.flags`.
+ *
+ * A source module exports only `adapter` and `getEvaluationContext`. A flag
+ * whose source is a source module gets the name of the source.
  *
  * @example
  * ```ts
@@ -276,12 +363,17 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
       declarations: FlagDeclaration[];
     }
   >();
-  assertOneFormat(modules);
-  for (const module of modules) {
+  const flagsModules = modules.filter(({ id }) => !isSourceModuleId(id));
+  const sources = sourcesOf(modules.filter(({ id }) => isSourceModuleId(id)));
+  const namesOfSources = new Map(
+    [...sources].map(([name, { source }]) => [source, name]),
+  );
+  assertOneFormat(flagsModules);
+  for (const module of flagsModules) {
     for (const [name, value] of Object.entries(module.exports)) {
       if (isSource(value)) {
         throw new Error(
-          `flags: Export "${name}" of ${module.id} is a source. A flags module exports only flags, so define the source in another module and import it.`,
+          `flags: Export "${name}" of ${module.id} is a source. A flags module exports only flags, so put the source into flags/sources/<name>.ts and import it.`,
         );
       }
       if (!isExportedFlag(value)) {
@@ -290,7 +382,14 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
         );
       }
       const where = `flag "${value.key}" (export "${name}" of ${module.id})`;
-      const definition = definitionOf(value, where);
+      const sourceName =
+        value.source === undefined
+          ? undefined
+          : namesOfSources.get(value.source as AnySource);
+      const definition = {
+        ...definitionOf(value, where),
+        ...(sourceName === undefined ? {} : { source: sourceName }),
+      };
       const declaration = { module: module.id, export: name };
       const existing = found.get(value.key);
       if (!existing) {
@@ -317,7 +416,12 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
         { ...definition, declarations },
       ]),
   );
-  return { version: 1, sources: {}, definitions };
+  const manifestSources = Object.fromEntries(
+    [...sources]
+      .sort(([a], [b]) => compare(a, b))
+      .map(([name, { id }]) => [name, { module: id }]),
+  );
+  return { version: 1, sources: manifestSources, definitions };
 }
 
 const flagTypes = ['boolean', 'string', 'number', 'object'];
@@ -347,6 +451,11 @@ export function validateFlagsManifest(value: unknown): FlagsManifest {
   if (!isRecord(value.definitions)) {
     return fail('definitions is missing.');
   }
+  for (const [name, source] of Object.entries(value.sources)) {
+    if (!isRecord(source) || typeof source.module !== 'string') {
+      fail(`source "${name}" has no module.`);
+    }
+  }
   const keys = Object.keys(value.definitions);
   if (keys.some((key, i) => i > 0 && (keys[i - 1] as string) > key)) {
     fail('the definitions are not sorted by key.');
@@ -363,6 +472,13 @@ export function validateFlagsManifest(value: unknown): FlagsManifest {
     }
     if (definition.declaredInCode !== true) {
       fail(`flag "${key}" must have declaredInCode: true.`);
+    }
+    if (
+      definition.source !== undefined &&
+      (typeof definition.source !== 'string' ||
+        !Object.hasOwn(value.sources, definition.source))
+    ) {
+      fail(`flag "${key}" refers to a source which is not known.`);
     }
     if (
       !Array.isArray(definition.declarations) ||
