@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Auth } from '../controller/auth';
 
@@ -205,6 +208,109 @@ describe('readBundledDefinitions', () => {
 
       await expect(readBundledDefinitions(oidcAuth)).resolves.toEqual({
         definitions: fromModule,
+        state: 'ok',
+      });
+    });
+  });
+
+  describe('with VERCEL_SNAPSHOTS_DIR', () => {
+    const snapshot = {
+      projectId: 'prj_test',
+      environment: 'production',
+      definitions: { snapshot: true },
+      configUpdatedAt: 3,
+      digest: 'snapshot',
+      revision: 3,
+    };
+    const fromModule = { ...snapshot, definitions: { snapshot: false } };
+    const oidcAuth: Auth = {
+      resolveToken: () => Promise.resolve('token'),
+      getStaticBundledDefinitionsLookup: () => undefined,
+      resolveBundledDefinitionsLookup: () =>
+        Promise.resolve({ type: 'project-id', projectId: 'prj_test' }),
+    };
+    let dir: string;
+
+    function writeSnapshot(key: string, content: unknown): void {
+      mkdirSync(join(dir, 'vercel-flags'), { recursive: true });
+      writeFileSync(
+        join(dir, 'vercel-flags', `${key}.json`),
+        JSON.stringify(content),
+      );
+    }
+
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'flags-snapshots-'));
+      process.env.VERCEL_SNAPSHOTS_DIR = dir;
+    });
+
+    afterEach(() => {
+      rmSync(dir, { recursive: true, force: true });
+      Reflect.deleteProperty(globalThis, Symbol.for('@vercel/flags-context'));
+    });
+
+    it('reads the snapshot by project id before the module', async () => {
+      writeSnapshot('prj_test', snapshot);
+      const moduleGet = vi.fn(() => fromModule);
+      vi.doMock('@vercel/flags-definitions', () => ({ get: moduleGet }));
+
+      const { readBundledDefinitions } = await import(
+        './read-bundled-definitions'
+      );
+
+      await expect(readBundledDefinitions(oidcAuth)).resolves.toEqual({
+        definitions: snapshot,
+        state: 'ok',
+      });
+      expect(moduleGet).not.toHaveBeenCalled();
+    });
+
+    it('reads the snapshot by the hashed SDK key', async () => {
+      writeSnapshot(
+        createHash('sha256').update('test-id').digest('hex'),
+        snapshot,
+      );
+
+      const { readBundledDefinitions } = await import(
+        './read-bundled-definitions'
+      );
+
+      await expect(readBundledDefinitions(auth)).resolves.toEqual({
+        definitions: snapshot,
+        state: 'ok',
+      });
+    });
+
+    it('falls back to the module when there is no snapshot', async () => {
+      const moduleGet = vi.fn((key: string) =>
+        key === 'prj_test' ? fromModule : null,
+      );
+      vi.doMock('@vercel/flags-definitions', () => ({ get: moduleGet }));
+
+      const { readBundledDefinitions } = await import(
+        './read-bundled-definitions'
+      );
+
+      await expect(readBundledDefinitions(oidcAuth)).resolves.toEqual({
+        definitions: fromModule,
+        state: 'ok',
+      });
+    });
+
+    it('prefers the datafile embedded in the function', async () => {
+      writeSnapshot('prj_test', snapshot);
+      const embedded = { ...snapshot, definitions: { embedded: true } };
+      Object.defineProperty(globalThis, Symbol.for('@vercel/flags-context'), {
+        value: { getBundledDefinitions: () => embedded },
+        configurable: true,
+      });
+
+      const { readBundledDefinitions } = await import(
+        './read-bundled-definitions'
+      );
+
+      await expect(readBundledDefinitions(oidcAuth)).resolves.toEqual({
+        definitions: embedded,
         state: 'ok',
       });
     });
