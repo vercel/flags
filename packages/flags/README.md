@@ -371,7 +371,7 @@ node --import flags/register scripts/generate.ts
 tsx --import flags/register scripts/generate.ts
 ```
 
-- It works for `import` and for `require()`. The module of a flags file is an ES module in a package with `"type": "module"`, else CommonJS, as for a `.js` file.
+- It works for `import` and for `require()`, in ES module and in CommonJS packages. `import` gets an ES module. `require()` gets a CommonJS module with the same exports in the same order (by name, as in the namespace of an ES module) and with `__esModule`, so that `import * as flags` gives the same object as with a bundler, e.g. for `Object.values(flags)` in precompute.
 - It also works when the source modules are CommonJS, e.g. when `tsx` compiles them to CommonJS in a package without `"type": "module"`.
 - It writes the declaration file of a flags file when it loads it, if the file changed.
 - Add `--import flags/register` to each script of `package.json` which loads a flags file, also through other modules.

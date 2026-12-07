@@ -149,31 +149,42 @@ export declare const theme: FlagOfSource<typeof source_0, Record<string, unknown
 `);
   });
 
-  it('compiles a flags file into a CommonJS module', () => {
-    const dir = project({
-      'flags/sources/shop.ts': SHOP_SOURCE,
-      'shop.flags': 'source shop\n\nflag a {\n  description: "A"\n}\n',
+  it('compiles a flags file into a CommonJS module like the ES module', () => {
+    const text =
+      'source shop\n\nflag zeta\n\nflag alpha {\n  description: "A"\n}\n\nflag Beta\n';
+    const dir = project({ 'flags/sources/shop.ts': SHOP_SOURCE });
+
+    const { code } = compileFlagsFile(text, {
+      fileName: join(dir, 'shop.flags'),
+      projectDir: dir,
+      format: 'commonjs',
     });
 
-    const { code } = compileFlagsFile(
-      'source shop\n\nflag a {\n  description: "A"\n}\n',
-      {
-        fileName: join(dir, 'shop.flags'),
-        projectDir: dir,
-        format: 'commonjs',
-      },
-    );
-
+    // __esModule, and the exports in the order of the names, as in the
+    // namespace of an ES module
     expect(code).toBe(`'use strict';
 // Compiled by the Flags SDK from shop.flags
+Object.defineProperty(exports, '__esModule', { value: true });
 const { flag } = require('flags');
 const source_0 = require("./flags/sources/shop.ts");
 
+exports.Beta = flag({ key: "Beta", source: source_0, type: "boolean" });
 /**
  * A
  */
-exports.a = flag({ key: "a", source: source_0, type: "boolean", description: "A" });
+exports.alpha = flag({ key: "alpha", source: source_0, type: "boolean", description: "A" });
+exports.zeta = flag({ key: "zeta", source: source_0, type: "boolean" });
 `);
+
+    // Run it: its exports have the keys of the namespace of the ES module
+    const exports: Record<string, unknown> = {};
+    const require = (id: string) =>
+      id === 'flags' ? { flag: (options: unknown) => options } : {};
+    new Function('exports', 'require', code)(exports, require);
+    const namespace = Object.keys({ zeta: 1, alpha: 2, Beta: 3 }).sort();
+    expect(Object.keys(exports)).toEqual(namespace);
+    expect(Object.keys(exports)).toEqual(['Beta', 'alpha', 'zeta']);
+    expect((exports as { __esModule?: unknown }).__esModule).toBe(true);
   });
 
   it('throws for a source without a source module', () => {
