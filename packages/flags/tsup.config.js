@@ -39,6 +39,8 @@ export default defineConfig({
     runtime: 'src/runtime-module.ts',
     manifest: 'src/manifest.ts',
     tooling: 'src/tooling.ts',
+    // The command `flags`, the bin of the package
+    cli: 'src/cli.ts',
   },
   ...defaultConfig,
 });
