@@ -251,8 +251,42 @@ function jsDocOf(flag: FlagsFileFlag): string {
   return `/**\n${body.join('\n')}\n */\n`;
 }
 
+/**
+ * A name for a binding of the generated code which no flag of the file and
+ * no other binding has, e.g. `_flag` in a file with a flag named `flag`.
+ * Adds the name to `taken`.
+ */
+function freeName(name: string, taken: Set<string>): string {
+  let free = name;
+  while (taken.has(free)) {
+    free = `_${free}`;
+  }
+  taken.add(free);
+  return free;
+}
+
+/** A property of a destructuring `require()`, e.g. `flag: _flag` */
+function requireSpecifier(name: string, binding: string): string {
+  if (binding === name) {
+    return name;
+  }
+  return `${name}: ${binding}`;
+}
+
+/** An import of `name` with the local name `binding`, e.g. `flag as _flag` */
+function importSpecifier(name: string, binding: string): string {
+  if (binding === name) {
+    return name;
+  }
+  return `${name} as ${binding}`;
+}
+
 /** The fields of `flag()` for one flag of a flags file, as JavaScript */
-function flagCall(flag: FlagsFileFlag, sourceBinding: string): string {
+function flagCall(
+  flag: FlagsFileFlag,
+  sourceBinding: string,
+  flagBinding: string,
+): string {
   const fields = [
     `key: ${JSON.stringify(flag.key)}`,
     `source: ${sourceBinding}`,
@@ -267,7 +301,7 @@ function flagCall(flag: FlagsFileFlag, sourceBinding: string): string {
   if (flag.options !== undefined) {
     fields.push(`options: ${JSON.stringify(flag.options)}`);
   }
-  return `flag({ ${fields.join(', ')} })`;
+  return `${flagBinding}({ ${fields.join(', ')} })`;
 }
 
 /** Where to show that a source is missing */
@@ -280,25 +314,32 @@ function sourceSpanOf(
 
 type SourceImport = { readonly file: string; readonly binding: string };
 
+/** The local names of the generated code */
+type Bindings = {
+  /** The local name of `flag` of the SDK */
+  readonly flag: string;
+  /** The source module of each source, by the name of the source */
+  readonly sources: ReadonlyMap<string, SourceImport>;
+};
+
 /** The module of a flags file as an ES module */
 function esModule(
   name: string,
   fileName: string,
-  imports: readonly SourceImport[],
   flags: readonly FlagsFileFlag[],
-  sources: ReadonlyMap<string, SourceImport>,
+  bindings: Bindings,
 ): string {
   return [
     `// Compiled by the Flags SDK from ${commentText(name)}`,
-    `import { flag } from 'flags';`,
-    ...imports.map(
+    `import { ${importSpecifier('flag', bindings.flag)} } from 'flags';`,
+    ...[...bindings.sources.values()].map(
       ({ file, binding }) =>
         `import * as ${binding} from ${JSON.stringify(importPath(fileName, file))};`,
     ),
     '',
     ...flags.map((flag) => {
-      const binding = sources.get(flag.source)?.binding as string;
-      return `${jsDocOf(flag)}export const ${flag.name} = ${flagCall(flag, binding)};`;
+      const binding = bindings.sources.get(flag.source)?.binding as string;
+      return `${jsDocOf(flag)}export const ${flag.name} = ${flagCall(flag, binding, bindings.flag)};`;
     }),
     '',
   ].join('\n');
@@ -317,9 +358,8 @@ function esModule(
 function commonJsModule(
   name: string,
   fileName: string,
-  imports: readonly SourceImport[],
   flags: readonly FlagsFileFlag[],
-  sources: ReadonlyMap<string, SourceImport>,
+  bindings: Bindings,
 ): string {
   // The order of the namespace of an ES module: by UTF-16 code units
   const byName = [...flags].sort((a, b) => {
@@ -332,15 +372,15 @@ function commonJsModule(
     `'use strict';`,
     `// Compiled by the Flags SDK from ${commentText(name)}`,
     `Object.defineProperty(exports, '__esModule', { value: true });`,
-    `const { flag } = require('flags');`,
-    ...imports.map(
+    `const { ${requireSpecifier('flag', bindings.flag)} } = require('flags');`,
+    ...[...bindings.sources.values()].map(
       ({ file, binding }) =>
         `const ${binding} = require(${JSON.stringify(importPath(fileName, file))});`,
     ),
     '',
     ...byName.map((flag) => {
-      const binding = sources.get(flag.source)?.binding as string;
-      return `${jsDocOf(flag)}exports.${flag.name} = ${flagCall(flag, binding)};`;
+      const binding = bindings.sources.get(flag.source)?.binding as string;
+      return `${jsDocOf(flag)}exports.${flag.name} = ${flagCall(flag, binding, bindings.flag)};`;
     }),
     '',
   ].join('\n');
@@ -359,8 +399,12 @@ export function compileFlagsFile(
   const document = parseFlagsFile(text);
   const diagnostics = [...document.diagnostics];
 
+  // The local names of the generated code must not be the name of a flag,
+  // e.g. of a flag named flag or source_0
+  const taken = new Set(document.flags.map(({ name }) => name));
+
   // The source modules, in the order of the file
-  const sources = new Map<string, { file: string; binding: string }>();
+  const sources = new Map<string, SourceImport>();
   for (const flag of document.flags) {
     if (sources.has(flag.source)) {
       continue;
@@ -377,7 +421,10 @@ export function compileFlagsFile(
       });
       continue;
     }
-    sources.set(flag.source, { file, binding: `source_${sources.size}` });
+    sources.set(flag.source, {
+      file,
+      binding: freeName(`source_${sources.size}`, taken),
+    });
   }
 
   const errors = diagnostics.filter(({ severity }) => severity === 'error');
@@ -388,14 +435,16 @@ export function compileFlagsFile(
   }
 
   const imports = [...sources.values()];
+  const bindings: Bindings = { flag: freeName('flag', taken), sources };
+  const flagOfSource = freeName('FlagOfSource', taken);
   const code =
     options.format === 'commonjs'
-      ? commonJsModule(name, fileName, imports, document.flags, sources)
-      : esModule(name, fileName, imports, document.flags, sources);
+      ? commonJsModule(name, fileName, document.flags, bindings)
+      : esModule(name, fileName, document.flags, bindings);
 
   const declaration = [
     `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,
-    `import type { FlagOfSource } from 'flags';`,
+    `import type { ${importSpecifier('FlagOfSource', flagOfSource)} } from 'flags';`,
     ...imports.map(
       ({ file, binding }) =>
         `import type * as ${binding} from ${JSON.stringify(typeImportPath(fileName, file))};`,
@@ -403,7 +452,7 @@ export function compileFlagsFile(
     '',
     ...document.flags.map((flag) => {
       const binding = sources.get(flag.source)?.binding as string;
-      return `${jsDocOf(flag)}export declare const ${flag.name}: FlagOfSource<typeof ${binding}, ${VALUE_TYPES[flag.type]}>;`;
+      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${VALUE_TYPES[flag.type]}>;`;
     }),
     '',
   ].join('\n');
