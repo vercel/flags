@@ -190,6 +190,55 @@ exports.zeta = flag({ key: "zeta", source: source_0, type: "boolean" });
     expect((exports as { __esModule?: unknown }).__esModule).toBe(true);
   });
 
+  it('gives the bindings of the generated code names which no flag has', () => {
+    const text =
+      'source plain\n\nflag flag\n\nflag source_0\n\nflag _flag\n\nflag FlagOfSource\n';
+    const dir = project({
+      'flags/sources/plain.ts': PLAIN_SOURCE,
+      'page.ts': `import { _flag, flag, FlagOfSource, source_0 } from './names.flags';
+
+export async function page(): Promise<boolean[]> {
+  return [await flag(), await source_0(), await _flag(), await FlagOfSource()];
+}
+`,
+    });
+    const fileName = join(dir, 'names.flags');
+
+    const { code, declaration } = compileFlagsFile(text, {
+      fileName,
+      projectDir: dir,
+    });
+    expect(code).toBe(`// Compiled by the Flags SDK from names.flags
+import { flag as __flag } from 'flags';
+import * as _source_0 from "./flags/sources/plain.ts";
+
+export const flag = __flag({ key: "flag", source: _source_0, type: "boolean" });
+export const source_0 = __flag({ key: "source_0", source: _source_0, type: "boolean" });
+export const _flag = __flag({ key: "_flag", source: _source_0, type: "boolean" });
+export const FlagOfSource = __flag({ key: "FlagOfSource", source: _source_0, type: "boolean" });
+`);
+    writeFlagsFileDeclaration(fileName, declaration);
+    expect(typeErrors(dir, 'page.ts')).toEqual([]);
+
+    // The CommonJS module runs, and each flag gets its options
+    const commonJs = compileFlagsFile(text, {
+      fileName,
+      projectDir: dir,
+      format: 'commonjs',
+    });
+    const exports: Record<string, unknown> = {};
+    const source = { adapter: {} };
+    const require = (id: string) =>
+      id === 'flags' ? { flag: (options: unknown) => options } : source;
+    new Function('exports', 'require', commonJs.code)(exports, require);
+    expect(exports).toEqual({
+      FlagOfSource: { key: 'FlagOfSource', source, type: 'boolean' },
+      _flag: { key: '_flag', source, type: 'boolean' },
+      flag: { key: 'flag', source, type: 'boolean' },
+      source_0: { key: 'source_0', source, type: 'boolean' },
+    });
+  });
+
   it('throws for a source without a source module', () => {
     const dir = project({ 'shop.flags': 'source shop\n\nflag a\n' });
 
@@ -255,6 +304,41 @@ exports.zeta = flag({ key: "zeta", source: source_0, type: "boolean" });
     expect(findSourceModule(dir, 'other')).toBeUndefined();
   });
 });
+
+/** The type errors of a file of a project, with the flags package */
+function typeErrors(dir: string, file: string): string[] {
+  const program = ts.createProgram([join(dir, file)], {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
+    // The types of Node.js, e.g. for the request of the Pages Router
+    typeRoots: [join(packageSrc, '..', 'node_modules', '@types')],
+    types: ['node'],
+    paths: {
+      flags: [join(packageSrc, 'index.ts')],
+      'flags/framework': [join(packageSrc, 'framework-module.ts')],
+    },
+    resolveJsonModule: true,
+  });
+  return ts
+    .getPreEmitDiagnostics(program)
+    .filter((diagnostic) => diagnostic.file?.fileName.startsWith(dir))
+    .map((diagnostic) => {
+      const { line } = ts.getLineAndCharacterOfPosition(
+        diagnostic.file as ts.SourceFile,
+        diagnostic.start ?? 0,
+      );
+      const message = ts.flattenDiagnosticMessageText(
+        diagnostic.messageText,
+        '\n',
+      );
+      return `${diagnostic.file?.fileName.slice(dir.length + 1)}:${line + 1}: ${message}`;
+    });
+}
 
 describe('the path of a flags file in the generated code', () => {
   const terminators = ['\n', '\r', '\u2028', '\u2029'];
@@ -405,38 +489,7 @@ export async function page() {
     });
     writeFlagsFileDeclaration(fileName, declaration);
 
-    const program = ts.createProgram([join(dir, 'app/page.ts')], {
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
-      // The types of Node.js, e.g. for the request of the Pages Router
-      typeRoots: [join(packageSrc, '..', 'node_modules', '@types')],
-      types: ['node'],
-      paths: {
-        flags: [join(packageSrc, 'index.ts')],
-        'flags/framework': [join(packageSrc, 'framework-module.ts')],
-      },
-      resolveJsonModule: true,
-    });
-    const diagnostics = ts
-      .getPreEmitDiagnostics(program)
-      .filter((diagnostic) => diagnostic.file?.fileName.startsWith(dir))
-      .map((diagnostic) => {
-        const { line } = ts.getLineAndCharacterOfPosition(
-          diagnostic.file as ts.SourceFile,
-          diagnostic.start ?? 0,
-        );
-        const message = ts.flattenDiagnosticMessageText(
-          diagnostic.messageText,
-          '\n',
-        );
-        return `${diagnostic.file?.fileName.slice(dir.length + 1)}:${line + 1}: ${message}`;
-      });
-    expect(diagnostics).toEqual([]);
+    expect(typeErrors(dir, 'app/page.ts')).toEqual([]);
   });
 
   it('is written next to the flags file, and only if it changed', () => {

@@ -130,9 +130,10 @@ const SOURCE_NAME = /^[a-z][a-z0-9_-]*$/i;
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 // Words which can not be the name of a binding. An export can have such a
-// name, but an import of it needs `as`.
+// name, but an import of it needs `as`. `eval` and `arguments` can not be
+// the name of a binding in strict code, and a module is strict.
 const RESERVED = new Set(
-  'break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await'.split(
+  'break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await eval arguments'.split(
     ' ',
   ),
 );
