@@ -1421,8 +1421,8 @@ describe('runtime ingest transport', () => {
   });
 
   // Guards against flushing once per evaluation, which repeats the flush
-  // work for every flag a request evaluates.
-  it('flushes evaluations tracked in the same tick together', async () => {
+  // work for every flag a bulk evaluation tracks.
+  it('flushes evaluations tracked synchronously together, as bulkEvaluate does', async () => {
     ingestMock.mockReturnValue(true);
 
     const tracker = createTracker();

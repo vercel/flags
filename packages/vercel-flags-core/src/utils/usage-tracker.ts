@@ -119,9 +119,10 @@ export class UsageTracker {
    */
   private requestFlush(): void {
     if (getRuntimeIngestFor(this.options.auth)) {
-      // A request usually evaluates many flags back to back. Flush once after
-      // the current microtasks instead of once per event, so those events
-      // share one flush and repeated evaluations are counted in one event.
+      // bulkEvaluate tracks every flag synchronously after a single datafile
+      // read. Flush once after the current microtask instead of once per
+      // event, so a bulk evaluation's events share one flush and repeated
+      // evaluations are counted in one event.
       if (this.pendingImmediateFlush) return;
 
       // Track the flush so shutdown() can drain it: events the runtime does
