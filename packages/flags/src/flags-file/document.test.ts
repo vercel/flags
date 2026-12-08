@@ -416,6 +416,19 @@ source "late"
     ]);
   });
 
+  // Strict code, e.g. a module, can not declare a binding with these names
+  it.each([
+    'eval',
+    'arguments',
+  ])('does not take %s as the name of a flag', (name) => {
+    const document = parseFlagsFile(`source shop\n\nflag ${name}\n`);
+
+    expect(document.diagnostics.map(({ message }) => message)).toEqual([
+      `"${name}" is a reserved word of JavaScript, so it can not be the name of a flag. Choose another name, and set the key: flag ${name}Flag { key: "${name}" }.`,
+    ]);
+    expect(document.flags).toEqual([]);
+  });
+
   it('takes one key in two sources', () => {
     const document = parseFlagsFile(
       'source self\n\nflag banner\n\nflag marketingBanner {\n  key: "banner"\n  source: "marketing"\n}\n',
