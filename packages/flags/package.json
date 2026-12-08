@@ -95,7 +95,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
     "@openfeature/core": "1.9.1",
-    "@openfeature/server-sdk": "1.18.0",
+    "@openfeature/server-sdk": "^1.17.1",
     "@opentelemetry/api-logs": "0.223.0",
     "@types/node": "22.14.0",
     "@types/react": "catalog:",
