@@ -123,7 +123,9 @@ export class UsageTracker {
       // read. Flush once after the current microtask instead of once per
       // event, so a bulk evaluation's events share one flush and repeated
       // evaluations are counted in one event.
-      if (this.pendingImmediateFlush) return;
+      if (this.pendingImmediateFlush) {
+        return;
+      }
 
       // Track the flush so shutdown() can drain it: events the runtime does
       // not accept fall back to the async HTTP transport, which outlives the
