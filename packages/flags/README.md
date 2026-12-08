@@ -402,7 +402,7 @@ const banner = await showBanner({ input: { slug } });
 The format:
 
 - `source <name>` names the source of the flags of the file: the source module `flags/sources/<name>.ts`. A flag can have another source in its field `source`. Each flag needs a source.
-- `flag <name>` declares a flag. The name is the name of the export, a JavaScript identifier. The key in the flag management system is the field `key`, or else the name.
+- `flag <name>` declares a flag. The name is the name of the export, a JavaScript identifier, but not a reserved word, `eval` or `arguments`. Any other name works, also `flag`. The key in the flag management system is the field `key`, or else the name.
 - The body is optional, and is JSON5: keys without quotes, strings in single or double quotes, trailing commas, and comments (`//` and `/* … */`). A new line can replace the comma between two entries.
 - The fields are `key`, `source`, `description`, `type` (`"boolean"`, `"string"`, `"number"` or `"object"`), `defaultValue` and `options`.
 - A flag without `type` is a boolean flag. The type never comes from `defaultValue` or `options`: `flag heroText { defaultValue: "Welcome" }` is an error, with the hint to set `type: "string"`. So the type of a flag changes only with its field `type`.

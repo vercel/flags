@@ -1,5 +1,18 @@
 # @flags-sdk/next
 
+## 0.1.0-standard.2
+
+### Minor Changes
+
+- [#690](https://github.com/vercel/flags/pull/690) [`fcceb8e`](https://github.com/vercel/flags/commit/fcceb8e07885cd227e1e79934ab6f70846196b11) Thanks [@dferber90](https://github.com/dferber90)! - Add flags files. A file `*.flags` declares flags as data: `source <name>` names the source module `flags/sources/<name>.ts`, and `flag <name> { … }` declares a flag with a JSON5 body (`key`, `source`, `description`, `type`, `defaultValue`, `options`). A flag without `type` is a boolean flag: the type is never inferred from `defaultValue` or `options`. `withFlags` compiles flags files with a Turbopack loader, and the Vite plugin of SvelteKit with a transform, into modules with `flag()`. The plugins write a declaration file next to each flags file (`shop.flags.d.ts`), with the value type and the input of the source of each flag (`FlagOfSource`). An error in a flags file fails the build with its line and column. The manifest has the flags of the flags files. `flags/tooling` exports `compileFlagsFile`, `parseFlagsFile` and the functions for the declaration files. `flag()` takes an optional `type`, which the manifest uses before it infers the type.
+
+- [#689](https://github.com/vercel/flags/pull/689) [`f36fe2f`](https://github.com/vercel/flags/commit/f36fe2f2f6b73da9680d2f35fce08f66076c9c97) Thanks [@dferber90](https://github.com/dferber90)! - Add source modules. A file `flags/sources/<name>.ts`, in the directory of the application or in `src`, is a source: it exports `adapter` and, if necessary, `getEvaluationContext`. A flag imports the module and gets it as its source: `import * as shop from './flags/sources/shop'` and `flag({ key, source: shop })`. The types of the evaluation context and of the input come from the module. The plugins of Next.js and SvelteKit find the source modules with the flags modules, and the manifest lists the sources by the names of their files, e.g. `"sources": { "shop": { "module": "flags/sources/shop.ts" } }`, and gives each flag the name of its source. Two source modules with the same name fail the build, and a source module with other exports fails the manifest. `defineSource()` still creates a source in code, without a name in the manifest.
+
+### Patch Changes
+
+- Updated dependencies [[`9bf062b`](https://github.com/vercel/flags/commit/9bf062b8d42a4b02dffd2a8335ecb6cf15f2fc59), [`616a4ab`](https://github.com/vercel/flags/commit/616a4ab19970a7c0949c1ce7b7b4cef1f045608a), [`c8dea80`](https://github.com/vercel/flags/commit/c8dea805243ac76e3edd089c2a2d663c61c35b4e), [`fcceb8e`](https://github.com/vercel/flags/commit/fcceb8e07885cd227e1e79934ab6f70846196b11), [`c13512b`](https://github.com/vercel/flags/commit/c13512bf3842e2125e9a39faab232c7d6f3e6d33), [`7fabc08`](https://github.com/vercel/flags/commit/7fabc08dbceef073191bac88364aff8948d9a111), [`f36fe2f`](https://github.com/vercel/flags/commit/f36fe2f2f6b73da9680d2f35fce08f66076c9c97), [`91441d3`](https://github.com/vercel/flags/commit/91441d31ee0d451814a7f19f3f6ef7b135ce7447), [`14bbb46`](https://github.com/vercel/flags/commit/14bbb46fb1ee358d35cf34d14519bd84960807aa)]:
+  - flags@5.0.0-standard.2
+
 ## 0.1.0-standard.1
 
 ### Minor Changes
