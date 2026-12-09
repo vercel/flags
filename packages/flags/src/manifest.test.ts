@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { codeSource } from './__fixtures__/provider';
 import { flag } from './flag';
 import { createManifest, validateFlagsManifest } from './manifest';
 
 describe('createManifest', () => {
   it('describes the flags of flag(), sorted by key', () => {
     const summerSale = flag<boolean>({
+      source: codeSource,
       key: 'summer-sale',
       description: 'Shows the summer sale banner',
       defaultValue: false,
@@ -12,6 +14,8 @@ describe('createManifest', () => {
       decide: () => true,
     });
     const bannerText = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'banner-text',
       options: [
         { value: 'Welcome', label: 'Default' },
@@ -57,6 +61,7 @@ describe('createManifest', () => {
   it('does not evaluate the flags', () => {
     let calls = 0;
     const counted = flag<boolean>({
+      source: codeSource,
       key: 'counted',
       decide: () => {
         calls++;
@@ -69,18 +74,13 @@ describe('createManifest', () => {
     expect(calls).toBe(0);
   });
 
-  it('leaves out the type when the flag does not show it', () => {
-    const withoutValues = flag<string>({ key: 'plain', decide: () => 'a' });
+  it('leaves out the type of a plain object which does not show it', () => {
     const mixed = { key: 'mixed', options: ['a', 1] };
 
     const { definitions } = createManifest([
-      { id: 'flags.ts', exports: { withoutValues, mixed } },
+      { id: 'flags.ts', exports: { mixed } },
     ]);
 
-    expect(definitions.plain).toEqual({
-      declaredInCode: true,
-      declarations: [{ module: 'flags.ts', export: 'withoutValues' }],
-    });
     expect(definitions.mixed?.type).toBeUndefined();
   });
 
@@ -101,7 +101,11 @@ describe('createManifest', () => {
   });
 
   it('merges the declarations of the same flag', () => {
-    const banner = flag<boolean>({ key: 'banner', decide: () => true });
+    const banner = flag<boolean>({
+      source: codeSource,
+      key: 'banner',
+      decide: () => true,
+    });
 
     const { definitions } = createManifest([
       { id: 'a.ts', exports: { banner } },

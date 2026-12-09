@@ -9,9 +9,12 @@ import type {
   FlagDeclaration,
   FlagDefinitionsType,
   FlagDefinitionType,
-  KeyedFlagDefinitionType,
   ProviderData,
 } from 'flags';
+
+// The definition of a flag with its key. A type of its own, so that the
+// types of the package fit flags v4 and v5: only v4 has `flags/next`.
+type KeyedFlagDefinitionType = { key: string } & FlagDefinitionType;
 
 export type VercelAdapterDeclaration<ValueType, EntitiesType> = Omit<
   FlagDeclaration<ValueType, EntitiesType>,

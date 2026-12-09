@@ -1,5 +1,9 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { providerWith, type TestProvider } from './__fixtures__/provider';
+import {
+  codeSource,
+  providerWith,
+  type TestProvider,
+} from './__fixtures__/provider';
 import { evaluate, getEvaluatedFlagValues } from './evaluate';
 import { flag } from './flag';
 import type { Flag, FlagWithInput } from './flag-types';
@@ -59,7 +63,7 @@ function pageSource(provider: TestProvider = slugProvider()) {
   };
 }
 
-describe('flag({ input })', () => {
+describe('flag({ source: codeSource, input })', () => {
   it('gives getEvaluationContext the input and the request', async () => {
     const { source, getEvaluationContext, provider } = pageSource();
     const banner = flag({ key: 'banner', source, type: 'string' });
@@ -211,7 +215,11 @@ describe('flag({ input })', () => {
   });
 
   it('works for a flag without a source', async () => {
-    const a = flag<boolean>({ key: 'a', decide: () => true });
+    const a = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
 
     await runtime.onInvoke(requestWith(), async () => {
       await expect(a({})).resolves.toBe(true);
@@ -275,7 +283,11 @@ describe('evaluate(flags, { input })', () => {
   });
 
   it('still takes a request as the second argument', async () => {
-    const a = flag<boolean>({ key: 'a', decide: () => true });
+    const a = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
 
     await expect(evaluate([a], requestWith())).resolves.toEqual([true]);
   });
@@ -297,7 +309,11 @@ describe('evaluate(flags, { input })', () => {
 describe('types', () => {
   const { source } = pageSource();
   const pageFlag = flag({ key: 'page', source, type: 'string' });
-  const plainFlag = flag<boolean>({ key: 'plain', decide: () => true });
+  const plainFlag = flag<boolean>({
+    source: codeSource,
+    key: 'plain',
+    decide: () => true,
+  });
   const request = requestWith();
 
   it('infers the input from getEvaluationContext', () => {

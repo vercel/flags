@@ -1,12 +1,12 @@
 import { inspect } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { codeSource } from './__fixtures__/provider';
 import { dedupe } from './dedupe';
 import { evaluate, getEvaluatedFlagValues } from './evaluate';
 import { flag } from './flag';
 import { encryptOverrides } from './lib/crypto';
 import { createFlagsRequest } from './request';
 import { runtime } from './runtime';
-import type { FlagParamsType } from './types';
 
 // The framework gives no request: each flag must get it from the runtime
 vi.mock('next/headers', () => ({
@@ -31,6 +31,8 @@ afterEach(() => {
 describe('runtime.onInvoke', () => {
   it('gives the flags the request, also in work which ends later', async () => {
     const host = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'host',
       decide: ({ headers }) => headers.get('host') ?? 'none',
     });
@@ -49,7 +51,7 @@ describe('runtime.onInvoke', () => {
 
   it('evaluates each flag one time for each request', async () => {
     const decide = vi.fn(() => true);
-    const sale = flag<boolean>({ key: 'sale', decide });
+    const sale = flag<boolean>({ source: codeSource, key: 'sale', decide });
 
     await runtime.onInvoke(requestWith(), async () => {
       await Promise.all([sale(), sale(), evaluate([sale])]);
@@ -57,31 +59,6 @@ describe('runtime.onInvoke', () => {
     await runtime.onInvoke(requestWith(), () => sale());
 
     expect(decide).toHaveBeenCalledTimes(2);
-  });
-
-  it('calls identify with the same argument for all flags of a request', async () => {
-    const identify = dedupe(({ cookies }: FlagParamsType) => ({
-      user: cookies.get('user')?.value,
-    }));
-    const spy = vi.fn(identify);
-    const a = flag({
-      key: 'a',
-      identify: spy,
-      decide: ({ entities }) => entities?.user === 'ada',
-    });
-    const b = flag({
-      key: 'b',
-      identify: spy,
-      decide: ({ entities }) => entities?.user === 'ada',
-    });
-
-    const values = await runtime.onInvoke(
-      requestWith({ cookie: 'user=ada' }),
-      () => Promise.all([a(), b()]),
-    );
-
-    expect(values).toEqual([true, true]);
-    expect(spy.mock.calls[0]?.[0]).toBe(spy.mock.calls[1]?.[0]);
   });
 
   it('runs a function of dedupe one time for each request', async () => {
@@ -98,6 +75,8 @@ describe('runtime.onInvoke', () => {
 
   it('uses the request which the call passes', async () => {
     const host = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'passed-host',
       decide: ({ headers }) => headers.get('host') ?? 'none',
     });
@@ -111,7 +90,11 @@ describe('runtime.onInvoke', () => {
 
   it('gives a passed request with the same headers the same state', async () => {
     const request = requestWith();
-    const sale = flag<boolean>({ key: 'summer-sale', decide: () => true });
+    const sale = flag<boolean>({
+      source: codeSource,
+      key: 'summer-sale',
+      decide: () => true,
+    });
 
     await runtime.onInvoke(request, () => sale());
 
@@ -123,7 +106,11 @@ describe('runtime.onInvoke', () => {
 
   it('applies the overrides of the request', async () => {
     vi.stubEnv('FLAGS_SECRET', secret);
-    const sale = flag<boolean>({ key: 'override-sale', decide: () => false });
+    const sale = flag<boolean>({
+      source: codeSource,
+      key: 'override-sale',
+      decide: () => false,
+    });
     const token = await encryptOverrides({ 'override-sale': true }, secret);
 
     const value = await runtime.onInvoke(
@@ -135,7 +122,11 @@ describe('runtime.onInvoke', () => {
   });
 
   it('throws without a request', async () => {
-    const sale = flag<boolean>({ key: 'no-request', decide: () => true });
+    const sale = flag<boolean>({
+      source: codeSource,
+      key: 'no-request',
+      decide: () => true,
+    });
 
     await expect(sale()).rejects.toThrow('headers() must not be called');
   });
@@ -181,7 +172,11 @@ describe('the secret of runtime.onInvoke', () => {
 
   it('checks the overrides with the secret of the call, before FLAGS_SECRET', async () => {
     vi.stubEnv('FLAGS_SECRET', environmentSecret);
-    const sale = flag<boolean>({ key: 'sale', decide: () => false });
+    const sale = flag<boolean>({
+      source: codeSource,
+      key: 'sale',
+      decide: () => false,
+    });
     const valueWith = async (key: string, options = { secret }) => {
       const cookie = await encryptOverrides({ sale: true }, key);
       return runtime.onInvoke(
@@ -199,7 +194,11 @@ describe('the secret of runtime.onInvoke', () => {
 
   it('keeps no value of an override of another key for the same request and flag', async () => {
     vi.stubEnv('FLAGS_SECRET', environmentSecret);
-    const sale = flag<boolean>({ key: 'sale-2', decide: () => false });
+    const sale = flag<boolean>({
+      source: codeSource,
+      key: 'sale-2',
+      decide: () => false,
+    });
     // A cookie which only FLAGS_SECRET accepts
     const cookie = await encryptOverrides(
       { 'sale-2': true },
@@ -225,7 +224,7 @@ describe('the secret of runtime.onInvoke', () => {
     const decide = vi.fn(
       () => new Promise<boolean>((resolve) => pending.push(resolve)),
     );
-    const slow = flag<boolean>({ key: 'slow', decide });
+    const slow = flag<boolean>({ source: codeSource, key: 'slow', decide });
     const request = requestWith();
 
     const before = runtime.onInvoke(request, () => slow());

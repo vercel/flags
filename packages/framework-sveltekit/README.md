@@ -19,15 +19,29 @@ import { defineConfig } from 'vite';
 export default defineConfig({ plugins: [sveltekit(), flags()] });
 ```
 
-`flags()` points the alias `flags/framework` to the binding of SvelteKit, which reads the request with `getRequestEvent()` of `$app/server` (SvelteKit 2.20 or later). Then a flag gets the request in `load` functions, actions, endpoints and hooks:
+`flags()` points the alias `flags/framework` to the binding of SvelteKit, which reads the request with `getRequestEvent()` of `$app/server` (SvelteKit 2.20 or later). Then a flag gets the request in `load` functions, actions, endpoints and hooks, and gives it to `getEvaluationContext` of its source:
+
+```ts
+// src/flags/sources/shop.ts
+import type { GetEvaluationContextParams } from 'flags';
+import { VercelProvider } from '@vercel/flags-core/openfeature';
+
+export const provider = new VercelProvider();
+
+export function getEvaluationContext({ request }: GetEvaluationContextParams) {
+  return { targetingKey: request.cookies.get('user-id')?.value ?? 'anonymous' };
+}
+```
 
 ```ts
 // src/lib/flags.ts
 import { flag } from 'flags';
+import * as shop from '../flags/sources/shop';
 
-export const showBanner = flag<boolean>({
+export const showBanner = flag({
   key: 'show-banner',
-  decide: ({ cookies }) => cookies.get('beta')?.value === '1',
+  source: shop,
+  defaultValue: false,
 });
 ```
 

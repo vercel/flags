@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { codeSource } from './__fixtures__/provider';
 import {
   deserialize,
   flag,
@@ -7,7 +8,11 @@ import {
   serialize,
 } from './index';
 
-const flagA = flag<boolean>({ key: 'a', decide: () => false });
+const flagA = flag<boolean>({
+  source: codeSource,
+  key: 'a',
+  decide: () => false,
+});
 const group = [flagA];
 
 beforeEach(() => {

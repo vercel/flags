@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { codeSource } from './__fixtures__/provider';
 
 const list = vi.hoisted(() => ({
   provided: false,
@@ -33,6 +34,7 @@ describe('getManifest of flags/manifest', () => {
     const { flag } = await import('./flag');
     const { getManifest } = await import('./manifest');
     const banner = flag<boolean>({
+      source: codeSource,
       key: 'banner',
       description: 'Shows the banner',
       decide: () => true,

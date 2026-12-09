@@ -5,7 +5,7 @@ import type {
   FlagWithInput,
 } from './flag-types';
 import { isFrameworkSignal } from './lib/framework';
-import { logEvaluation, setEvaluationError } from './lib/logging';
+import { setEvaluationError } from './lib/logging';
 import { internalReportValue, reportValue } from './lib/report-value';
 import { setSpanAttribute, setSpanError, trace } from './lib/tracing';
 import {
@@ -14,34 +14,8 @@ import {
 } from './provider-evaluation';
 import type { Provider } from './provider-types';
 import { type RequestScope, runtime } from './runtime';
-import {
-  type AnySource,
-  evaluationContextOf,
-  isSource,
-  type Source,
-} from './source';
-import type {
-  Adapter,
-  Decide,
-  FlagDeclaration,
-  FlagParamsType,
-  ResolvedFlagDeclaration,
-} from './types';
-
-// Internal markers stamped on the flag api by `flag()`. Read by `evaluate()`
-// to partition flags into adapter groups.
-//
-// - BULK_IDENTIFY_REF: the raw identify source for reference-equality
-//   comparison across flags: the source of the flag, or else its identify.
-//   The wrapped `api.identify` is created per `flag()` call, so it can't be
-//   used for grouping.
-// - BULKABLE: whether the flag can participate in adapter-level bulk
-//   evaluation. An inline `definition.decide` disqualifies the flag
-//   because `getDecide` prefers it over the adapter's decide.
-export const BULK_IDENTIFY_REF = Symbol('flags.bulkIdentifyRef');
-export const BULKABLE = Symbol('flags.bulkable');
-
-const adapterInitializationCache = new WeakMap<object, Promise<void>>();
+import { type AnySource, evaluationContextOf, type Source } from './source';
+import type { Decide, ResolvedFlagDeclaration } from './types';
 
 /**
  * The state of the request of a call: of the passed request, or else of the
@@ -80,53 +54,6 @@ export async function getEvaluatedFlagValues(
   return (await scopeOf(request, options.secret)).evaluatedValues();
 }
 
-async function ensureAdapterInitialized(
-  adapter: Pick<Adapter<unknown, unknown>, 'initialize'>,
-): Promise<void> {
-  if (!adapter.initialize) return;
-
-  let initialization = adapterInitializationCache.get(adapter);
-  if (!initialization) {
-    initialization = adapter.initialize();
-    adapterInitializationCache.set(adapter, initialization);
-  }
-
-  try {
-    await initialization;
-  } catch (error) {
-    adapterInitializationCache.delete(adapter);
-    throw error;
-  }
-}
-
-function isIdentifyFunction<ValueType, EntitiesType>(
-  identify: FlagDeclaration<ValueType, EntitiesType>['identify'] | EntitiesType,
-): identify is FlagDeclaration<ValueType, EntitiesType>['identify'] {
-  return typeof identify === 'function';
-}
-
-async function getEntities<ValueType, EntitiesType>(
-  identify:
-    | FlagDeclaration<ValueType, EntitiesType>['identify']
-    | AnySource
-    | EntitiesType,
-  scope: RequestScope,
-  input: unknown,
-): Promise<EntitiesType | undefined> {
-  if (!identify) return undefined;
-  if (isSource(identify)) {
-    return evaluationContextOf(identify, scope, input) as Promise<
-      EntitiesType | undefined
-    >;
-  }
-  const given = identify as
-    | FlagDeclaration<ValueType, EntitiesType>['identify']
-    | EntitiesType;
-  if (!isIdentifyFunction(given)) return given;
-  // The same argument for each flag of the request
-  return given!(scope.identifyParams as FlagParamsType);
-}
-
 /**
  * The `entitiesKey` of the flags whose source could not create the
  * evaluation context. `JSON.stringify` never returns it.
@@ -141,33 +68,30 @@ type ResolvedEntities<EntitiesType> = {
 };
 
 /**
- * The entities of a flag, and their key in the cache of the request.
+ * The entities of a flag: the evaluation context of its source, and its
+ * key in the cache of the request.
  *
  * If the source of the flag can not create the evaluation context, the
  * flag goes on without entities, so that an override still applies, and
- * the flag returns its defaultValue. A failure of `identify` and the signals
- * of the framework are thrown, as before.
+ * the flag returns its defaultValue. The signals of the framework are
+ * thrown.
  */
-async function resolveEntities<ValueType, EntitiesType>(
-  from:
-    | FlagDeclaration<ValueType, EntitiesType>['identify']
-    | AnySource
-    | EntitiesType,
+async function resolveEntities<EntitiesType>(
+  source: AnySource,
   scope: RequestScope,
   input: unknown,
 ): Promise<ResolvedEntities<EntitiesType>> {
   try {
-    // Skip the microtask if there are no entities
-    const entities = from
-      ? ((await getEntities(from, scope, input)) as EntitiesType | undefined)
-      : undefined;
+    const entities = (await evaluationContextOf(source, scope, input)) as
+      | EntitiesType
+      | undefined;
     return {
       entities,
       entitiesKey: JSON.stringify(entities) ?? '',
       contextError: undefined,
     };
   } catch (error) {
-    if (!isSource(from) || isFrameworkSignal(error)) {
+    if (isFrameworkSignal(error)) {
       throw error;
     }
     return {
@@ -179,20 +103,13 @@ async function resolveEntities<ValueType, EntitiesType>(
 }
 
 /**
- * Subset of a flag declaration / flag function that `applyResult` reads.
- * `FlagDeclaration` (passed from `getRun`) and the `api` (passed from
- * `evaluate()`) both satisfy this shape after `flag()` stamps `config` onto
- * the api.
+ * The fields of a flag declaration which `applyResult` reads.
  */
 type FlagInfo<ValueType> = {
   key: string;
   defaultValue?: ValueType;
   config?: { reportValue?: boolean };
-  adapter?: Pick<
-    Adapter<ValueType, any>,
-    'config' | 'initialize' | 'experimental_reportOverride'
-  >;
-  source?: { readonly provider: Provider };
+  source: { readonly provider: Provider };
 };
 
 /**
@@ -214,32 +131,20 @@ function hasOverride(
 function shouldReportValue(definition: FlagInfo<any>): boolean {
   return (
     (definition.config?.reportValue ??
-      definition.adapter?.config?.reportValue ??
-      definition.source?.provider.config?.reportValue) !== false
+      definition.source.provider.config?.reportValue) !== false
   );
 }
 
 /**
- * Reports an override to the adapter of a flag, or to the provider of its
- * source.
+ * Reports an override to the provider of the source of a flag.
  */
 async function reportOverride(
   definition: FlagInfo<any>,
   value: unknown,
   entities: unknown,
 ): Promise<void> {
-  const adapter = definition.adapter;
-  if (adapter?.experimental_reportOverride) {
-    await ensureAdapterInitialized(adapter);
-    await adapter.experimental_reportOverride({
-      key: definition.key,
-      value,
-      entities,
-    });
-    return;
-  }
-  const provider = definition.source?.provider;
-  if (provider?.experimental_reportOverride) {
+  const provider = definition.source.provider;
+  if (provider.experimental_reportOverride) {
     const context = toOpenFeatureContext(entities);
     await initializeProvider(provider, context);
     await provider.experimental_reportOverride({
@@ -253,12 +158,10 @@ async function reportOverride(
 /**
  * Finalize a flag evaluation given an already-computed `entitiesKey`.
  *
- * Shared by `getRun` (single-flag path) and `evaluate()` (group path). Handles,
- * in order: cache hit → override → produce → defaultValue/error normalization
- * → cache write → reportValue. Override and cache writes go to the state of
- * the request (`RequestScope`) which both paths use, so a subsequent
- * `flagFn()` in the same request hits cache regardless of which path
- * populated it.
+ * Handles, in order: cache hit → override → produce → defaultValue/error
+ * normalization → cache write → reportValue. Override and cache writes go to
+ * the state of the request (`RequestScope`), so a later call of the flag in
+ * the same request, also in `evaluate()`, hits the cache.
  */
 async function applyResult<ValueType>(args: {
   definition: FlagInfo<ValueType>;
@@ -353,11 +256,7 @@ async function applyResult<ValueType>(args: {
   return decision;
 }
 
-type Run<ValueType, EntitiesType> = (options: {
-  entities?: EntitiesType;
-  identify?:
-    | FlagDeclaration<ValueType, EntitiesType>['identify']
-    | EntitiesType;
+type Run<ValueType> = (options: {
   /**
    * For use outside App Router only, e.g. Pages Router or routing middleware
    */
@@ -375,7 +274,7 @@ type Run<ValueType, EntitiesType> = (options: {
 export function getRun<ValueType, EntitiesType>(
   definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
   decide: Decide<ValueType, EntitiesType>,
-): Run<ValueType, EntitiesType> {
+): Run<ValueType> {
   // use cache to guarantee flags only decide once per request
   return async function run(options): Promise<ValueType> {
     // The passed request, e.g. in the Pages Router, or else the request of
@@ -383,13 +282,13 @@ export function getRun<ValueType, EntitiesType>(
     const scope = await scopeOf(options.request);
     const overrides = await scope.overrides();
 
-    // The entities which the call passes, or else the evaluation context of
-    // the source
-    const { entities, entitiesKey, contextError } = await resolveEntities(
-      options.identify ?? definition.source,
-      scope,
-      options.input,
-    );
+    // The evaluation context of the source
+    const { entities, entitiesKey, contextError } =
+      await resolveEntities<EntitiesType>(
+        definition.source,
+        scope,
+        options.input,
+      );
 
     return applyResult({
       definition,
@@ -402,8 +301,6 @@ export function getRun<ValueType, EntitiesType>(
           throw contextError.error;
         }
         return decide({
-          // @ts-expect-error TypeScript will not be able to process `getPrecomputed` when added to `Decide`. It is, however, part of the `Adapter` type
-          defaultValue: definition.defaultValue,
           headers: scope.request.headers,
           cookies: scope.request.cookies,
           entities,
@@ -416,11 +313,9 @@ export function getRun<ValueType, EntitiesType>(
 // Distributive value extraction. `Flag` is itself a union
 // (AppRouterFlag | PagesRouterFlag | PrecomputedFlag), so inferring V against
 // a union element type only works when the conditional's check type is a
-// naked type parameter — hence the helper. `run` has one signature for each
-// kind of flag, also for a flag with an input.
-type BulkValue<F> = F extends { run: (...args: any[]) => Promise<infer V> }
-  ? V
-  : never;
+// naked type parameter — hence the helper. Each kind of flag has the
+// `defaultValue` of its type of values.
+type BulkValue<F> = F extends { defaultValue?: infer V } ? V : never;
 
 type EvaluateRequest = FlagRequest;
 
@@ -477,13 +372,8 @@ function optionsOf(
  * Resolves a set of flags in a single call.
  *
  * Pre-reads headers, cookies, and the override cookie once for the whole
- * batch, then partitions flags by `(source or adapterId, identify)` so
- * adapters that implement `bulkDecide` can evaluate an entire group through
- * a single call.
- * Flags whose adapters don't opt into bulk evaluation (no `adapterId` or no
- * `bulkDecide`) and flags with an inline `decide` fall back to the per-flag
- * path — they still benefit from the shared pre-read of headers, cookies, and
- * overrides.
+ * batch. Then the provider of the source evaluates each flag. The flags of a
+ * source share one evaluation context.
  *
  * Accepts either an array of flags (positional results) or an object whose
  * values are flags (keyed results).
@@ -549,181 +439,19 @@ async function evaluateImpl(
   // Read the request and the overrides one time for all flags. The flags
   // which run below without a request use the same state.
   const scope = await scopeOf(request);
-  const overrides = await scope.overrides();
+  await scope.overrides();
 
   return runtime.runInScope(scope, async () => {
     const entries = Object.entries(flags);
-
-    const standalone: { name: string; flagFn: AnyFlag }[] = [];
-    // source or adapterId -> identifyRef -> { adapter, entries }
-    const groups = new Map<
-      unknown,
-      Map<
-        unknown,
-        {
-          adapter: Adapter<any, any>;
-          entries: { name: string; flagFn: AnyFlag }[];
-        }
-      >
-    >();
-
-    for (const [name, flagFn] of entries) {
-      const entry = { name, flagFn };
-      if (!(flagFn as any)[BULKABLE]) {
-        standalone.push(entry);
-        continue;
-      }
-      const adapter = flagFn.adapter as Adapter<any, any>;
-      // The flags of a source share its adapter
-      const groupId = flagFn.source ?? adapter.adapterId;
-      const identifyRef = (flagFn as any)[BULK_IDENTIFY_REF] ?? null;
-      let byIdentify = groups.get(groupId);
-      if (!byIdentify) {
-        byIdentify = new Map();
-        groups.set(groupId, byIdentify);
-      }
-      let bucket = byIdentify.get(identifyRef);
-      if (!bucket) {
-        // Capture the first adapter for this group — any adapter with the
-        // same adapterId must wrap the same underlying resource.
-        bucket = { adapter, entries: [] };
-        byIdentify.set(identifyRef, bucket);
-      }
-      bucket.entries.push(entry);
-    }
-
-    const valuesByName: Record<string, any> = {};
-    const groupPromises: Promise<unknown>[] = [];
-
-    for (const byIdentify of groups.values()) {
-      for (const [identifyRef, { adapter, entries: list }] of byIdentify) {
-        groupPromises.push(
-          // One `batch` span per bulk-evaluated group (a batch being a single
-          // group within the overall `evaluate()` bulk), replacing the
-          // per-flag `run` span that bulkable flags would otherwise get via
-          // `flagFn()`. A per-flag span here would reintroduce the per-flag
-          // instrumentation overhead (closure + span + microtask) that bulk
-          // evaluation exists to avoid, so the batch reports an aggregate
-          // `method`/count summary instead. Standalone flags still emit their
-          // own `flag` span.
-          trace(
-            async () => {
-              // Resolve entities once for the entire group. The state of the
-              // request is the same one `getRun` uses, so any flag called
-              // individually before/after `evaluate()` gets the same identify
-              // argument.
-              const { entities, entitiesKey, contextError } =
-                await resolveEntities(identifyRef as any, scope, input);
-
-              // Skip flags already resolved this request — `applyResult` would
-              // discard the bulk result for them anyway.
-              const uncached = list.filter(
-                ({ flagFn }) =>
-                  scope.value(flagFn.key, entitiesKey) === undefined,
-              );
-              const undecided = uncached.filter(
-                ({ flagFn }) => !hasOverride(overrides, flagFn.key),
-              );
-
-              // Call bulkDecide only for flags that are neither cached nor
-              // overridden. If it throws, every undecided flag still goes
-              // through `applyResult` — its producer just rethrows, so the
-              // catch arm handles the per-flag defaultValue fallback (or
-              // rejects for flags without a defaultValue).
-              let bulkResult: Record<string, any> | null = null;
-              let bulkError: unknown = contextError ? contextError.error : null;
-              if (undecided.length > 0 && !contextError) {
-                try {
-                  bulkResult = await adapter.bulkDecide!({
-                    flags: undecided.map(({ flagFn }) => ({
-                      key: flagFn.key,
-                      defaultValue: flagFn.defaultValue,
-                    })),
-                    entities,
-                    headers: scope.request.headers,
-                    cookies: scope.request.cookies,
-                  });
-                } catch (err) {
-                  bulkError = err;
-                }
-              }
-
-              await Promise.all(
-                list.map(async ({ name, flagFn }) => {
-                  valuesByName[name] = await logEvaluation(
-                    flagFn.key,
-                    flagFn.options,
-                    isFrameworkSignal,
-                    () =>
-                      applyResult({
-                        definition: flagFn,
-                        scope,
-                        entitiesKey,
-                        entities,
-                        overrides,
-                        produce: () => {
-                          if (bulkError) throw bulkError;
-                          return bulkResult![flagFn.key];
-                        },
-                      }),
-                  );
-                }),
-              );
-
-              // `applyResult` stamps a per-flag `method` onto the active span;
-              // here that span is shared by the whole group, so overwrite it
-              // with `bulk`. `trace` flushes the span-context store last, so
-              // this final write wins over the per-flag ones. The per-flag
-              // breakdown is reported as counts via `attributesSuccess`.
-              setSpanAttribute('method', 'bulk');
-
-              // Returned so the span can derive aggregate counts lazily —
-              // `attributesSuccess` only runs when a tracer is registered, so
-              // nothing here costs anything on the untraced hot path.
-              return { uncached, undecided };
-            },
-            {
-              name: 'batch',
-              isVerboseTrace: false,
-              isIgnoredError: isFrameworkSignal,
-              attributes: { adapterId: String(adapter.adapterId) },
-              attributesSuccess: ({ uncached, undecided }) => {
-                const cachedCount = list.length - uncached.length;
-                const overrideCount = uncached.length - undecided.length;
-                return {
-                  keys: list.map(({ flagFn }) => flagFn.key),
-                  cachedCount,
-                  overrideCount,
-                  decidedCount: undecided.length,
-                };
-              },
-            },
-          )(),
-        );
-      }
-    }
-
-    if (standalone.length > 0) {
-      groupPromises.push(
-        (async () => {
-          const values = await Promise.all(
-            standalone.map(({ flagFn }) =>
-              (flagFn as FlagWithInput<unknown, unknown, unknown>)({ input }),
-            ),
-          );
-          standalone.forEach(({ name }, i) => {
-            valuesByName[name] = values[i];
-          });
-        })(),
-      );
-    }
-
-    await Promise.all(groupPromises);
-
+    const values = await Promise.all(
+      entries.map(([, flagFn]) =>
+        (flagFn as FlagWithInput<unknown, unknown, unknown>)({ input }),
+      ),
+    );
     const result: any = Array.isArray(flags) ? new Array(entries.length) : {};
-    for (const [name] of entries) {
-      result[name] = valuesByName[name];
-    }
+    entries.forEach(([name], i) => {
+      result[name] = values[i];
+    });
     return result;
   });
 }

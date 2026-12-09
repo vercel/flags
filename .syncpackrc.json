@@ -55,6 +55,26 @@
       "pinVersion": "npm:flags@^4.6.1"
     },
     {
+      "label": "Adapters are for flags v4: they test with the published flags v4 SDK",
+      "packages": [
+        "@flags-sdk/flagsmith",
+        "@flags-sdk/global-config",
+        "@flags-sdk/growthbook",
+        "@flags-sdk/hypertune",
+        "@flags-sdk/launchdarkly",
+        "@flags-sdk/openfeature",
+        "@flags-sdk/optimizely",
+        "@flags-sdk/posthog",
+        "@flags-sdk/reflag",
+        "@flags-sdk/split",
+        "@flags-sdk/statsig",
+        "@flags-sdk/vercel"
+      ],
+      "dependencies": ["flags"],
+      "dependencyTypes": ["dev"],
+      "pinVersion": "npm:flags@^4.6.1"
+    },
+    {
       "label": "Docs, playground and examples use the published flags v4 SDK",
       "packages": [
         "docs",

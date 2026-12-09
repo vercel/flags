@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as pages from './__fixtures__/flags/sources/pages';
 import * as plain from './__fixtures__/flags/sources/plain';
+import { codeSource } from './__fixtures__/provider';
 import { evaluate } from './evaluate';
 import { flag } from './flag';
 import type { Flag, FlagOfSource, FlagWithInput } from './flag-types';
@@ -151,7 +152,11 @@ describe('the manifest with source modules', () => {
     type: 'string',
     defaultValue: 'x',
   });
-  const inline = flag<boolean>({ key: 'inline', decide: () => true });
+  const inline = flag<boolean>({
+    source: codeSource,
+    key: 'inline',
+    decide: () => true,
+  });
 
   it('names the sources by their files, and the source of each flag', () => {
     const manifest = createManifest([
@@ -308,22 +313,6 @@ describe('the origin in the manifest', () => {
       module: 'flags/sources/plain.ts',
     });
     expect(manifest.definitions.a?.origin).toBe('https://flags.example/a');
-  });
-
-  it('is not in the manifest for a flag of an adapter', () => {
-    const adapterFlag = flag<boolean>({
-      key: 'adapter-flag',
-      adapter: {
-        decide: () => true,
-        origin: { provider: 'vercel', sdkKey: 'vf_server_secret' },
-      },
-    });
-
-    const manifest = createManifest([
-      { id: 'shop.flags.ts', exports: { adapterFlag } },
-    ]);
-
-    expect(manifest.definitions['adapter-flag']).not.toHaveProperty('origin');
   });
 
   it('is checked by validateFlagsManifest', () => {

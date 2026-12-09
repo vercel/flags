@@ -1,4 +1,4 @@
-import { BULK_IDENTIFY_REF, BULKABLE, getRun } from './evaluate';
+import { getRun } from './evaluate';
 import type {
   Flag,
   FlagCallOptions,
@@ -17,80 +17,33 @@ import {
 } from './provider-evaluation';
 import { originOfSource, type Source, sourceOf } from './source';
 import type {
-  Adapter,
   Decide,
   FlagDeclaration,
   FlagDefinitionsType,
   FlagDefinitionType,
-  Identify,
   JsonValue,
   Origin,
   ProviderData,
   ResolvedFlagDeclaration,
 } from './types';
 
-function getDecide<ValueType, EntitiesType>(
-  definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
-): Decide<ValueType, EntitiesType> {
-  if (definition.adapter && typeof definition.adapter.decide !== 'function') {
-    throw new Error(
-      `flags: The adapter passed to flag "${definition.key}" does not have a "decide" method.`,
-    );
-  }
-
-  if (
-    typeof definition.decide !== 'function' &&
-    typeof definition.adapter?.decide !== 'function'
-  ) {
-    throw new Error(
-      `flags: You passed a flag declaration that does not have a "decide" method for flag "${definition.key}"`,
-    );
-  }
-
-  return function decide(params) {
-    if (typeof definition.decide === 'function') {
-      return definition.decide(params);
-    }
-    if (typeof definition.adapter?.decide === 'function') {
-      return definition.adapter.decide({ key: definition.key, ...params });
-    }
-    throw new Error(`flags: No decide function provided for ${definition.key}`);
-  };
-}
-
-function getIdentify<ValueType, EntitiesType>(
-  definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
-): Identify<EntitiesType> {
-  return function identify(params) {
-    if (typeof definition.identify === 'function') {
-      return definition.identify(params);
-    }
-    if (typeof definition.adapter?.identify === 'function') {
-      return definition.adapter.identify(params);
-    }
-    return definition.identify;
-  };
-}
-
 function getOrigin<ValueType, EntitiesType>(
   definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
 ): string | Origin | undefined {
-  if (definition.origin) return definition.origin;
-  // The origin of the source, e.g. the dashboard of its flags
-  if (definition.source) {
-    return originOfSource(definition.source, definition.key);
+  if (definition.origin) {
+    return definition.origin;
   }
-  if (typeof definition.adapter?.origin === 'function')
-    return definition.adapter.origin(definition.key);
-  return definition.adapter?.origin;
+  // The origin of the source, e.g. the dashboard of its flags
+  return originOfSource(definition.source, definition.key);
 }
 
 /**
  * Declares a feature flag.
  *
- * This a feature flag function. When that function is called it will call the flag's `decide` function and return the result.
+ * The flag function evaluates the flag with the OpenFeature provider of its
+ * source, or with its own `decide` function, and returns the value.
  *
- * If an override set by Vercel Toolbar, or more precisely if the `flag-overrides` or the `vercel-flag-overrides` cookie, is present then the `decide` function will not be called and the value of the override will be returned instead.
+ * If an override set by Vercel Toolbar, or more precisely if the `flag-overrides` or the `vercel-flag-overrides` cookie, is present then the flag is not evaluated and the value of the override will be returned instead.
  *
  * In both cases this function also calls the `reportValue` function of `flags` so the evaluated flag shows up in Runtime Logs and is available for use with Web Analytics custom server-side events.
  *
@@ -106,39 +59,22 @@ export function flag<
   definition: FlagDeclaration<ValueType, EntitiesType, InputType>,
 ): Flag<ValueType, EntitiesType, InputType> {
   const source = checkSource(definition);
-  // Allow passing the adapter factory directly (`adapter: vercelAdapter`) as a
-  // shorthand for calling it (`adapter: vercelAdapter()`). Resolve it once here
-  // so every consumer below works with a concrete Adapter instance. A flag
-  // with a source has no adapter: the provider of the source evaluates it.
-  let adapter: Adapter<ValueType, EntitiesType> | undefined;
-  if (source) {
-    adapter = undefined;
-  } else if (typeof definition.adapter === 'function') {
-    adapter = definition.adapter();
-  } else {
-    adapter = definition.adapter;
-  }
-  // Cast: spreading the discriminated union widens `decide`/`adapter` so TS no
-  // longer sees the "decide or adapter is present" guarantee, but the original
-  // `definition` upheld it and we only narrowed `adapter` to an instance.
-  const resolvedDefinition = {
-    ...definition,
-    adapter,
+  const resolvedDefinition: ResolvedFlagDeclaration<ValueType, EntitiesType> = {
+    key: definition.key,
+    defaultValue: definition.defaultValue,
+    origin: definition.origin,
+    description: definition.description,
+    options: definition.options,
+    config: definition.config,
+    type: definition.type,
     // A source module becomes its source
     source,
-    // A flag with a source and without its own decide: the provider
-    decide:
-      definition.decide ??
-      (source
-        ? providerDecide<ValueType, EntitiesType>(source, definition)
-        : undefined),
-  } as ResolvedFlagDeclaration<ValueType, EntitiesType>;
+  };
 
-  const decide = getDecide<ValueType, EntitiesType>(resolvedDefinition);
-  // A flag with a source gets its entities from the source, see `getRun`
-  const identify = source
-    ? undefined
-    : getIdentify<ValueType, EntitiesType>(resolvedDefinition);
+  // The decide function of the flag, or else the provider of the source
+  const decide: Decide<ValueType, EntitiesType> =
+    definition.decide ??
+    providerDecide<ValueType, EntitiesType>(source, definition);
   const run = getRun<ValueType, EntitiesType>(resolvedDefinition, decide);
   const origin = getOrigin(resolvedDefinition);
   const options = normalizeOptions<ValueType>(definition.options);
@@ -181,17 +117,17 @@ export function flag<
           const [request] = args as Parameters<
             PagesRouterFlag<ValueType, EntitiesType>
           >;
-          return run({ identify, request });
+          return run({ request });
         }
 
         // the options of the call, e.g. flag({ input })
         if (args[0] && typeof args[0] === 'object') {
           const { input, request } = args[0] as FlagCallOptions<InputType>;
-          return run({ identify, request, input });
+          return run({ request, input });
         }
 
         // the flag is being used in app router
-        return run({ identify, request: undefined });
+        return run({ request: undefined });
       },
       definition.key,
       options,
@@ -215,64 +151,36 @@ export function flag<
   api.options = options;
   api.description = definition.description;
   api.type = definition.type;
-  api.identify = identify
-    ? trace(identify, {
-        isVerboseTrace: false,
-        name: 'identify',
-        isIgnoredError: isFrameworkSignal,
-        attributes: { key: definition.key },
-      })
-    : identify;
-  api.decide = trace(decide, {
-    isVerboseTrace: false,
-    name: 'decide',
-    isIgnoredError: isFrameworkSignal,
-    attributes: { key: definition.key },
-  });
-  api.run = trace(run, {
-    isVerboseTrace: false,
-    name: 'run',
-    isIgnoredError: isFrameworkSignal,
-    attributes: { key: definition.key },
-  });
-  api.adapter = adapter;
   api.source = source;
   api.config = definition.config;
-
-  // Internal markers used by `evaluate()` to partition flags into adapter
-  // groups. See `./evaluate.ts` for the symbol definitions.
-  // The flags of a source share its adapter, so they can be evaluated
-  // together also without an `adapterId`.
-  (api as any)[BULK_IDENTIFY_REF] =
-    source ?? definition.identify ?? adapter?.identify ?? null;
-  (api as any)[BULKABLE] =
-    !definition.decide &&
-    !!adapter?.bulkDecide &&
-    (source !== undefined || adapter.adapterId !== undefined);
 
   return api;
 }
 
 /**
- * The source of a flag declaration, checked. A flag with a source has no
- * adapter and no identify.
+ * The source of a flag declaration, checked. Each flag has a source: the
+ * Flags SDK has no adapters, and no `identify`.
  */
 function checkSource<ValueType, EntitiesType, InputType>(
   definition: FlagDeclaration<ValueType, EntitiesType, InputType>,
-): Source<EntitiesType, InputType> | undefined {
+): Source<EntitiesType, InputType> {
   const { key } = definition;
+  // For code of v4, which TypeScript does not check
+  const legacy = definition as { adapter?: unknown; identify?: unknown };
+  if (legacy.adapter !== undefined || legacy.identify !== undefined) {
+    throw new TypeError(
+      `flags: Flag "${key}" has an adapter or identify. The Flags SDK has no adapters: give the flag a source with an OpenFeature provider, e.g. import * as shop from './flags/sources/shop', and create the evaluation context in getEvaluationContext of the source.`,
+    );
+  }
   if (definition.source === undefined) {
-    return undefined;
+    throw new TypeError(
+      `flags: Flag "${key}" has no source. Each flag has a source with an OpenFeature provider: pass a source module, e.g. import * as shop from './flags/sources/shop', or a source of defineSource().`,
+    );
   }
   const source = sourceOf(definition.source);
   if (!source) {
     throw new TypeError(
       `flags: The source of flag "${key}" is not a source. Pass a source module, e.g. import * as shop from './flags/sources/shop', or a source of defineSource().`,
-    );
-  }
-  if (definition.adapter !== undefined || definition.identify !== undefined) {
-    throw new TypeError(
-      `flags: Flag "${key}" has a source, so it can not also have an adapter or identify. The source gives the provider and the evaluation context.`,
     );
   }
   checkSourceFlagType(definition);

@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { GetEvaluationContextParams, Source } from './source';
-import type { Adapter, FlagDeclaration, FlagOption, JsonValue } from './types';
+import type { FlagDeclaration, FlagOption, JsonValue } from './types';
 
 type NextApiRequestCookies = Partial<{
   [key: string]: string;
@@ -72,41 +72,13 @@ type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
    */
   options?: FlagOption<ValueType>[];
   /**
-   * This function is called when the feature flag is used (and no override is present) to return a value.
+   * The source of the flag: its OpenFeature provider evaluates the flag.
    */
-  decide: FlagDeclaration<ValueType, EntitiesType>['decide'];
-  /**
-   * This function can establish entities which the `decide` function will be called with.
-   */
-  identify?: FlagDeclaration<ValueType, EntitiesType>['identify'];
-  /**
-   * The adapter used to evaluate this flag, if any. Exposed so `evaluate()`
-   * can group flags that share an `adapterId` and call `adapter.bulkDecide`
-   * once per group.
-   *
-   * Always a resolved adapter instance — if a factory was passed to `flag()`
-   * it has already been called.
-   */
-  adapter?: Adapter<ValueType, EntitiesType>;
-  /**
-   * The source of the flag, if it has one. See `defineSource`.
-   */
-  source?: Source<EntitiesType, InputType>;
+  source: Source<EntitiesType, InputType>;
   /**
    * Flag-level configuration (e.g. `reportValue`).
    */
   config?: FlagDeclaration<ValueType, EntitiesType>['config'];
-  /**
-   * Evaluates a feature flag with custom entities.
-   *
-   * Calling .run() bypasses the identify call and uses the provided entities directly.
-   */
-  run: (options: {
-    identify:
-      | FlagDeclaration<ValueType, EntitiesType>['identify']
-      | EntitiesType;
-    request?: FlagRequest;
-  }) => Promise<ValueType>;
 };
 
 export type AppRouterFlag<ValueType, EntitiesType, InputType = undefined> = {

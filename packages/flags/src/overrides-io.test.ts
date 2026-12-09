@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { codeSource } from './__fixtures__/provider';
 import { flag } from './index';
 import { encryptOverrides } from './lib/crypto';
 import { type FrameworkBinding, setFramework } from './lib/framework';
@@ -40,7 +41,11 @@ function requestWith(
 }
 
 function createFlag() {
-  return flag<boolean>({ key: 'io-flag', decide: () => false });
+  return flag<boolean>({
+    source: codeSource,
+    key: 'io-flag',
+    decide: () => false,
+  });
 }
 
 beforeEach(() => {

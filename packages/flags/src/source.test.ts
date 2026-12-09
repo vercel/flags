@@ -279,30 +279,12 @@ describe('flag with a source', () => {
     expect(provider.resolve).not.toHaveBeenCalled();
   });
 
-  it('uses the entities of run() instead of the source', async () => {
-    const provider = providerOf({ a: true });
-    const { source, getEvaluationContext } = userSource(provider);
-    const a = flag({ key: 'a', source });
-
-    await inRequest(() => a.run({ identify: { targetingKey: 'given' } }));
-
-    expect(getEvaluationContext).not.toHaveBeenCalled();
-    expect(provider.resolve).toHaveBeenCalledWith(
-      'a',
-      false,
-      { targetingKey: 'given' },
-      expect.anything(),
-    );
-  });
-
-  it('exposes the source and the type, and has no adapter', () => {
+  it('exposes the source and the type', () => {
     const { source } = userSource(providerOf({}));
     const a = flag({ key: 'a', source, type: 'string' });
 
     expect(a.source).toBe(source);
     expect(a.type).toBe('string');
-    expect(a.adapter).toBeUndefined();
-    expect(a.identify).toBeUndefined();
   });
 
   it('works with the request of the Pages Router', async () => {
@@ -331,7 +313,7 @@ describe('flag with a source', () => {
   it('throws if the flag also has an adapter or identify', () => {
     const { source } = userSource(providerOf({}));
     const message =
-      'flags: Flag "a" has a source, so it can not also have an adapter or identify. The source gives the provider and the evaluation context.';
+      'flags: Flag "a" has an adapter or identify. The Flags SDK has no adapters';
 
     expect(() =>
       // @ts-expect-error a source and an adapter

@@ -11,10 +11,11 @@ import {
   onTestFinished,
   vi,
 } from 'vitest';
+import { codeSource, providerOf } from './__fixtures__/provider';
 import {
-  type Adapter,
   clearDedupeCacheForCurrentRequest,
   dedupe,
+  defineSource,
   encryptOverrides,
   evaluate,
   flag,
@@ -122,6 +123,7 @@ describe('flag on app router', () => {
     mocks.headers.mockReturnValueOnce(new Headers());
 
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: () => false,
     });
@@ -130,22 +132,33 @@ describe('flag on app router', () => {
     await expect(f()).resolves.toEqual(false);
   });
 
-  it('throws when passing invalid adapter', () => {
-    expect(() => flag({ key: 'my-key', adapter: {} as any })).toThrowError(
-      'flags: The adapter passed to flag "my-key" does not have a "decide" method.',
+  it('throws for a flag without a source', () => {
+    expect(() => flag({ key: 'my-key' } as any)).toThrowError(
+      'flags: Flag "my-key" has no source. Each flag has a source with an OpenFeature provider',
     );
   });
 
-  it('throws when passing no decide function', () => {
-    expect(() => flag({ key: 'my-key' } as any)).toThrowError(
-      'flags: You passed a flag declaration that does not have a "decide" method for flag "my-key"',
+  it('throws for an adapter or identify of v4', () => {
+    const adapter = { decide: () => true };
+    expect(() =>
+      flag({ source: codeSource, key: 'my-key', adapter } as any),
+    ).toThrowError(
+      'flags: Flag "my-key" has an adapter or identify. The Flags SDK has no adapters',
     );
+    expect(() =>
+      flag({ key: 'my-key', source: codeSource, identify: () => ({}) } as any),
+    ).toThrowError('flags: Flag "my-key" has an adapter or identify.');
   });
 
   it('caches for the duration of a request', async () => {
     let i = 0;
     const decide = vi.fn(() => i++);
-    const f = flag<number>({ key: 'first-flag', decide });
+    const f = flag<number>({
+      source: codeSource,
+      type: 'number',
+      key: 'first-flag',
+      decide,
+    });
 
     // first request using the flag twice
     const headersOfFirstRequest = new Headers();
@@ -178,6 +191,7 @@ describe('flag on app router', () => {
     const mockDecide = vi.fn(() => promise);
 
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: mockDecide,
     });
@@ -202,25 +216,12 @@ describe('flag on app router', () => {
 
   it('respects overrides', async () => {
     const decide = vi.fn(() => false);
-    const calls: string[] = [];
-    const initialize = vi.fn(async () => {
-      calls.push('initialize');
-    });
-    const reportOverride = vi.fn(async () => {
-      calls.push('reportOverride');
-    });
-    const entities = { user: { id: 'user_1' } };
-    const f = flag<boolean, typeof entities>({
+    const f = flag<boolean>({
       key: 'first-flag',
-      identify: () => entities,
-      adapter: {
-        decide,
-        initialize,
-        experimental_reportOverride: reportOverride,
-      },
+      source: codeSource,
+      decide,
     });
 
-    // first request using the flag twice
     const headersOfFirstRequest = new Headers();
     const override = await encryptOverrides({ 'first-flag': true });
     const cookieMock = vi.fn((cookieName) => {
@@ -235,13 +236,6 @@ describe('flag on app router', () => {
     await expect(f()).resolves.toEqual(true);
     expect(cookieMock).toHaveBeenCalledWith('vercel-flag-overrides');
     expect(decide).not.toHaveBeenCalled();
-    expect(initialize).toHaveBeenCalledOnce();
-    expect(reportOverride).toHaveBeenCalledWith({
-      key: 'first-flag',
-      value: true,
-      entities,
-    });
-    expect(calls).toEqual(['initialize', 'reportOverride']);
   });
 
   it('does not crash when override reporting hook is not a function', async () => {
@@ -253,6 +247,7 @@ describe('flag on app router', () => {
 
     const decide = vi.fn(() => false);
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide,
       config: { reportValue: false },
@@ -282,6 +277,7 @@ describe('flag on app router', () => {
     });
 
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: () => true,
     });
@@ -299,7 +295,7 @@ describe('flag on app router', () => {
     ]);
   });
 
-  it('honors adapter-level reportValue false', async () => {
+  it('lets flag-level reportValue override the config of the provider', async () => {
     const requestContext = createRequestContext();
     Reflect.set(globalThis, requestContextSymbol, {
       get() {
@@ -307,34 +303,16 @@ describe('flag on app router', () => {
       },
     });
 
-    const f = flag<boolean>({
-      key: 'first-flag',
-      adapter: {
-        config: { reportValue: false },
-        decide: () => true,
-      },
+    const quiet = defineSource({
+      provider: providerOf(
+        { 'first-flag': true },
+        { config: { reportValue: false } },
+      ),
     });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(f()).resolves.toEqual(true);
-    expect(requestContext.flags.calls).toEqual([]);
-  });
-
-  it('lets flag-level reportValue override adapter config', async () => {
-    const requestContext = createRequestContext();
-    Reflect.set(globalThis, requestContextSymbol, {
-      get() {
-        return requestContext;
-      },
-    });
-
-    const f = flag<boolean>({
+    const f = flag({
       key: 'first-flag',
+      source: quiet,
       config: { reportValue: true },
-      adapter: {
-        config: { reportValue: false },
-        decide: () => true,
-      },
     });
 
     mocks.headers.mockReturnValueOnce(new Headers());
@@ -360,6 +338,7 @@ describe('flag on app router', () => {
 
     const decide = vi.fn(() => false);
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide,
       config: { reportValue: false },
@@ -393,6 +372,7 @@ describe('flag on app router', () => {
   it('uses precomputed values', async () => {
     const decide = vi.fn(() => true);
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide,
       options: [false, true],
@@ -406,7 +386,7 @@ describe('flag on app router', () => {
 
   it('uses precomputed values even when options are inferred', async () => {
     const decide = vi.fn(() => true);
-    const f = flag<boolean>({ key: 'first-flag', decide });
+    const f = flag<boolean>({ source: codeSource, key: 'first-flag', decide });
     const flagGroup = [f];
     const code = await precompute(flagGroup);
     expect(decide).toHaveBeenCalledTimes(1);
@@ -426,6 +406,7 @@ describe('flag on app router', () => {
     const catchFn = vi.fn();
 
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: mockDecide,
       defaultValue: false,
@@ -459,6 +440,7 @@ describe('flag on app router', () => {
     });
 
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: mockDecide,
       defaultValue: false,
@@ -478,6 +460,7 @@ describe('flag on app router', () => {
 
   it('falls back to the defaultValue when a decide function returns undefined', async () => {
     const syncFlag = flag<boolean>({
+      source: codeSource,
       key: 'sync-flag',
       // @ts-expect-error this is the case we are testing
       decide: () => undefined,
@@ -487,6 +470,7 @@ describe('flag on app router', () => {
     await expect(syncFlag()).resolves.toEqual(true);
 
     const asyncFlag = flag<boolean>({
+      source: codeSource,
       key: 'async-flag',
       // @ts-expect-error this is the case we are testing
       decide: async () => undefined,
@@ -498,6 +482,7 @@ describe('flag on app router', () => {
 
   it('throws an error when the decide function returns undefined and no defaultValue is provided', async () => {
     const syncFlag = flag<boolean>({
+      source: codeSource,
       key: 'sync-flag',
       // @ts-expect-error this is the case we are testing
       decide: () => undefined,
@@ -508,6 +493,8 @@ describe('flag on app router', () => {
     );
 
     const asyncFlag = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'async-flag',
       // @ts-expect-error this is the case we are testing
       decide: async () => undefined,
@@ -529,6 +516,7 @@ describe('flag on pages router', () => {
     mocks.headers.mockReturnValueOnce(new Headers());
 
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: () => false,
     });
@@ -544,7 +532,12 @@ describe('flag on pages router', () => {
   it('caches for the duration of a request', async () => {
     let i = 0;
     const decide = vi.fn(() => i++);
-    const f = flag<number>({ key: 'first-flag', decide });
+    const f = flag<number>({
+      source: codeSource,
+      type: 'number',
+      key: 'first-flag',
+      decide,
+    });
 
     const [firstRequest, socket1] = createRequest();
     const [secondRequest, socket2] = createRequest();
@@ -577,6 +570,7 @@ describe('flag on pages router', () => {
     const mockDecide = vi.fn(() => promise);
 
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: mockDecide,
     });
@@ -605,6 +599,7 @@ describe('flag on pages router', () => {
       throw new Error('custom error');
     });
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: mockDecide,
     });
@@ -624,6 +619,7 @@ describe('flag on pages router', () => {
   it('falls back to the defaultValue when a decide function returns undefined', async () => {
     const [firstRequest, socket1] = createRequest();
     const syncFlag = flag<boolean>({
+      source: codeSource,
       key: 'sync-flag',
       // @ts-expect-error this is the case we are testing
       decide: () => undefined,
@@ -633,6 +629,7 @@ describe('flag on pages router', () => {
     await expect(syncFlag(firstRequest)).resolves.toEqual(true);
 
     const asyncFlag = flag<boolean>({
+      source: codeSource,
       key: 'async-flag',
       // @ts-expect-error this is the case we are testing
       decide: async () => undefined,
@@ -647,6 +644,7 @@ describe('flag on pages router', () => {
   it('throws an error when the decide function returns undefined and no defaultValue is provided', async () => {
     const [firstRequest, socket1] = createRequest();
     const syncFlag = flag<boolean>({
+      source: codeSource,
       key: 'sync-flag',
       // @ts-expect-error this is the case we are testing
       decide: () => undefined,
@@ -657,6 +655,8 @@ describe('flag on pages router', () => {
     );
 
     const asyncFlag = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'async-flag',
       // @ts-expect-error this is the case we are testing
       decide: async () => undefined,
@@ -671,7 +671,7 @@ describe('flag on pages router', () => {
 
   it('respects overrides', async () => {
     const decide = vi.fn(() => false);
-    const f = flag<boolean>({ key: 'first-flag', decide });
+    const f = flag<boolean>({ source: codeSource, key: 'first-flag', decide });
     const override = await encryptOverrides({ 'first-flag': true });
 
     const [firstRequest, socket1] = createRequest({
@@ -685,6 +685,7 @@ describe('flag on pages router', () => {
   it('uses precomputed values', async () => {
     const decide = vi.fn(() => true);
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide,
       options: [false, true],
@@ -708,6 +709,7 @@ describe('flag on pages router', () => {
     const catchFn = vi.fn();
 
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: mockDecide,
       defaultValue: false,
@@ -741,6 +743,7 @@ describe('flag on pages router', () => {
 
     const [firstRequest, socket1] = createRequest();
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: mockDecide,
       defaultValue: false,
@@ -769,6 +772,7 @@ describe('dynamic io', () => {
       throw error;
     });
     const f = flag<boolean>({
+      source: codeSource,
       key: 'first-flag',
       decide: mockDecide,
       defaultValue: false,
@@ -776,121 +780,6 @@ describe('dynamic io', () => {
     expect(mockDecide).toHaveBeenCalledTimes(0);
     await expect(() => f()).rejects.toThrow('dynamic usage error');
     expect(mockDecide).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('adapters', () => {
-  function createTestAdapter() {
-    return function testAdapter<ValueType, EntitiesType>(
-      value: ValueType,
-    ): Adapter<ValueType, EntitiesType> {
-      return {
-        decide: () => value,
-        origin: (key) => `fake-origin#${key}`,
-      };
-    };
-  }
-
-  it("should use the adapter's decide function when provided", async () => {
-    const testAdapter = createTestAdapter();
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-
-    const f = flag<number>({
-      key: 'adapter-flag',
-      adapter: testAdapter(5),
-    });
-
-    expect(f).toHaveProperty('key', 'adapter-flag');
-    await expect(f()).resolves.toEqual(5);
-    expect(f).toHaveProperty('origin', 'fake-origin#adapter-flag');
-  });
-
-  it("should throw when an adapter's decide function returns undefined", async () => {
-    const testAdapter = createTestAdapter();
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-
-    const f = flag<boolean>({
-      key: 'adapter-flag',
-      // @ts-expect-error this is the case we are testing
-      adapter: testAdapter(undefined),
-    });
-
-    expect(f).toHaveProperty('key', 'adapter-flag');
-    await expect(f()).rejects.toThrow(
-      'flags: Flag "adapter-flag" must have a defaultValue or a decide function that returns a value',
-    );
-    expect(f).toHaveProperty('origin', 'fake-origin#adapter-flag');
-  });
-
-  it("should pass the defaultValue to the adapter's decide function", async () => {
-    const outerValue = Math.random();
-
-    const exampleFlag = flag<number>({
-      key: 'example-flag',
-      defaultValue: outerValue,
-      adapter: {
-        decide: ({ defaultValue }) => (defaultValue as number) || -1,
-        origin: (key) => `fake-origin#${key}`,
-      },
-    });
-
-    expect(await exampleFlag()).toBe(outerValue);
-  });
-
-  it('accepts an adapter factory passed by reference', async () => {
-    // A zero-arg factory, like `vercelAdapter`, can be passed directly
-    // (`adapter: vercelAdapter`) instead of being called (`adapter: vercelAdapter()`).
-    const vercelAdapter = <ValueType, EntitiesType>(): Adapter<
-      ValueType,
-      EntitiesType
-    > => ({
-      decide: () => 5 as ValueType,
-      origin: (key) => `fake-origin#${key}`,
-    });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-
-    const f = flag<number>({
-      key: 'factory-flag',
-      adapter: vercelAdapter,
-    });
-
-    expect(f).toHaveProperty('key', 'factory-flag');
-    await expect(f()).resolves.toEqual(5);
-    // origin/identify still resolve from the factory-produced adapter
-    expect(f).toHaveProperty('origin', 'fake-origin#factory-flag');
-  });
-
-  it('resolves config.reportValue from a factory-passed adapter', async () => {
-    const makeAdapter = (): Adapter<boolean, any> => ({
-      decide: () => true,
-      config: { reportValue: false },
-    });
-
-    const requestContext = createRequestContext();
-    Reflect.set(globalThis, requestContextSymbol, {
-      get() {
-        return requestContext;
-      },
-    });
-
-    try {
-      mocks.headers.mockReturnValueOnce(new Headers());
-
-      const f = flag<boolean>({ key: 'no-report', adapter: makeAdapter });
-      await expect(f()).resolves.toEqual(true);
-
-      // adapter's `reportValue: false` is honored, so nothing is reported
-      expect(requestContext.flags.calls).toHaveLength(0);
-    } finally {
-      if (previousRequestContext === undefined) {
-        Reflect.deleteProperty(globalThis, requestContextSymbol);
-      } else {
-        Reflect.set(globalThis, requestContextSymbol, previousRequestContext);
-      }
-    }
   });
 });
 
@@ -907,306 +796,41 @@ describe('evaluate', () => {
     Reflect.set(globalThis, requestContextSymbol, previousRequestContext);
   });
 
-  // Factory that mints adapters all sharing the same closure-captured id.
-  // Each call returns a fresh adapter object (mirroring the
-  // pattern where every flag does `adapter: adapter()`).
-  function makeBulkAdapter<V>(opts?: {
-    bulkDecide?: Adapter<V, any>['bulkDecide'];
-    decide?: Adapter<V, any>['decide'];
-    identify?: Adapter<V, any>['identify'];
-    experimental_reportOverride?: Adapter<
-      V,
-      any
-    >['experimental_reportOverride'];
-    omitAdapterId?: boolean;
-    omitBulkDecide?: boolean;
-  }) {
-    const id = Symbol('test-adapter');
-    return (): Adapter<V, any> => ({
-      ...(opts?.omitAdapterId ? {} : { adapterId: id }),
-      origin: 'test://origin',
-      decide:
-        opts?.decide ??
-        (() => {
-          throw new Error('decide should not be called in bulk path');
-        }),
-      identify: opts?.identify,
-      experimental_reportOverride: opts?.experimental_reportOverride,
-      ...(opts?.omitBulkDecide ? {} : { bulkDecide: opts?.bulkDecide }),
-    });
+  /** A source whose provider returns the values, with the provider */
+  function sourceWith(values: Record<string, unknown>) {
+    const provider = providerOf(values);
+    return { source: defineSource({ provider }), provider };
   }
 
-  it('calls bulkDecide once for flags sharing an adapterId and identify source', async () => {
-    const bulkDecideMock = vi.fn().mockResolvedValue({ a: 'A', b: 'B' });
-    const decideMock = vi.fn();
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: bulkDecideMock,
-      decide: decideMock,
-    });
-
-    const a = flag<string>({ key: 'a', adapter: adapter() });
-    const b = flag<string>({ key: 'b', adapter: adapter() });
+  it('evaluates each flag with the provider of its source', async () => {
+    const { source, provider } = sourceWith({ a: 'A', b: 'B' });
+    const a = flag({ key: 'a', source, type: 'string' });
+    const b = flag({ key: 'b', source, type: 'string' });
 
     mocks.headers.mockReturnValueOnce(new Headers());
     await expect(evaluate({ a, b })).resolves.toEqual({ a: 'A', b: 'B' });
-
-    expect(bulkDecideMock).toHaveBeenCalledTimes(1);
-    expect(bulkDecideMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        flags: [
-          { key: 'a', defaultValue: undefined },
-          { key: 'b', defaultValue: undefined },
-        ],
-        entities: undefined,
-      }),
-    );
-    expect(decideMock).not.toHaveBeenCalled();
-  });
-
-  it('batches flags that pass the same adapter factory by reference', async () => {
-    const bulkDecideMock = vi.fn().mockResolvedValue({ a: 'A', b: 'B' });
-    const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-    // Pass the factory by reference rather than calling it. Both flags share the
-    // factory's closure-captured adapterId, so they still batch into one call.
-    const a = flag<string>({ key: 'a', adapter });
-    const b = flag<string>({ key: 'b', adapter });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'A', b: 'B' });
-
-    expect(bulkDecideMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('splits into separate bulkDecide calls when identify sources differ', async () => {
-    const bulkDecideMock = vi
-      .fn()
-      .mockImplementation(({ flags }: { flags: { key: string }[] }) =>
-        Object.fromEntries(flags.map((f) => [f.key, `v-${f.key}`])),
-      );
-    const identifyA = () => ({ user: 'alice' });
-    const identifyB = () => ({ user: 'bob' });
-
-    const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-    const a = flag({
-      key: 'a',
-      adapter: adapter(),
-      identify: identifyA,
-    });
-    const b = flag({
-      key: 'b',
-      adapter: adapter(),
-      identify: identifyB,
-    });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'v-a', b: 'v-b' });
-    expect(bulkDecideMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('splits into separate bulkDecide calls when adapterIds differ', async () => {
-    const bulkA = vi.fn().mockResolvedValue({ a: 'A' });
-    const bulkB = vi.fn().mockResolvedValue({ b: 'B' });
-    const adapterA = makeBulkAdapter<string>({ bulkDecide: bulkA });
-    const adapterB = makeBulkAdapter<string>({ bulkDecide: bulkB });
-
-    const a = flag<string>({ key: 'a', adapter: adapterA() });
-    const b = flag<string>({ key: 'b', adapter: adapterB() });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'A', b: 'B' });
-    expect(bulkA).toHaveBeenCalledTimes(1);
-    expect(bulkB).toHaveBeenCalledTimes(1);
-  });
-
-  it('falls back to per-flag decide when adapter has no adapterId', async () => {
-    const bulkDecideMock = vi.fn();
-    const decideMock = vi.fn().mockResolvedValue('from-decide');
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: bulkDecideMock,
-      decide: decideMock,
-      omitAdapterId: true,
-    });
-
-    const a = flag<string>({ key: 'a', adapter: adapter() });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a })).resolves.toEqual({ a: 'from-decide' });
-    expect(bulkDecideMock).not.toHaveBeenCalled();
-    expect(decideMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('falls back to per-flag decide when adapter has no bulkDecide', async () => {
-    const decideMock = vi.fn().mockResolvedValue('single');
-    const adapter = makeBulkAdapter<string>({
-      decide: decideMock,
-      omitBulkDecide: true,
-    });
-
-    const a = flag<string>({ key: 'a', adapter: adapter() });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a })).resolves.toEqual({ a: 'single' });
-    expect(decideMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps inline-decide flags out of the bulk path', async () => {
-    const inlineDecide = vi.fn(() => 'inline-result');
-    const bulkDecideMock = vi.fn().mockResolvedValue({ b: 'bulk-result' });
-
-    const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-    const a = flag<string>({ key: 'a', decide: inlineDecide });
-    const b = flag<string>({ key: 'b', adapter: adapter() });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a, b })).resolves.toEqual({
-      a: 'inline-result',
-      b: 'bulk-result',
-    });
-    expect(inlineDecide).toHaveBeenCalledTimes(1);
-    expect(bulkDecideMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('falls back to defaultValue when bulkDecide throws', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const bulkDecideMock = vi.fn().mockRejectedValue(new Error('bulk failed'));
-    const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-    const a = flag<string>({
-      key: 'a',
-      adapter: adapter(),
-      defaultValue: 'fa',
-    });
-    const b = flag<string>({
-      key: 'b',
-      adapter: adapter(),
-      defaultValue: 'fb',
-    });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'fa', b: 'fb' });
-    expect(bulkDecideMock).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalled();
-    warnSpy.mockRestore();
-  });
-
-  it('rejects when bulkDecide throws and a flag has no defaultValue', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const bulkDecideMock = vi.fn().mockRejectedValue(new Error('bulk failed'));
-    const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-    const a = flag<string>({
-      key: 'a',
-      adapter: adapter(),
-      defaultValue: 'fa',
-    });
-    const b = flag<string>({ key: 'b', adapter: adapter() });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a, b })).rejects.toThrow('bulk failed');
-    warnSpy.mockRestore();
-  });
-
-  it('falls back to defaultValue for keys bulkDecide omits', async () => {
-    const bulkDecideMock = vi.fn().mockResolvedValue({ a: 'A' });
-    const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-    const a = flag<string>({ key: 'a', adapter: adapter() });
-    const b = flag<string>({
-      key: 'b',
-      adapter: adapter(),
-      defaultValue: 'fb',
-    });
-
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'A', b: 'fb' });
-  });
-
-  it('lets overrides win over bulkDecide results', async () => {
-    const bulkDecideMock = vi.fn().mockResolvedValue({ a: 'bulk-value' });
-    const reportOverride = vi.fn();
-    const entities = { user: { id: 'user_1' } };
-    const adapter = makeBulkAdapter<boolean>({
-      bulkDecide: bulkDecideMock,
-      identify: () => entities,
-      experimental_reportOverride: reportOverride,
-    });
-
-    const a = flag<boolean>({ key: 'a', adapter: adapter() });
-
-    const override = await encryptOverrides({ a: true });
-    const cookieMock = vi.fn((name: string) =>
-      name === 'vercel-flag-overrides'
-        ? { name: 'vercel-flag-overrides', value: override }
-        : undefined,
-    );
-    mocks.headers.mockReturnValueOnce(new Headers());
-    mocks.cookies.mockReturnValueOnce({ get: cookieMock });
-
-    await expect(evaluate({ a })).resolves.toEqual({ a: true });
-    expect(bulkDecideMock).not.toHaveBeenCalled();
-    expect(reportOverride).toHaveBeenCalledWith({
-      key: 'a',
-      value: true,
-      entities,
-    });
-  });
-
-  it('omits overridden flags from bulkDecide input', async () => {
-    const bulkDecideMock = vi.fn(({ flags }: { flags: { key: string }[] }) =>
-      Object.fromEntries(flags.map((f) => [f.key, `bulk-${f.key}`])),
-    );
-    const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-    const a = flag<string>({ key: 'a', adapter: adapter() });
-    const b = flag<string>({ key: 'b', adapter: adapter() });
-
-    const override = await encryptOverrides({ a: 'overridden' });
-    const cookieMock = vi.fn((name: string) =>
-      name === 'vercel-flag-overrides'
-        ? { name: 'vercel-flag-overrides', value: override }
-        : undefined,
-    );
-    mocks.headers.mockReturnValueOnce(new Headers());
-    mocks.cookies.mockReturnValueOnce({ get: cookieMock });
-
-    await expect(evaluate({ a, b })).resolves.toEqual({
-      a: 'overridden',
-      b: 'bulk-b',
-    });
-    expect(bulkDecideMock).toHaveBeenCalledTimes(1);
-    expect(bulkDecideMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        flags: [{ key: 'b', defaultValue: undefined }],
-      }),
-    );
+    expect(provider.resolve).toHaveBeenCalledTimes(2);
   });
 
   it('populates the evaluation cache so a subsequent flagFn() hits cache', async () => {
-    const bulkDecideMock = vi.fn().mockResolvedValue({ a: 'A' });
-    const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-    const a = flag<string>({ key: 'a', adapter: adapter() });
+    const { source, provider } = sourceWith({ a: 'A' });
+    const a = flag({ key: 'a', source, type: 'string' });
 
     const headers = new Headers();
     mocks.headers.mockReturnValue(headers);
     await expect(evaluate({ a })).resolves.toEqual({ a: 'A' });
-    expect(bulkDecideMock).toHaveBeenCalledTimes(1);
+    expect(provider.resolve).toHaveBeenCalledTimes(1);
 
     // Subsequent direct call in the same "request" (same headers object)
-    // should return the cached value without re-calling bulkDecide or decide.
+    // should return the cached value without calling the provider again.
     await expect(a()).resolves.toEqual('A');
-    expect(bulkDecideMock).toHaveBeenCalledTimes(1);
+    expect(provider.resolve).toHaveBeenCalledTimes(1);
   });
 
   it('preserves input key order in the result', async () => {
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: ({ flags }: { flags: { key: string }[] }) =>
-        Object.fromEntries(flags.map((f) => [f.key, f.key])),
-    });
-
-    const zebra = flag<string>({ key: 'zebra', adapter: adapter() });
-    const apple = flag<string>({ key: 'apple', adapter: adapter() });
+    const { source } = sourceWith({ zebra: 'zebra', apple: 'apple' });
+    const zebra = flag({ key: 'zebra', source, type: 'string' });
+    const apple = flag({ key: 'apple', source, type: 'string' });
 
     mocks.headers.mockReturnValueOnce(new Headers());
     const result = await evaluate({ zebra, apple });
@@ -1215,11 +839,9 @@ describe('evaluate', () => {
 
   describe('with request argument', () => {
     it('resolves flags using a Pages Router IncomingMessage without touching next/headers', async () => {
-      const bulkDecideMock = vi.fn().mockResolvedValue({ a: 'A', b: 'B' });
-      const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-      const a = flag<string>({ key: 'a', adapter: adapter() });
-      const b = flag<string>({ key: 'b', adapter: adapter() });
+      const { source } = sourceWith({ a: 'A', b: 'B' });
+      const a = flag({ key: 'a', source, type: 'string' });
+      const b = flag({ key: 'b', source, type: 'string' });
 
       mocks.headers.mockClear();
       const [request, socket] = createRequest();
@@ -1228,40 +850,32 @@ describe('evaluate', () => {
         b: 'B',
       });
       expect(mocks.headers).not.toHaveBeenCalled();
-      expect(bulkDecideMock).toHaveBeenCalledTimes(1);
       socket.destroy();
     });
 
     it('accepts a web Request (NextRequest) and skips next/headers', async () => {
-      const bulkDecideMock = vi.fn().mockResolvedValue({ a: 'A', b: 'B' });
-      const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-      const a = flag<string>({ key: 'a', adapter: adapter() });
-      const b = flag<string>({ key: 'b', adapter: adapter() });
+      const decide = vi.fn(({ headers }) => headers.get('cookie'));
+      const a = flag<string>({
+        key: 'a',
+        source: codeSource,
+        type: 'string',
+        decide,
+      });
 
       mocks.headers.mockClear();
       const webRequest = new Request('http://example.com/', {
         headers: { cookie: 'foo=bar' },
       });
-      await expect(evaluate({ a, b }, webRequest)).resolves.toEqual({
-        a: 'A',
-        b: 'B',
+      await expect(evaluate({ a }, webRequest)).resolves.toEqual({
+        a: 'foo=bar',
       });
       expect(mocks.headers).not.toHaveBeenCalled();
-      expect(bulkDecideMock).toHaveBeenCalledTimes(1);
-
-      // bulkDecide receives the request's own headers (not a copy via
-      // transformToHeaders) — verify by checking a header round-trips.
-      const [callArgs] = bulkDecideMock.mock.calls;
-      expect(callArgs?.[0].headers.get('cookie')).toBe('foo=bar');
     });
 
     it('array overload preserves order and skips next/headers', async () => {
-      const bulkDecideMock = vi.fn().mockResolvedValue({ z: 'Z', a: 'A' });
-      const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-      const z = flag<string>({ key: 'z', adapter: adapter() });
-      const a = flag<string>({ key: 'a', adapter: adapter() });
+      const { source } = sourceWith({ z: 'Z', a: 'A' });
+      const z = flag({ key: 'z', source, type: 'string' });
+      const a = flag({ key: 'a', source, type: 'string' });
 
       mocks.headers.mockClear();
       const [request, socket] = createRequest();
@@ -1273,12 +887,15 @@ describe('evaluate', () => {
     });
 
     it('shares the per-request cache with direct flag(req) calls', async () => {
-      const bulkDecideMock = vi.fn().mockResolvedValue({ a: 'A' });
+      const { source, provider } = sourceWith({ a: 'A' });
       const decideMock = vi.fn(() => 'inline');
-      const adapter = makeBulkAdapter<string>({ bulkDecide: bulkDecideMock });
-
-      const a = flag<string>({ key: 'a', adapter: adapter() });
-      const b = flag<string>({ key: 'b', decide: decideMock });
+      const a = flag({ key: 'a', source, type: 'string' });
+      const b = flag<string>({
+        key: 'b',
+        source: codeSource,
+        type: 'string',
+        decide: decideMock,
+      });
 
       const [request, socket] = createRequest();
       await expect(evaluate({ a, b }, request)).resolves.toEqual({
@@ -1286,18 +903,23 @@ describe('evaluate', () => {
         b: 'inline',
       });
 
-      // Subsequent direct call in the same request should hit cache,
-      // not re-invoke bulkDecide/decide.
+      // Subsequent direct call in the same request should hit cache, and
+      // not call the provider or decide again.
       await expect(a(request)).resolves.toEqual('A');
       await expect(b(request)).resolves.toEqual('inline');
-      expect(bulkDecideMock).toHaveBeenCalledTimes(1);
+      expect(provider.resolve).toHaveBeenCalledTimes(1);
       expect(decideMock).toHaveBeenCalledTimes(1);
       socket.destroy();
     });
 
     it('accepts a web Request (NextRequest) passed directly to flag(req)', async () => {
       const decideMock = vi.fn(({ cookies }) => cookies.get('flag')?.value);
-      const a = flag<string | undefined>({ key: 'a', decide: decideMock });
+      const a = flag<string | undefined>({
+        key: 'a',
+        source: codeSource,
+        type: 'string',
+        decide: decideMock,
+      });
 
       mocks.headers.mockClear();
       const webRequest = new Request('http://example.com/', {
@@ -1389,27 +1011,17 @@ describe('tracing', () => {
     return events;
   }
 
-  function makeBulkAdapter<V>(opts: {
-    bulkDecide: Adapter<V, any>['bulkDecide'];
-  }) {
-    const id = Symbol('trace-adapter');
-    return (): Adapter<V, any> => ({
-      adapterId: id,
-      origin: 'test://origin',
-      decide: () => {
-        throw new Error('decide should not be called in bulk path');
-      },
-      bulkDecide: opts.bulkDecide,
-    });
-  }
-
   it('logs direct results and failures without a tracer', async () => {
     const a = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'a',
       options: [{ value: 'on', label: 'Enabled' }],
       decide: () => 'on',
     });
     const bad = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'bad',
       decide: () => {
         throw new Error('boom');
@@ -1444,6 +1056,8 @@ describe('tracing', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
     const failing = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'failing',
       defaultValue: 'off',
       options: [{ value: 'off', label: 'Disabled' }],
@@ -1452,6 +1066,8 @@ describe('tracing', () => {
       },
     });
     const missing = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'missing',
       defaultValue: 'off',
       options: [{ value: 'off', label: 'Disabled' }],
@@ -1487,66 +1103,10 @@ describe('tracing', () => {
     ]);
   });
 
-  it('logs an error for each flag when bulkDecide rejects and flags fall back', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    onTestFinished(() => warn.mockRestore());
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: vi.fn().mockRejectedValue(new Error('bulk down')),
-    });
-    const a = flag<string>({ key: 'a', adapter: adapter(), defaultValue: 'x' });
-    const b = flag<string>({ key: 'b', adapter: adapter(), defaultValue: 'y' });
-    const events = recordEvents();
-    mocks.headers.mockReturnValueOnce(new Headers());
-
-    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'x', b: 'y' });
-
-    expect(events.map((event) => event.attributes)).toEqual([
-      {
-        'feature_flag.key': 'a',
-        'error.type': 'general',
-        'feature_flag.result.reason': 'error',
-      },
-      {
-        'feature_flag.key': 'b',
-        'error.type': 'general',
-        'feature_flag.result.reason': 'error',
-      },
-    ]);
-  });
-
-  it('logs each bulk result without a flag span', async () => {
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: vi.fn().mockResolvedValue({ a: 'on' }),
-    });
-    const a = flag<string>({
-      key: 'a',
-      adapter: adapter(),
-      options: [{ value: 'on', label: 'Enabled' }],
-    });
-    const b = flag<string>({
-      key: 'b',
-      adapter: adapter(),
-      defaultValue: 'off',
-    });
-    const events = recordEvents();
-    const spans = recordSpans();
-    mocks.headers.mockReturnValueOnce(new Headers());
-
-    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'on', b: 'off' });
-
-    expect(events.map((event) => event.attributes)).toEqual([
-      { 'feature_flag.key': 'a', 'feature_flag.result.variant': 'Enabled' },
-      { 'feature_flag.key': 'b' },
-    ]);
-    expect(spans.filter((span) => span.name === 'flag')).toHaveLength(0);
-  });
-
-  it('emits an evaluate span and a batch span with aggregate attributes', async () => {
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: vi.fn().mockResolvedValue({ a: 'A', b: 'B' }),
-    });
-    const a = flag<string>({ key: 'a', adapter: adapter() });
-    const b = flag<string>({ key: 'b', adapter: adapter() });
+  it('emits an evaluate span and a flag span for each flag', async () => {
+    const source = defineSource({ provider: providerOf({ a: 'A', b: 'B' }) });
+    const a = flag({ key: 'a', source, type: 'string' });
+    const b = flag({ key: 'b', source, type: 'string' });
 
     const spans = recordSpans();
     mocks.headers.mockReturnValueOnce(new Headers());
@@ -1558,32 +1118,17 @@ describe('tracing', () => {
     expect(evaluateSpan!.attributes).not.toHaveProperty('feature_flag.key');
     expect(evaluateSpan!.ended).toBe(true);
 
-    const batchSpans = spans.filter((s) => s.name === 'batch');
-    expect(batchSpans).toHaveLength(1);
-    const [batchSpan] = batchSpans;
-    expect(batchSpan!.attributes).toMatchObject({
-      method: 'bulk',
-      keys: ['a', 'b'],
-      cachedCount: 0,
-      overrideCount: 0,
-      decidedCount: 2,
-    });
-    expect(batchSpan!.attributes).not.toHaveProperty('feature_flag.key');
-    expect(batchSpan!.attributes).not.toHaveProperty(
-      'feature_flag.result.variant',
-    );
-    expect(typeof batchSpan!.attributes.adapterId).toBe('string');
-    expect(batchSpan!.ended).toBe(true);
-
-    // Bulkable flags must not also emit their own per-flag `run`/`flag` span —
-    // that's the per-flag overhead the batch span exists to replace.
-    expect(spans.some((s) => s.name === 'run')).toBe(false);
-    expect(spans.some((s) => s.name === 'flag')).toBe(false);
+    expect(
+      spans.filter((s) => s.name === 'flag').map((s) => s.attributes.key),
+    ).toEqual(['a', 'b']);
+    expect(spans.some((s) => s.name === 'batch')).toBe(false);
   });
 
-  it('keeps the per-flag `flag` span for standalone (non-bulkable) flags', async () => {
+  it('records the variant on the flag span of a flag in evaluate', async () => {
     const a = flag<string>({
       key: 'a',
+      source: codeSource,
+      type: 'string',
       options: [{ value: 'inline', label: 'Inline' }],
       decide: () => 'inline',
     });
@@ -1593,8 +1138,6 @@ describe('tracing', () => {
     await expect(evaluate({ a })).resolves.toEqual({ a: 'inline' });
 
     expect(spans.some((s) => s.name === 'evaluate')).toBe(true);
-    expect(spans.some((s) => s.name === 'batch')).toBe(false);
-    // standalone flags resolve via `flagFn()`, which still emits a `flag` span
     expect(spans.find((s) => s.name === 'flag')?.attributes).toMatchObject({
       key: 'a',
       'feature_flag.key': 'a',
@@ -1602,39 +1145,13 @@ describe('tracing', () => {
     });
   });
 
-  it('counts overrides separately from decided flags on the batch span', async () => {
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: vi.fn().mockResolvedValue({ a: 'A', b: 'B' }),
-    });
-    const a = flag<string>({ key: 'a', adapter: adapter() });
-    const b = flag<string>({ key: 'b', adapter: adapter() });
-
-    const override = await encryptOverrides({ a: 'overridden' });
-    const cookieMock = vi.fn((name: string) =>
-      name === 'vercel-flag-overrides'
-        ? { name: 'vercel-flag-overrides', value: override }
-        : undefined,
-    );
-
-    const spans = recordSpans();
-    mocks.headers.mockReturnValueOnce(new Headers());
-    mocks.cookies.mockReturnValueOnce({ get: cookieMock });
-    await expect(evaluate({ a, b })).resolves.toEqual({
-      a: 'overridden',
-      b: 'B',
-    });
-
-    const batch = spans.find((s) => s.name === 'batch');
-    expect(batch).toBeDefined();
-    expect(batch!.attributes).toMatchObject({
-      cachedCount: 0,
-      overrideCount: 1,
-      decidedCount: 1,
-    });
-  });
-
   it('emits a flag span with the key and method for a direct app-router call', async () => {
-    const a = flag<string>({ key: 'my-flag', decide: () => 'value' });
+    const a = flag<string>({
+      source: codeSource,
+      type: 'string',
+      key: 'my-flag',
+      decide: () => 'value',
+    });
 
     const spans = recordSpans();
     mocks.headers.mockReturnValueOnce(new Headers());
@@ -1655,26 +1172,35 @@ describe('tracing', () => {
 
   it('records a variant only for a unique labeled primitive option', async () => {
     const labeled = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'labeled',
       options: [{ value: 'on', label: 'Enabled' }],
       decide: () => 'on',
     });
     const unlabeled = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'unlabeled',
       options: ['on'],
       decide: () => 'on',
     });
     const unmatched = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'unmatched',
       options: [{ value: 'off', label: 'Disabled' }],
       decide: () => 'on',
     });
     const falseValue = flag<boolean>({
+      source: codeSource,
       key: 'false',
       options: [{ value: false, label: 'Disabled' }],
       decide: () => false,
     });
     const duplicate = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'duplicate',
       options: [
         { value: 'on', label: 'Enabled' },
@@ -1683,6 +1209,8 @@ describe('tracing', () => {
       decide: () => 'on',
     });
     const object = flag<{ enabled: boolean }>({
+      source: codeSource,
+      type: 'object',
       key: 'object',
       options: [{ value: { enabled: true }, label: 'Enabled' }],
       decide: () => ({ enabled: true }),
@@ -1722,12 +1250,16 @@ describe('tracing', () => {
 
   it('records a labeled default and no variant for a failed evaluation', async () => {
     const fallback = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'fallback',
       defaultValue: 'off',
       options: [{ value: 'off', label: 'Disabled' }],
       decide: () => undefined as any,
     });
     const failure = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'failure',
       options: [{ value: 'on', label: 'Enabled' }],
       decide: () => {
@@ -1755,6 +1287,8 @@ describe('tracing', () => {
 
   it('records method "override" on the flag span when an override is set', async () => {
     const a = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'my-flag',
       options: [{ value: 'forced', label: 'Forced' }],
       decide: () => 'value',
@@ -1785,6 +1319,8 @@ describe('tracing', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
     const a = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'my-flag',
       defaultValue: 'off',
       decide: () => {
@@ -1808,6 +1344,8 @@ describe('tracing', () => {
 
   it('records method "fallback" without an error when decide returns undefined', async () => {
     const a = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'my-flag',
       defaultValue: 'off',
       decide: () => undefined as unknown as string,
@@ -1827,6 +1365,8 @@ describe('tracing', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
     const a = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'my-flag',
       defaultValue: 'off',
       decide: () => {
@@ -1848,33 +1388,14 @@ describe('tracing', () => {
     expect(flagSpans.map((s) => s.status?.code)).toEqual([2, 1]);
   });
 
-  it('records an error on the batch span when bulkDecide rejects and flags fall back', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    onTestFinished(() => warn.mockRestore());
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: vi.fn().mockRejectedValue(new Error('bulk down')),
-    });
-    const a = flag<string>({ key: 'a', adapter: adapter(), defaultValue: 'x' });
-    const b = flag<string>({ key: 'b', adapter: adapter(), defaultValue: 'y' });
-
-    const spans = recordSpans();
-    mocks.headers.mockReturnValueOnce(new Headers());
-    await expect(evaluate({ a, b })).resolves.toEqual({ a: 'x', b: 'y' });
-
-    const batch = spans.find((s) => s.name === 'batch');
-    expect(batch!.attributes).toMatchObject({
-      method: 'bulk',
-      'error.type': 'general',
-    });
-    expect(batch!.status).toEqual({ code: 2, message: 'bulk down' });
-    expect(spans.find((s) => s.name === 'evaluate')!.status).toEqual({
-      code: 1,
-    });
-  });
-
   it('records method "cached" on a repeated call within the same request', async () => {
     const decide = vi.fn(() => 'value');
-    const a = flag<string>({ key: 'my-flag', decide });
+    const a = flag<string>({
+      source: codeSource,
+      type: 'string',
+      key: 'my-flag',
+      decide,
+    });
 
     // Same headers object both calls → same per-request cache key.
     const headers = new Headers();
@@ -1891,12 +1412,10 @@ describe('tracing', () => {
     expect(methods).toEqual(['decided', 'cached']);
   });
 
-  it('precompute emits the same evaluate and batch spans as evaluate', async () => {
-    const adapter = makeBulkAdapter<string>({
-      bulkDecide: vi.fn().mockResolvedValue({ a: 'A', b: 'B' }),
-    });
-    const a = flag<string>({ key: 'a', adapter: adapter() });
-    const b = flag<string>({ key: 'b', adapter: adapter() });
+  it('precompute emits the same evaluate and flag spans as evaluate', async () => {
+    const source = defineSource({ provider: providerOf({ a: 'A', b: 'B' }) });
+    const a = flag({ key: 'a', source, type: 'string' });
+    const b = flag({ key: 'b', source, type: 'string' });
 
     const spans = recordSpans();
     mocks.headers.mockReturnValueOnce(new Headers());
@@ -1906,13 +1425,8 @@ describe('tracing', () => {
     expect(evaluateSpan).toBeDefined();
     // array overload → `flagCount` reflects the array length
     expect(evaluateSpan!.attributes.flagCount).toBe(2);
-
-    const batch = spans.find((s) => s.name === 'batch');
-    expect(batch).toBeDefined();
-    expect(batch!.attributes).toMatchObject({
-      method: 'bulk',
-      keys: ['a', 'b'],
-      decidedCount: 2,
-    });
+    expect(
+      spans.filter((s) => s.name === 'flag').map((s) => s.attributes.key),
+    ).toEqual(['a', 'b']);
   });
 });

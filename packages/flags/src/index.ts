@@ -71,7 +71,6 @@ export {
   RequestCookiesAdapter,
 } from './spec-extension/adapters/request-cookies';
 export type {
-  Adapter,
   ApiData,
   Decide,
   FlagDeclaration,
@@ -81,7 +80,6 @@ export type {
   FlagOverridesType,
   FlagValuesType,
   GenerousOption,
-  Identify,
   JsonValue,
   Origin,
   ProviderData,
