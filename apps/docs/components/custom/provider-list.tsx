@@ -124,17 +124,26 @@ const providers: Provider[] = [
 ];
 
 type ProvidersList = (typeof providers)[number]['key'];
-const featuredProviders: ProvidersList[] = ['vercel', 'statsig', 'growthbook'];
+type ProviderGroup = 'first-party' | 'featured' | 'additional';
 
-export function ProviderList({ featured }: { featured?: boolean }) {
+const firstPartyProviders: ProvidersList[] = ['vercel'];
+const featuredProviders: ProvidersList[] = ['statsig', 'growthbook'];
+
+function getProviderGroup(key: ProvidersList): ProviderGroup {
+  if (firstPartyProviders.includes(key)) {
+    return 'first-party';
+  }
+  if (featuredProviders.includes(key)) {
+    return 'featured';
+  }
+  return 'additional';
+}
+
+export function ProviderList({ group }: { group: ProviderGroup }) {
   return (
     <ul className="grid w-full list-none grid-cols-1 gap-3 p-0 md:grid-cols-[repeat(auto-fit,_minmax(300px,1fr))]">
       {providers
-        .filter((provider) =>
-          featured
-            ? featuredProviders.includes(provider.key)
-            : !featuredProviders.includes(provider.key),
-        )
+        .filter((provider) => getProviderGroup(provider.key) === group)
         .map((provider) => (
           <li
             className="m-0"
