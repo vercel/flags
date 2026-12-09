@@ -1508,7 +1508,7 @@ importers:
         specifier: 0.18.5
         version: 0.18.5
       '@openfeature/server-sdk':
-        specifier: 1.18.0
+        specifier: ^1.17.1
         version: 1.18.0(@openfeature/core@1.9.1)
       '@types/node':
         specifier: 22.14.0
