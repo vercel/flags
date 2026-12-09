@@ -25,10 +25,16 @@ import type { NextConfig } from 'next';
  */
 const BINDING = '@flags-sdk/next/binding';
 
+/**
+ * The module behind the alias `flags/modules`: the modules of the
+ * application for the manifest, which the loader of the manifest fills.
+ */
+const MODULES = '@flags-sdk/next/modules';
+
 const MANIFEST_LOADER = '@flags-sdk/next/manifest-loader';
 const FLAGS_FILE_LOADER = '@flags-sdk/next/flags-file-loader';
-// The module of the route of the manifest, in the build of this package
-const manifestModule = /[\\/]dist[\\/]manifest\.c?js$/;
+// The module of the list of the modules, in the build of this package
+const modulesModule = /[\\/]dist[\\/]modules\.c?js$/;
 
 export interface FlagsPluginOptions {
   /**
@@ -227,8 +233,8 @@ function asArray<T>(value: T | readonly T[] | undefined): T[] {
 }
 
 /**
- * Turbopack: the loader of the manifest runs only for the route module of
- * this package, which has the marker. It keeps the rules of the
+ * Turbopack: the loader of the manifest runs only for the module of the list
+ * of this package (`@flags-sdk/next/modules`), which has the marker. It keeps the rules of the
  * configuration.
  */
 function turbopackRules(
@@ -250,7 +256,7 @@ function turbopackRules(
       ...asArray(rules[glob]),
       {
         condition: {
-          all: [{ path: manifestModule }, { content: /flags:flags-modules/ }],
+          all: [{ path: modulesModule }, { content: /flags:flags-modules/ }],
         },
         loaders: [
           { loader: MANIFEST_LOADER, options: { projectDir, modulesFile } },
@@ -284,6 +290,9 @@ function addFlags<T extends object>(
         // flags imports flags/framework, so the SDK gets the current request
         // of Next.js from the binding
         'flags/framework': BINDING,
+        // flags/manifest imports flags/modules, so that getManifest gets the
+        // modules of the application
+        'flags/modules': MODULES,
       },
       rules: turbopackRules(config.turbopack?.rules, dir, modulesFile),
     },

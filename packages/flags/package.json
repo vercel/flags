@@ -31,6 +31,10 @@
       "import": "./dist/framework.js",
       "require": "./dist/framework.cjs"
     },
+    "./modules": {
+      "import": "./dist/modules.js",
+      "require": "./dist/modules.cjs"
+    },
     "./analytics": {
       "import": "./dist/analytics.js",
       "require": "./dist/analytics.cjs"

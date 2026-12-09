@@ -12,6 +12,14 @@ export default defineConfig({
           new URL('./src/binding.ts', import.meta.url),
         ),
       },
+      // What withFlags does: getManifest of flags/manifest gets the list of
+      // this package
+      {
+        find: /^flags\/modules$/,
+        replacement: fileURLToPath(
+          new URL('./src/modules.ts', import.meta.url),
+        ),
+      },
     ],
   },
   test: {

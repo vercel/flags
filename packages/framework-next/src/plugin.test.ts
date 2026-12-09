@@ -51,6 +51,7 @@ describe('withFlags', () => {
 
     expect(config.turbopack?.resolveAlias).toEqual({
       'flags/framework': '@flags-sdk/next/binding',
+      'flags/modules': '@flags-sdk/next/modules',
     });
   });
 
@@ -66,6 +67,7 @@ describe('withFlags', () => {
     expect(config.turbopack?.resolveAlias).toEqual({
       'my-module': './my-module.ts',
       'flags/framework': '@flags-sdk/next/binding',
+      'flags/modules': '@flags-sdk/next/modules',
     });
   });
 
@@ -78,6 +80,7 @@ describe('withFlags', () => {
     expect(resolved.distDir).toBe('out');
     expect(resolved.turbopack?.resolveAlias).toEqual({
       'flags/framework': '@flags-sdk/next/binding',
+      'flags/modules': '@flags-sdk/next/modules',
     });
   });
 
@@ -100,7 +103,7 @@ describe('withFlags', () => {
       {
         condition: {
           all: [
-            { path: /[\\/]dist[\\/]manifest\.c?js$/ },
+            { path: /[\\/]dist[\\/]modules\.c?js$/ },
             { content: /flags:flags-modules/ },
           ],
         },

@@ -4,7 +4,8 @@
   "compilerOptions": {
     "lib": ["dom", "dom.iterable", "esnext"],
     "paths": {
-      "flags/framework": ["./src/framework-module.ts"]
+      "flags/framework": ["./src/framework-module.ts"],
+      "flags/modules": ["./src/modules-module.ts"]
     },
     "resolveJsonModule": true,
     "target": "ES2020"

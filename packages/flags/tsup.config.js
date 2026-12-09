@@ -1,8 +1,8 @@
 import { defineConfig } from 'tsup';
 
 /**
- * Keeps the imports of `flags/framework`, which the build plugin of a
- * framework replaces with a bundler alias. tsconfig.json maps it to the
+ * Keeps the imports of `flags/framework` and `flags/modules`, which the
+ * build plugin of a framework replaces with a bundler alias. tsconfig.json maps it to the
  * source for the type check, and esbuild would follow that mapping and
  * bundle it. A bundler alias of the application can only replace an import
  * which is still there.
@@ -10,7 +10,7 @@ import { defineConfig } from 'tsup';
 const keepFrameworkImport = {
   name: 'keep-framework-import',
   setup(build) {
-    build.onResolve({ filter: /^flags\/framework$/ }, (args) => ({
+    build.onResolve({ filter: /^flags\/(framework|modules)$/ }, (args) => ({
       path: args.path,
       external: true,
     }));
@@ -36,6 +36,8 @@ export default defineConfig({
     index: 'src/index.ts',
     // A separate entry, so that a bundler can replace it with an alias
     framework: 'src/framework-module.ts',
+    // The same for the list of the modules for the manifest
+    modules: 'src/modules-module.ts',
     react: 'src/react/index.tsx',
     analytics: 'src/analytics.ts',
     runtime: 'src/runtime-module.ts',
