@@ -40,7 +40,8 @@ function project(files: Record<string, string>): string {
   return dir;
 }
 
-const SOURCE = 'export const adapter = { decide: () => true };\n';
+const SOURCE =
+  'export const provider = { metadata: { name: "test" }, resolveBooleanEvaluation: () => ({ value: true }) };\n';
 
 /** The declaration file which the SDK writes for a flags file */
 function declarationOf(dir: string, id: string): string {

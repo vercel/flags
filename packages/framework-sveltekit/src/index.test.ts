@@ -180,4 +180,27 @@ describe('createHandle', () => {
     // A cookie for the secret of the hook is
     await expect(valueWith(secret)).resolves.toBe(true);
   });
+
+  it('takes no override for a flag whose key is a property of Object.prototype', async () => {
+    const constructorFlag = flag<boolean>({
+      key: 'constructor',
+      decide: () => false,
+    });
+    const toStringFlag = flag<boolean>({
+      key: 'toString',
+      decide: () => false,
+    });
+    // A valid cookie of the hook, for another flag
+    const cookie = await encryptOverrides({ 'summer-sale': false }, secret);
+    let values: boolean[] = [];
+    await render(
+      'https://shop.example/',
+      async () => {
+        values = [await constructorFlag(), await toStringFlag()];
+      },
+      { cookie: `flag-overrides=${cookie}` },
+    );
+
+    expect(values).toEqual([false, false]);
+  });
 });

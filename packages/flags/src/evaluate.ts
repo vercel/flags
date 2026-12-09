@@ -8,6 +8,11 @@ import { isFrameworkSignal } from './lib/framework';
 import { logEvaluation, setEvaluationError } from './lib/logging';
 import { internalReportValue, reportValue } from './lib/report-value';
 import { setSpanAttribute, setSpanError, trace } from './lib/tracing';
+import {
+  initializeProvider,
+  toOpenFeatureContext,
+} from './provider-evaluation';
+import type { Provider } from './provider-types';
 import { type RequestScope, runtime } from './runtime';
 import {
   type AnySource,
@@ -187,20 +192,62 @@ type FlagInfo<ValueType> = {
     Adapter<ValueType, any>,
     'config' | 'initialize' | 'experimental_reportOverride'
   >;
+  source?: { readonly provider: Provider };
 };
 
+/**
+ * Whether the overrides of the token have a value for the key. Only an own
+ * property counts: an inherited one, e.g. `constructor` or `toString` of
+ * `Object.prototype`, is not in the signed token.
+ */
 function hasOverride(
   overrides: Record<string, any> | null,
   key: string,
 ): overrides is Record<string, any> {
-  return overrides !== null && overrides[key] !== undefined;
+  return (
+    overrides !== null &&
+    Object.hasOwn(overrides, key) &&
+    overrides[key] !== undefined
+  );
 }
 
 function shouldReportValue(definition: FlagInfo<any>): boolean {
   return (
     (definition.config?.reportValue ??
-      definition.adapter?.config?.reportValue) !== false
+      definition.adapter?.config?.reportValue ??
+      definition.source?.provider.config?.reportValue) !== false
   );
+}
+
+/**
+ * Reports an override to the adapter of a flag, or to the provider of its
+ * source.
+ */
+async function reportOverride(
+  definition: FlagInfo<any>,
+  value: unknown,
+  entities: unknown,
+): Promise<void> {
+  const adapter = definition.adapter;
+  if (adapter?.experimental_reportOverride) {
+    await ensureAdapterInitialized(adapter);
+    await adapter.experimental_reportOverride({
+      key: definition.key,
+      value,
+      entities,
+    });
+    return;
+  }
+  const provider = definition.source?.provider;
+  if (provider?.experimental_reportOverride) {
+    const context = toOpenFeatureContext(entities);
+    await initializeProvider(provider, context);
+    await provider.experimental_reportOverride({
+      key: definition.key,
+      value,
+      context,
+    });
+  }
 }
 
 /**
@@ -237,15 +284,7 @@ async function applyResult<ValueType>(args: {
       reason: 'override',
     });
     try {
-      const adapter = definition.adapter;
-      if (adapter?.experimental_reportOverride) {
-        await ensureAdapterInitialized(adapter);
-        await adapter.experimental_reportOverride({
-          key: definition.key,
-          value: decision,
-          entities,
-        });
-      }
+      await reportOverride(definition, decision, entities);
     } catch (error) {
       console.error('flags: Failed to report flag override', error);
     }

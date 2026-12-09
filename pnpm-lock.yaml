@@ -1192,6 +1192,12 @@ importers:
       '@arethetypeswrong/cli':
         specifier: 0.18.5
         version: 0.18.5
+      '@openfeature/core':
+        specifier: 1.9.1
+        version: 1.9.1
+      '@openfeature/server-sdk':
+        specifier: ^1.17.1
+        version: 1.20.0(@openfeature/core@1.9.1)
       '@opentelemetry/api-logs':
         specifier: 0.223.0
         version: 0.223.0

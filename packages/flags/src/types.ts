@@ -1,4 +1,4 @@
-import type { Source, SourceModule } from './source';
+import type { EvaluationContextGuard, Source, SourceModule } from './source';
 import type { ReadonlyHeaders } from './spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from './spec-extension/adapters/request-cookies';
 
@@ -326,7 +326,8 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
        */
       // A source of defineSource fits this type too. The evaluation context
       // comes only from getEvaluationContext, not from the adapter.
-      source: SourceModule<EntitiesType, InputType>;
+      source: SourceModule<EntitiesType, InputType> &
+        EvaluationContextGuard<EntitiesType>;
       /**
        * Decides the value instead of the adapter of the source. Receives
        * the evaluation context of the source as `entities`.

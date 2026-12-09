@@ -1,6 +1,8 @@
 // A source module without getEvaluationContext, for the tests of source modules
-import type { Adapter } from '../../../types';
+import type { Provider } from '../../../provider-types';
 
-export const adapter: Adapter<unknown, unknown> = {
-  decide: ({ key }) => `plain:${key}`,
+export const provider: Provider = {
+  metadata: { name: 'plain' },
+  resolveBooleanEvaluation: (_key, defaultValue) => ({ value: defaultValue }),
+  resolveStringEvaluation: (key) => ({ value: `plain:${key}` }),
 };

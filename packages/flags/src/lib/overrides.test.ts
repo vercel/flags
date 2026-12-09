@@ -80,6 +80,40 @@ describe('a flag with an override cookie', () => {
     vi.setSystemTime(new Date('2026-11-26T10:02:00Z'));
     await expect(summerSale(request())).resolves.toBe(false);
   });
+
+  it('uses only the keys of the token, not the properties of Object.prototype', async () => {
+    vi.stubEnv('FLAGS_SECRET', secret);
+    const keys = ['constructor', 'toString', 'hasOwnProperty', '__proto__'];
+    const flags = keys.map((key) =>
+      flag<boolean>({ key, decide: () => false }),
+    );
+    // A valid token, for another flag
+    const token = await encryptOverrides({ 'summer-sale': true }, secret);
+    const request = new Request('https://shop.example', {
+      headers: { cookie: `flag-overrides=${token}` },
+    });
+
+    await expect(evaluate(flags, request)).resolves.toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('overrides a flag whose key is a property of Object.prototype, if the token has the key', async () => {
+    vi.stubEnv('FLAGS_SECRET', secret);
+    const constructorFlag = flag<boolean>({
+      key: 'constructor',
+      decide: () => false,
+    });
+    const token = await encryptOverrides({ constructor: true }, secret);
+    const request = new Request('https://shop.example', {
+      headers: { cookie: `flag-overrides=${token}` },
+    });
+
+    await expect(constructorFlag(request)).resolves.toBe(true);
+  });
 });
 
 describe('findOverridesToken', () => {

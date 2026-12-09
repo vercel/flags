@@ -23,4 +23,8 @@ export const cookieFlag = flag<string>({
 });
 
 // A flag of the source flags/sources/visitor.ts. Each call gives the input.
-export const visitorFlag = flag({ key: 'visitor', source: visitor });
+export const visitorFlag = flag({
+  key: 'visitor',
+  source: visitor,
+  type: 'string',
+});

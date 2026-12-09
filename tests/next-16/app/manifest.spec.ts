@@ -28,9 +28,13 @@ test('serves the manifest of the flags in development', async ({ request }) => {
   });
   // The source module flags/sources/visitor.ts
   expect(manifest.sources).toEqual({
-    visitor: { module: 'flags/sources/visitor.ts' },
+    visitor: {
+      module: 'flags/sources/visitor.ts',
+      origin: 'https://example.com/flags/visitor',
+    },
   });
   expect(manifest.definitions.visitor).toEqual({
+    type: 'string',
     declaredInCode: true,
     source: 'visitor',
     declarations: [{ module: 'example.flags.tsx', export: 'visitorFlag' }],
