@@ -1488,9 +1488,6 @@ importers:
 
   packages/vercel-flags-core:
     dependencies:
-      '@openfeature/server-sdk':
-        specifier: 1.18.0
-        version: 1.18.0(@openfeature/core@1.9.1)
       '@vercel/functions':
         specifier: ^3.4.3
         version: 3.4.3
@@ -1510,6 +1507,9 @@ importers:
       '@arethetypeswrong/cli':
         specifier: 0.18.5
         version: 0.18.5
+      '@openfeature/server-sdk':
+        specifier: ^1.17.1
+        version: 1.18.0(@openfeature/core@1.9.1)
       '@types/node':
         specifier: 22.14.0
         version: 22.14.0
