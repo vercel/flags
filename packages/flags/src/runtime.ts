@@ -30,11 +30,6 @@ export class RequestScope {
    * that concurrent calls share one evaluation, and also a failure.
    */
   readonly #values = new Map<string, Map<string, Promise<unknown>>>();
-  /**
-   * The argument of `identify`: the same object for all flags of the
-   * request, so that an identify function of `dedupe` runs one time.
-   */
-  readonly identifyParams: Pick<FlagsRequest, 'headers' | 'cookies'>;
   #overrides: Promise<Record<string, unknown> | null> | undefined;
   /**
    * The evaluation context of each source, by the key of the input. The
@@ -59,10 +54,6 @@ export class RequestScope {
     this.key = key;
     this.request = request;
     this.#secret = secret;
-    this.identifyParams = {
-      headers: request.headers,
-      cookies: request.cookies,
-    };
   }
 
   /**
@@ -256,8 +247,8 @@ class RuntimeImpl {
     // Each call reads the request of the framework, e.g. headers() of
     // Next.js, which makes the page dynamic, as expected for a flag
     const scope = this.scopeOf(await requireFramework().getRequest());
-    // The code of the flag runs after the request: decide, identify,
-    // getEvaluationContext and the provider. It can read the clock or
+    // The code of the flag runs after the request: getEvaluationContext,
+    // the provider and decide. It can read the clock or
     // randomness, e.g. Math.random(), which aborts a runtime prerender of
     // Next.js with Cache Components. The framework can suspend the
     // prerender here instead, e.g. with io() of Next.js.

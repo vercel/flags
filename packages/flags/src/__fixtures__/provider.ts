@@ -8,6 +8,7 @@ import type {
   Provider,
   ResolutionDetails,
 } from '../provider-types';
+import { defineSource } from '../source';
 
 export type TestProvider = Provider & {
   readonly resolve: ReturnType<typeof vi.fn>;
@@ -45,3 +46,9 @@ export function providerOf(
 ): TestProvider {
   return providerWith((flagKey) => values[flagKey], extra);
 }
+
+/**
+ * A source for flags which their own `decide` decides, e.g. in the tests of
+ * caching, overrides and precompute. Its provider returns no value.
+ */
+export const codeSource = defineSource({ provider: providerOf({}) });

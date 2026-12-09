@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { codeSource } from '../__fixtures__/provider';
 import { evaluate, flag } from '../index';
 import { encryptOverrides } from './crypto';
 import { findOverridesToken, getOverrides } from './overrides';
@@ -58,6 +59,7 @@ describe('a flag with an override cookie', () => {
     vi.useFakeTimers({ now: new Date('2026-11-26T10:00:00Z') });
     vi.stubEnv('FLAGS_SECRET', secret);
     const summerSale = flag<boolean>({
+      source: codeSource,
       key: 'replayed-summer-sale',
       decide: () => false,
     });
@@ -125,7 +127,11 @@ describe('a flag with the flag-overrides cookie', () => {
 
   it('applies the overrides of flag-overrides', async () => {
     vi.stubEnv('FLAGS_SECRET', secret);
-    const banner = flag<boolean>({ key: 'banner', decide: () => false });
+    const banner = flag<boolean>({
+      source: codeSource,
+      key: 'banner',
+      decide: () => false,
+    });
     const token = await encryptOverrides({ banner: true }, secret);
 
     await expect(banner(requestWith(`flag-overrides=${token}`))).resolves.toBe(
@@ -135,8 +141,18 @@ describe('a flag with the flag-overrides cookie', () => {
 
   it('uses only flag-overrides when both cookies are set', async () => {
     vi.stubEnv('FLAGS_SECRET', secret);
-    const color = flag<string>({ key: 'color', decide: () => 'blue' });
-    const size = flag<string>({ key: 'size', decide: () => 'm' });
+    const color = flag<string>({
+      source: codeSource,
+      type: 'string',
+      key: 'color',
+      decide: () => 'blue',
+    });
+    const size = flag<string>({
+      source: codeSource,
+      type: 'string',
+      key: 'size',
+      decide: () => 'm',
+    });
     const current = await encryptOverrides({ color: 'red' }, secret);
     const old = await encryptOverrides({ color: 'green', size: 'xl' }, secret);
     const request = requestWith(

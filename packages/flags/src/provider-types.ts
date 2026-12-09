@@ -128,14 +128,14 @@ export interface Provider {
   resolveNumberEvaluation?: Resolve<number>;
   resolveObjectEvaluation?: Resolve<any>;
   /**
-   * Settings of the Flags SDK for the flags of the provider, as on adapters.
+   * Settings of the Flags SDK for the flags of the provider.
    * `reportValue: false` turns off the report of each value to the Vercel
    * request context, e.g. for a provider which reports the values itself.
    * Not part of OpenFeature.
    */
   readonly config?: { readonly reportValue?: boolean };
   /**
-   * Observe a value of the override cookie of the Flags SDK, as on adapters.
+   * Observe a value of the override cookie of the Flags SDK.
    * Not part of OpenFeature.
    *
    * @remarks This API is not supported for general use yet. Do not use it

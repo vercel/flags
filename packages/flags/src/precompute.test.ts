@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { codeSource } from './__fixtures__/provider';
 import {
   deserialize,
   type Flag,
@@ -45,7 +46,11 @@ describe('generatePermutations', () => {
     it('should infer boolean options', async () => {
       process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
-      const flagA = flag<boolean>({ key: 'a', decide: () => false });
+      const flagA = flag<boolean>({
+        source: codeSource,
+        key: 'a',
+        decide: () => false,
+      });
       await expectPermutations([flagA], [{ a: false }, { a: true }]);
     });
   });
@@ -55,6 +60,7 @@ describe('generatePermutations', () => {
       process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
       const flagA = flag<boolean>({
+        source: codeSource,
         key: 'a',
         decide: () => false,
         options: [],
@@ -68,6 +74,8 @@ describe('generatePermutations', () => {
       process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
       const flagA = flag<string>({
+        source: codeSource,
+        type: 'string',
         key: 'a',
         decide: () => 'two',
         options: ['one', 'two', 'three'],
@@ -85,6 +93,8 @@ describe('generatePermutations', () => {
       process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
       const flagA = flag<string>({
+        source: codeSource,
+        type: 'string',
         key: 'a',
         decide: () => 'two',
         options: ['one', 'two', 'three'],
@@ -104,11 +114,13 @@ describe('generatePermutations', () => {
       process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
       const flagA = flag<boolean>({
+        source: codeSource,
         key: 'a',
         decide: () => false,
       });
 
       const flagB = flag<boolean>({
+        source: codeSource,
         key: 'b',
         decide: () => false,
       });
@@ -130,16 +142,20 @@ describe('generatePermutations', () => {
       process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
       const flagA = flag<boolean>({
+        source: codeSource,
         key: 'a',
         decide: () => false,
       });
 
       const flagB = flag<boolean>({
+        source: codeSource,
         key: 'b',
         decide: () => false,
       });
 
       const flagC = flag<string>({
+        source: codeSource,
+        type: 'string',
         key: 'c',
         decide: () => 'two',
         options: ['one', 'two', 'three'],
@@ -172,16 +188,20 @@ describe('generatePermutations', () => {
       process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
       const flagA = flag<boolean>({
+        source: codeSource,
         key: 'a',
         decide: () => false,
       });
 
       const flagB = flag<boolean>({
+        source: codeSource,
         key: 'b',
         decide: () => false,
       });
 
       const flagC = flag<string>({
+        source: codeSource,
+        type: 'string',
         key: 'c',
         decide: () => 'two',
         options: ['one', 'two', 'three'],
@@ -210,7 +230,11 @@ describe('deserialize', () => {
   it('should return the precomputed value', async () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
     const code = await serialize([flagA], [true]);
     await expect(deserialize([flagA], code)).resolves.toEqual({ a: true });
   });
@@ -223,7 +247,11 @@ describe('deserialize', () => {
   it('should reject an empty-group code with a non-empty group', async () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
     await expect(deserialize([flagA], '__no_flags__')).rejects.toThrow(
       'Received a code for an empty flags array, but the flags array is not empty',
     );
@@ -232,7 +260,11 @@ describe('deserialize', () => {
   it('should reject a non-empty-group code with an empty group', async () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
     const code = await serialize([flagA], [true]);
     await expect(deserialize([], code)).rejects.toThrow(
       'Received a code for a non-empty flags array, but the flags array is empty',
@@ -244,8 +276,16 @@ describe('getPrecomputed', () => {
   it('should return the precomputed value', async () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
-    const flagB = flag<boolean>({ key: 'b', decide: () => false });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
+    const flagB = flag<boolean>({
+      source: codeSource,
+      key: 'b',
+      decide: () => false,
+    });
 
     const group = [flagA, flagB];
     const code = await serialize(group, [true, false]);
@@ -256,7 +296,11 @@ describe('getPrecomputed', () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
     const result = await getPrecomputed(flagA, [], '__no_flags__');
 
     expect(warnSpy).toHaveBeenCalledWith(
@@ -271,7 +315,11 @@ describe('getPrecomputed', () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
     const result = await getPrecomputed([flagA], [], '__no_flags__');
 
     expect(warnSpy).toHaveBeenCalledWith(
@@ -285,7 +333,11 @@ describe('getPrecomputed', () => {
   it('should reject when an empty-group code is used with a non-empty group', async () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
     await expect(
       getPrecomputed(flagA, [flagA], '__no_flags__'),
     ).rejects.toThrow(
@@ -296,7 +348,11 @@ describe('getPrecomputed', () => {
   it('should reject when an empty-group code is used with a non-empty group of flags', async () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
     await expect(
       getPrecomputed([flagA], [flagA], '__no_flags__'),
     ).rejects.toThrow(
@@ -308,8 +364,16 @@ describe('getPrecomputed', () => {
     process.env.FLAGS_SECRET = crypto.randomBytes(32).toString('base64url');
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const flagA = flag<boolean>({ key: 'a', decide: () => true });
-    const flagB = flag<boolean>({ key: 'b', decide: () => false });
+    const flagA = flag<boolean>({
+      source: codeSource,
+      key: 'a',
+      decide: () => true,
+    });
+    const flagB = flag<boolean>({
+      source: codeSource,
+      key: 'b',
+      decide: () => false,
+    });
 
     const group = [flagA];
     const code = await serialize(group, [true]);

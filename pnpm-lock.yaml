@@ -798,8 +798,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -829,8 +829,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       rimraf:
         specifier: 6.1.2
         version: 6.1.2
@@ -863,8 +863,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -897,8 +897,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -931,8 +931,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -961,8 +961,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -988,8 +988,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -1019,8 +1019,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -1050,8 +1050,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -1077,8 +1077,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -1117,8 +1117,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -1148,8 +1148,8 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       flags:
-        specifier: workspace:*
-        version: link:../flags
+        specifier: npm:flags@^4.6.1
+        version: 4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.3.0-canary-ff8f88fc-20260915))(react@19.3.0-canary-ff8f88fc-20260915))(react-dom@19.2.4(react@19.3.0-canary-ff8f88fc-20260915))(react@19.3.0-canary-ff8f88fc-20260915)
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)
@@ -16172,6 +16172,17 @@ snapshots:
       next: 16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
+
+  flags@4.6.1(@opentelemetry/api-logs@0.223.0)(@opentelemetry/api@1.9.0)(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.3.0-canary-ff8f88fc-20260915))(react@19.3.0-canary-ff8f88fc-20260915))(react-dom@19.2.4(react@19.3.0-canary-ff8f88fc-20260915))(react@19.3.0-canary-ff8f88fc-20260915):
+    dependencies:
+      '@edge-runtime/cookies': 5.0.2
+      jose: 5.10.0
+    optionalDependencies:
+      '@opentelemetry/api': 1.9.0
+      '@opentelemetry/api-logs': 0.223.0
+      next: 16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.3.0-canary-ff8f88fc-20260915))(react@19.3.0-canary-ff8f88fc-20260915)
+      react: 19.3.0-canary-ff8f88fc-20260915
+      react-dom: 19.2.4(react@19.3.0-canary-ff8f88fc-20260915)
 
   flat-cache@4.0.1:
     dependencies:

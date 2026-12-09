@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { codeSource, providerOf } from './__fixtures__/provider';
 import { evaluate } from './evaluate';
 import { flag } from './flag';
 import { type FrameworkBinding, setFramework } from './lib/framework';
+import { defineSource } from './source';
 
 afterEach(() => {
   setFramework(undefined);
@@ -33,12 +35,16 @@ describe('beforeSyncIO of the framework', () => {
   it('runs after the request is read and before the code of the flag', async () => {
     const order: string[] = [];
     setFramework(recordingBinding(order));
-    const random = flag<boolean>({
-      key: 'random',
-      identify: () => {
-        order.push('identify');
+    const clock = defineSource({
+      provider: providerOf({}),
+      getEvaluationContext: () => {
+        order.push('getEvaluationContext');
         return { at: Date.now() };
       },
+    });
+    const random = flag<boolean>({
+      source: clock,
+      key: 'random',
       decide: () => {
         order.push('decide');
         return Math.random() < 2;
@@ -47,13 +53,19 @@ describe('beforeSyncIO of the framework', () => {
 
     await expect(random()).resolves.toBe(true);
 
-    expect(order).toEqual(['getRequest', 'beforeSyncIO', 'identify', 'decide']);
+    expect(order).toEqual([
+      'getRequest',
+      'beforeSyncIO',
+      'getEvaluationContext',
+      'decide',
+    ]);
   });
 
   it('runs for evaluate() before its flags', async () => {
     const order: string[] = [];
     setFramework(recordingBinding(order));
     const a = flag<boolean>({
+      source: codeSource,
       key: 'a',
       decide: () => {
         order.push('decide a');

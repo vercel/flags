@@ -1,5 +1,6 @@
 import { flag } from 'flags';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { codeSource } from './__fixtures__/code-source';
 import {
   binding,
   FlagInCacheError,
@@ -45,6 +46,7 @@ describe('a flag inside a cache scope', () => {
       throw original;
     });
     const summerSale = flag<boolean>({
+      source: codeSource,
       key: 'cache-scope-flag',
       defaultValue: false,
       decide: () => true,
@@ -89,6 +91,7 @@ describe('the signals of Next.js', () => {
 
   it('are thrown again by a flag, also with a defaultValue', async () => {
     const failing = flag<boolean>({
+      source: codeSource,
       key: 'future-signal-flag',
       defaultValue: false,
       decide: () => {

@@ -7,6 +7,7 @@ import {
 } from 'flags';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as svelteKit from '$app/server';
+import { codeSource } from '../test/code-source';
 import { createHandle } from '.';
 
 vi.mock('$app/server', () => ({ getRequestEvent: vi.fn() }));
@@ -15,6 +16,7 @@ const secret = 'yuhyxaVI0Zue85SguKlMIUQojvJyBPzm95fFYvOa4Rc';
 const getRequestEvent = vi.mocked(svelteKit.getRequestEvent);
 
 const summerSale = flag<boolean>({
+  source: codeSource,
   key: 'summer-sale',
   description: 'The summer sale',
   options: [false, true],
@@ -104,6 +106,8 @@ describe('createHandle', () => {
 
   it('gives the flags the request of the hook, without getRequestEvent', async () => {
     const host = flag<string>({
+      source: codeSource,
+      type: 'string',
       key: 'host',
       decide: ({ headers }) => headers.get('host') ?? 'none',
     });
@@ -129,7 +133,11 @@ describe('createHandle', () => {
   it('uses no value which an earlier handler accepted with FLAGS_SECRET', async () => {
     const environmentSecret = 'A'.repeat(43);
     vi.stubEnv('FLAGS_SECRET', environmentSecret);
-    const sale = flag<boolean>({ key: 'early-sale', decide: () => false });
+    const sale = flag<boolean>({
+      source: codeSource,
+      key: 'early-sale',
+      decide: () => false,
+    });
     const cookie = await encryptOverrides(
       { 'early-sale': true },
       environmentSecret,
@@ -161,7 +169,11 @@ describe('createHandle', () => {
     // FLAGS_SECRET of the environment is another key than the one of the hook
     const environmentSecret = 'A'.repeat(43);
     vi.stubEnv('FLAGS_SECRET', environmentSecret);
-    const sale = flag<boolean>({ key: 'sale', decide: () => false });
+    const sale = flag<boolean>({
+      source: codeSource,
+      key: 'sale',
+      decide: () => false,
+    });
     const valueWith = async (key: string) => {
       const cookie = await encryptOverrides({ sale: true }, key);
       let value: boolean | undefined;

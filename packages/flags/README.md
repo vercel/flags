@@ -57,18 +57,31 @@ The plugin points the alias `flags/framework` to the binding of the framework. T
 
 ## Usage
 
+Each flag has a source: an [OpenFeature](https://openfeature.dev) provider, which evaluates the flag, and the function which creates the evaluation context for it (see [Sources](#sources)). A source is a file in `flags/sources`:
+
+```ts
+// flags/sources/shop.ts
+import type { GetEvaluationContextParams } from 'flags';
+import { VercelProvider } from '@vercel/flags-core/openfeature';
+
+export const provider = new VercelProvider();
+
+export function getEvaluationContext({ request }: GetEvaluationContextParams) {
+  return { targetingKey: request.cookies.get('user-id')?.value ?? 'anonymous' };
+}
+```
+
 Declare your flags in a file of their own, e.g. `flags.ts`:
 
 ```ts
 // flags.ts
 import { flag } from 'flags';
+import * as shop from './flags/sources/shop';
 
-export const showBanner = flag<boolean>({
+export const showBanner = flag({
   key: 'show-banner',
+  source: shop,
   defaultValue: false,
-  decide({ cookies }) {
-    return cookies.get('beta')?.value === '1';
-  },
 });
 ```
 
@@ -95,7 +108,18 @@ export async function load() {
 }
 ```
 
-When `decide` throws or returns `undefined`, the flag returns its `defaultValue`. Signals of the framework, e.g. `redirect()` or `notFound()`, are thrown again.
+When the provider fails, the flag returns its `defaultValue`. Signals of the framework, e.g. `redirect()` or `notFound()`, are thrown again.
+
+A flag which the code of the application decides has a `decide` function. It replaces the provider of the source, and gets the evaluation context of the source as `entities`, and the headers and the cookies of the request. When `decide` throws or returns `undefined`, the flag returns its `defaultValue`:
+
+```ts
+export const betaBanner = flag({
+  key: 'beta-banner',
+  source: shop,
+  defaultValue: false,
+  decide: ({ cookies }) => cookies.get('beta')?.value === '1',
+});
+```
 
 To evaluate more than one flag, use `evaluate`:
 
@@ -145,13 +169,14 @@ A module whose name ends in `.flags` with a module extension, e.g. `shop.flags.t
 ```ts
 // shop.flags.ts
 import { flag } from 'flags';
+import * as shop from './flags/sources/shop';
 
-export const showBanner = flag<boolean>({
+export const showBanner = flag({
   key: 'show-banner',
+  source: shop,
   description: 'Shows the banner on the home page',
   defaultValue: false,
   options: [false, true],
-  decide: () => false,
 });
 ```
 
@@ -174,7 +199,7 @@ The manifest reads only the exports, and evaluates no flag:
 ```json
 {
   "version": 1,
-  "sources": {},
+  "sources": { "shop": { "module": "flags/sources/shop.ts" } },
   "definitions": {
     "show-banner": {
       "type": "boolean",
@@ -182,24 +207,16 @@ The manifest reads only the exports, and evaluates no flag:
       "defaultValue": false,
       "description": "Shows the banner on the home page",
       "declaredInCode": true,
+      "source": "shop",
       "declarations": [{ "module": "shop.flags.ts", "export": "showBanner" }]
     }
   }
 }
 ```
 
-The `type` comes from `defaultValue`, or from `options` when all options have the same type. Without them, the manifest has no `type` for the flag.
+The `type` is the `type` of the flag: `boolean` without it.
 
-The plugins also import the source modules (`flags/sources/<name>.ts`). `sources` lists them by name, and a flag of a source module has the name of its source:
-
-```json
-{
-  "sources": { "shop": { "module": "flags/sources/shop.ts" } },
-  "definitions": {
-    "show-banner": { "source": "shop", "declaredInCode": true, "declarations": [] }
-  }
-}
-```
+The plugins also import the source modules (`flags/sources/<name>.ts`). `sources` lists them by name, and each flag has the name of its source.
 
 ### The manifest in code
 
@@ -238,25 +255,9 @@ vercel env add FLAGS_SECRET development --value <development-secret>
 
 When set, the SDK uses this secret to read overrides, to encrypt flag values in case they are sent to the client and should stay secret, and to sign precomputed codes. The SDK also reads it from the environment of the framework, e.g. `$env` of SvelteKit during `vite dev`.
 
-## Adapters
-
-The Flags SDK has adapters for popular feature flag providers including LaunchDarkly, Optimizely, and Statsig. An adapter supplies the `decide` function of a flag:
-
-```ts
-import { flag } from 'flags';
-import { vercelAdapter } from '@flags-sdk/vercel';
-
-export const showBanner = flag<boolean>({
-  key: 'show-banner',
-  adapter: vercelAdapter(),
-});
-```
-
-Adapters work for flags without a source. A source uses an OpenFeature provider instead (see [Sources](#sources)), e.g. `new VercelProvider()` of `@vercel/flags-core/openfeature` instead of `vercelAdapter()`.
-
 ## Sources
 
-A source combines an [OpenFeature](https://openfeature.dev) provider with the function which creates the evaluation context for that provider. Each source is a file in `flags/sources`, in the directory of the application or in `src`. The name of the file is the name of the source:
+A source combines an [OpenFeature](https://openfeature.dev) provider with the function which creates the evaluation context for that provider. The Flags SDK has no adapters: the provider of the source evaluates its flags, and each flag has a source. Each source is a file in `flags/sources`, in the directory of the application or in `src`. The name of the file is the name of the source:
 
 ```ts
 // flags/sources/shop.ts
@@ -314,10 +315,10 @@ Errors:
 
 The provider:
 
-- A provider can have two settings of the Flags SDK, as adapters do: `config: { reportValue: false }`, when the provider reports each value to the Vercel request context itself, and `experimental_reportOverride`, which observes the values of the override cookie. `VercelProvider` of `@vercel/flags-core/openfeature` has both.
+- A provider can have two settings of the Flags SDK: `config: { reportValue: false }`, when the provider reports each value to the Vercel request context itself, and `experimental_reportOverride`, which observes the values of the override cookie. `VercelProvider` of `@vercel/flags-core/openfeature` has both.
 - The SDK calls `initialize` of the provider one time, before the first evaluation, with the evaluation context. The evaluations which wait for it share one call. After a failure, the next evaluation tries again, except after an error with the code `PROVIDER_FATAL`.
 - `evaluate()` evaluates each flag with the provider. The flags of a source share one evaluation context.
-- A flag with a source has no `adapter` and no `identify`, because the source gives the provider and the evaluation context. A `decide` function of the flag replaces the provider, and receives the evaluation context as `entities`.
+- A flag has no `adapter` and no `identify`, because the source gives the provider and the evaluation context. A flag with `adapter` or `identify` throws when it is declared. A `decide` function of the flag replaces the provider, and receives the evaluation context as `entities`.
 - Importing a source module must have no side effects other than creating the provider, because the build plugins import it for the manifest.
 - The manifest lists the sources by name, and gives each flag the name of its source and its type.
 
@@ -451,7 +452,11 @@ When the content mappers of TypeScript are stable, TypeScript reads the flags fi
 - Import `flag`, `evaluate`, `dedupe`, `precompute`, `generatePermutations` and `getPrecomputed` from `flags`. `flags/next` and `flags/sveltekit` are removed.
 - Add the build plugin of your framework (see [Setup](#setup)). Next.js needs version 16 and Turbopack.
 - `createFlagsDiscoveryEndpoint` comes from `@flags-sdk/next` or `@flags-sdk/sveltekit`, and `createHandle` from `@flags-sdk/sveltekit`. In SvelteKit, `createHandle` is optional: a flag gets the request from `getRequestEvent()`.
-- The rules of `flags/next` apply in all frameworks. In SvelteKit, this changes: a flag returns its `defaultValue` when `decide` throws or returns `undefined`, the cache of a request is per flag and entities, and `identify` runs for each evaluation.
+- The rules of `flags/next` apply in all frameworks. In SvelteKit, this changes: a flag returns its `defaultValue` when `decide` throws or returns `undefined`, and the cache of a request is per flag and evaluation context.
+- The Flags SDK has no adapters. Each flag has a source (see [Sources](#sources)), whose OpenFeature provider evaluates it: replace `adapter: vercelAdapter()` with a source module which exports `provider = new VercelProvider()` of `@vercel/flags-core/openfeature`, and give the flags `source`. For other flag management systems, use their OpenFeature provider of the server. A flag with `adapter` throws when it is declared.
+- `identify` is removed: `getEvaluationContext` of the source creates the evaluation context, one time for each request and source. The provider receives it, and a `decide` function receives it as `entities`. Data which only the page has comes in as the `input` of the call (see [Input](#input)).
+- A flag without a source throws when it is declared. For a flag which only the code decides, give it a source and a `decide` function, e.g. a source module whose provider gives each flag its default value.
+- `flag.run()`, `flag.identify`, `flag.decide` and `flag.adapter` are removed, and `evaluate()` has no `bulkDecide`: it evaluates each flag with the provider of its source. The types `Adapter` and `Identify` are removed.
 
 ## For framework authors
 
@@ -484,7 +489,7 @@ import { runtime } from 'flags/runtime';
 app.use((c, next) => runtime.onInvoke(c.req.raw, next));
 ```
 
-A flag gets its request in this order: the request which the call passes, e.g. `flag(request)`, then the request of `runtime.onInvoke`, then the binding. The SDK identifies a request by its `headers` object, so the framework must give the same `headers` object during one request. Each request has one state: the cache of the flag values, the argument of `identify`, the overrides, and the cache of `dedupe`.
+A flag gets its request in this order: the request which the call passes, e.g. `flag(request)`, then the request of `runtime.onInvoke`, then the binding. The SDK identifies a request by its `headers` object, so the framework must give the same `headers` object during one request. Each request has one state: the cache of the flag values, the evaluation contexts of the sources, the overrides, and the cache of `dedupe`.
 
 For `getManifest()` of `flags/manifest`, the build plugin also points the alias `flags/modules` to a module which exports `provided = true` and `modules`: one `{ id, load }` for each flags module, flags file and source module, where `id` is the path relative to the project and `load` imports the module (type `FlagsModuleImport` of `flags/manifest`). `@flags-sdk/next` does it with a loader, and `@flags-sdk/sveltekit` with a virtual module.
 

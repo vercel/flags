@@ -281,9 +281,10 @@ function originOfDefinition(
   where: string,
   source: AnySource | undefined,
 ): FlagManifestOrigin | undefined {
-  // Only for the flags of a source. The origin of an adapter can contain
-  // credentials, e.g. the SDK key of vercelAdapter, and the manifest of the
-  // build must not store them.
+  // Only for the flags of a source: an object which is not a flag of this
+  // SDK, e.g. a flag of v4, can have an origin with credentials, e.g. the
+  // SDK key of vercelAdapter, and the manifest of the build must not store
+  // them.
   if (flag.origin === undefined || flag.source === undefined) {
     return undefined;
   }
@@ -361,7 +362,7 @@ function assertOneFormat(modules: readonly FlagsModule[]): void {
  * Throws if another source module gives the same source. The SDK keys a
  * source by its exports, not by its file, because a bundler can wrap the
  * namespace of a module in a new object. Two source modules with the same
- * exports, e.g. the same shared adapter and no getEvaluationContext, are
+ * exports, e.g. the same shared provider and no getEvaluationContext, are
  * thus one source, and the manifest can not tell to which of the two names
  * a flag belongs.
  */

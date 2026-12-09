@@ -17,15 +17,29 @@ import { withFlags } from '@flags-sdk/next/plugin';
 export default withFlags({});
 ```
 
-`withFlags` points the alias `flags/framework` to `@flags-sdk/next/binding`. Then a flag gets the request of the App Router from `headers()` and `cookies()`:
+`withFlags` points the alias `flags/framework` to `@flags-sdk/next/binding`. Then a flag gets the request of the App Router from `headers()` and `cookies()`, and gives it to `getEvaluationContext` of its source:
+
+```ts
+// flags/sources/shop.ts
+import type { GetEvaluationContextParams } from 'flags';
+import { VercelProvider } from '@vercel/flags-core/openfeature';
+
+export const provider = new VercelProvider();
+
+export function getEvaluationContext({ request }: GetEvaluationContextParams) {
+  return { targetingKey: request.cookies.get('user-id')?.value ?? 'anonymous' };
+}
+```
 
 ```ts
 // flags.ts
 import { flag } from 'flags';
+import * as shop from './flags/sources/shop';
 
-export const showBanner = flag<boolean>({
+export const showBanner = flag({
   key: 'show-banner',
-  decide: ({ cookies }) => cookies.get('beta')?.value === '1',
+  source: shop,
+  defaultValue: false,
 });
 ```
 

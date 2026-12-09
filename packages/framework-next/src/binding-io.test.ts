@@ -1,5 +1,6 @@
 import { encryptOverrides, flag } from 'flags';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { codeSource } from './__fixtures__/code-source';
 
 const secret = 'yuhyxaVI0Zue85SguKlMIUQojvJyBPzm95fFYvOa4Rc';
 
@@ -46,7 +47,11 @@ afterEach(() => {
 });
 
 function createFlag() {
-  return flag<boolean>({ key: 'io-flag', decide: () => false });
+  return flag<boolean>({
+    source: codeSource,
+    key: 'io-flag',
+    decide: () => false,
+  });
 }
 
 describe('a flag with an override cookie in the App Router', () => {

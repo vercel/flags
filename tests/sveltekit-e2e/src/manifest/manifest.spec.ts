@@ -30,8 +30,10 @@ test('serves the manifest of the flags in development', async ({ request }) => {
       { module: 'src/lib/marketing.flags', export: 'sectionVisitor' },
     ],
   });
-  // The source module src/flags/sources/visitor.ts
+  // The source modules src/flags/sources/local.ts and
+  // src/flags/sources/visitor.ts
   expect(manifest.sources).toEqual({
+    local: { module: 'src/flags/sources/local.ts' },
     visitor: {
       module: 'src/flags/sources/visitor.ts',
       origin: 'https://example.com/flags/visitor',
@@ -50,6 +52,9 @@ test('serves the manifest of the flags in development', async ({ request }) => {
     options: [{ value: true }, { value: false }],
     description: 'Show the dashboard',
     declaredInCode: true,
+    source: 'local',
+    // A flag of a source has its origin in the manifest
+    origin: 'https://example.com/#showdashbord',
     declarations: [
       { module: 'src/lib/example.flags.ts', export: 'showDashboard' },
     ],

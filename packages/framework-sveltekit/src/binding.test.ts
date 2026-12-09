@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { flag } from 'flags';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as svelteKit from '$app/server';
+import { codeSource } from '../test/code-source';
 import { binding, loadSvelteKitEnv } from './binding';
 
 vi.mock('$app/server', () => ({ getRequestEvent: vi.fn() }));
@@ -81,6 +82,7 @@ describe('a flag in SvelteKit', () => {
   it('gets the request from getRequestEvent()', async () => {
     inRequest({ cookie: 'user=alice' });
     const isAlice = flag<boolean>({
+      source: codeSource,
       key: 'sveltekit-is-alice',
       decide: ({ cookies }) => cookies.get('user')?.value === 'alice',
     });
@@ -93,6 +95,7 @@ describe('a flag in SvelteKit', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const failing = flag<boolean>({
+      source: codeSource,
       key: 'sveltekit-failing',
       defaultValue: false,
       decide: () => {
@@ -106,6 +109,7 @@ describe('a flag in SvelteKit', () => {
   it('throws a redirect of SvelteKit again, also with a defaultValue', async () => {
     inRequest({});
     const redirecting = flag<boolean>({
+      source: codeSource,
       key: 'sveltekit-redirect',
       defaultValue: false,
       decide: () => redirect(307, '/login'),

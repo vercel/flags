@@ -142,88 +142,9 @@ export type Decide<ValueType, EntitiesType> = (
   },
 ) => Promise<ValueType> | ValueType;
 
-export type Identify<EntitiesType> = (
-  params: FlagParamsType,
-) => Promise<EntitiesType | undefined> | EntitiesType | undefined;
-
-/** An adapter interface to use the Flags SDK with any flag provider */
-export interface Adapter<ValueType, EntitiesType> {
-  initialize?: () => Promise<void>;
-  identify?: Identify<EntitiesType>;
-  origin?: Origin | string | ((key: string) => Origin | string | undefined);
-  config?: {
-    reportValue?: boolean;
-  };
-  /**
-   * Stable identifier for the underlying resource this adapter talks to
-   * (e.g. an SDK key, shared client, or factory closure). Adapter authors
-   * should set this once per "logical adapter" — typically inside a factory
-   * function so every adapter object the factory returns shares the same id.
-   *
-   * The Flags SDK uses this for cross-instance grouping (most notably,
-   * `evaluate()` batches flags whose adapters share an `adapterId` and an
-   * `identify` source through a single `bulkDecide` call). Adapters without
-   * an `adapterId` are never batched.
-   */
-  adapterId?: string | symbol;
-  /**
-   * Observe a value supplied by the Flags SDK override cookie.
-   *
-   * @remarks This API is not supported for general use yet. Do not use it
-   * unless Vercel has explicitly enabled it for you.
-   */
-  experimental_reportOverride?: (params: {
-    key: string;
-    value: unknown;
-    entities?: EntitiesType;
-  }) => void | Promise<void>;
-  decide: (params: {
-    key: string;
-    entities?: EntitiesType;
-    headers: ReadonlyHeaders;
-    cookies: ReadonlyRequestCookies;
-    // Typed as `unknown` rather than `ValueType` so `ValueType` stays in
-    // output positions only. Keeping it covariant lets `Adapter<boolean>` and
-    // `Flag<boolean>` remain assignable to `Adapter<unknown>` / `Flag<unknown>`.
-    defaultValue?: unknown;
-  }) => Promise<ValueType> | ValueType;
-  /**
-   * Optional batch hook used by `evaluate()` to resolve many flags that
-   * share this adapter's `adapterId` and the same `identify` source in a
-   * single call. When implemented (and `adapterId` is set), `evaluate()`
-   * calls this once per group instead of invoking `decide` per flag.
-   *
-   * - Return `Record<flagKey, value>`. Missing keys or `value: undefined`
-   *   trigger the per-flag `defaultValue` fallback in the SDK.
-   * - Throwing causes per-flag `defaultValue` fallback (and rejection for
-   *   flags without a `defaultValue`).
-   */
-  bulkDecide?: (params: {
-    // `defaultValue` is `unknown` for the same reason as in `decide` above:
-    // it keeps `ValueType` covariant on `Adapter`.
-    flags: { key: string; defaultValue?: unknown }[];
-    entities?: EntitiesType;
-    headers: ReadonlyHeaders;
-    cookies: ReadonlyRequestCookies;
-  }) => Promise<Record<string, ValueType>> | Record<string, ValueType>;
-}
-
 /**
- * An adapter instance, or a zero-arg factory that returns one.
- *
- * Passing the factory directly (e.g. `adapter: vercelAdapter`) is shorthand for
- * calling it (`adapter: vercelAdapter()`). The Flags SDK resolves the factory
- * once per flag declaration.
- */
-export type AdapterOrFactory<ValueType, EntitiesType> =
-  | Adapter<ValueType, EntitiesType>
-  | (() => Adapter<ValueType, EntitiesType>);
-
-/**
- * A {@link FlagDeclaration} whose `adapter` factory (if any) has been resolved
- * to an {@link Adapter} instance. For a flag with a source, `adapter` is the
- * adapter of the source. This is the internal shape the Flags SDK works
- * with after `flag()` resolves a passed-in factory.
+ * The fields of a {@link FlagDeclaration} which the Flags SDK works with
+ * after `flag()` checked the source.
  */
 export type ResolvedFlagDeclaration<ValueType, EntitiesType> = Pick<
   FlagDeclaration<ValueType, EntitiesType>,
@@ -235,10 +156,8 @@ export type ResolvedFlagDeclaration<ValueType, EntitiesType> = Pick<
   | 'config'
   | 'type'
 > & {
-  adapter?: Adapter<ValueType, EntitiesType>;
   decide?: Decide<ValueType, EntitiesType>;
-  identify?: Identify<EntitiesType>;
-  source?: Source<EntitiesType, any>;
+  source: Source<EntitiesType, any>;
 };
 
 /**
@@ -262,9 +181,10 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
    */
   description?: string;
   /**
-   * The type of the values, for the manifest of the flags. Without it, the
-   * manifest takes the type from `defaultValue` or from `options`. The SDK
-   * does not check the values against it.
+   * The type of the values: `boolean` without it. The provider of the source
+   * evaluates the flag with the method of the type, e.g.
+   * `resolveStringEvaluation`, and `defaultValue` and `options` must have
+   * the type.
    */
   type?: 'boolean' | 'string' | 'number' | 'object';
   /**
@@ -286,54 +206,19 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
     reportValue?: boolean;
   };
   /**
-   * Adapters can implement default behavior for flags.
-   *
-   * Explicitly provided values always override adapters.
-   *
-   * Accepts either an adapter instance (`adapter: vercelAdapter()`) or a
-   * zero-arg factory that returns one (`adapter: vercelAdapter`).
+   * The source of the flag: a source module, e.g.
+   * `import * as shop from './flags/sources/shop'`, or a source of
+   * `defineSource`. The OpenFeature provider of the source evaluates the
+   * flag, with the evaluation context of `getEvaluationContext`.
    */
-  // adapter?: AdapterOrFactory<ValueType, EntitiesType>;
+  // A source of defineSource fits this type too
+  source: SourceModule<EntitiesType, InputType> &
+    EvaluationContextGuard<EntitiesType>;
   /**
-   * This function is called when the feature flag is used (and no override is present) to return a value.
+   * Decides the value instead of the provider of the source, e.g. for a
+   * flag which only the code decides. Receives the evaluation context of
+   * the source as `entities`, and the headers and the cookies of the
+   * request.
    */
-  // decide?: Decide<ValueType, EntitiesType>;
-  /**
-   * This function can establish entities which the `decide` function will be called with.
-   */
-  // identify?: Identify<EntitiesType>;
-} & (
-  | {
-      adapter: AdapterOrFactory<ValueType, EntitiesType>;
-      decide?: Decide<ValueType, EntitiesType>;
-      identify?: Identify<EntitiesType>;
-      source?: never;
-    }
-  | {
-      adapter?: AdapterOrFactory<ValueType, EntitiesType>;
-      decide: Decide<ValueType, EntitiesType>;
-      identify?: Identify<EntitiesType>;
-      source?: never;
-    }
-  | {
-      /**
-       * The source of the flag: a source module, e.g.
-       * `import * as shop from './flags/sources/shop'`, or a source of
-       * `defineSource`. Its adapter evaluates the flag, and its
-       * `getEvaluationContext` creates the entities.
-       *
-       * A flag with a source has no `adapter` and no `identify`.
-       */
-      // A source of defineSource fits this type too. The evaluation context
-      // comes only from getEvaluationContext, not from the adapter.
-      source: SourceModule<EntitiesType, InputType> &
-        EvaluationContextGuard<EntitiesType>;
-      /**
-       * Decides the value instead of the adapter of the source. Receives
-       * the evaluation context of the source as `entities`.
-       */
-      decide?: Decide<ValueType, EntitiesType>;
-      adapter?: never;
-      identify?: never;
-    }
-);
+  decide?: Decide<ValueType, EntitiesType>;
+};
