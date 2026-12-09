@@ -1,6 +1,6 @@
 {
   "name": "flags",
-  "version": "5.0.0-standard.2",
+  "version": "5.0.0-standard.3",
   "description": "Flags SDK by Vercel: the feature flags toolkit for every framework",
   "keywords": [
     "feature flags",

@@ -1,5 +1,16 @@
 # @flags-sdk/sveltekit
 
+## 0.1.0-standard.3
+
+### Minor Changes
+
+- [#696](https://github.com/vercel/flags/pull/696) [`7a6c172`](https://github.com/vercel/flags/commit/7a6c172d2a0c3bd2c31bcffd860ba9c6c5748a4c) Thanks [@dferber90](https://github.com/dferber90)! - Add `getManifest()` to `flags/manifest`. It gives the manifest of the flags to server code, e.g. to a page which shows the flags for debugging, in each framework. It imports the flags modules, the flags files and the source modules, and evaluates no flag. The build plugin of the framework gives the list of the modules through the new replaceable module `flags/modules`, as it does for `flags/framework`: `withFlags` points it to `@flags-sdk/next/modules`, which its loader fills, and `flags()` of SvelteKit to its virtual module `virtual:flags-sdk/modules`, which follows the files in `vite dev`. Without a plugin, `getManifest()` throws. `getManifest` and `loadManifest` of `@flags-sdk/next/manifest` are deprecated names of it.
+
+### Patch Changes
+
+- Updated dependencies [[`71f490a`](https://github.com/vercel/flags/commit/71f490acca04b71e54ec9b7e592618b82f2a996a), [`7a6c172`](https://github.com/vercel/flags/commit/7a6c172d2a0c3bd2c31bcffd860ba9c6c5748a4c), [`ea82000`](https://github.com/vercel/flags/commit/ea820001a11125ab372b3cf694151fd05e11d20e), [`71f490a`](https://github.com/vercel/flags/commit/71f490acca04b71e54ec9b7e592618b82f2a996a)]:
+  - flags@5.0.0-standard.3
+
 ## 0.1.0-standard.2
 
 ### Minor Changes
