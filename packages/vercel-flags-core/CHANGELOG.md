@@ -1,5 +1,13 @@
 # @vercel/flags-core
 
+## 1.12.1
+
+### Patch Changes
+
+- [#698](https://github.com/vercel/flags/pull/698) [`8fe4ebd`](https://github.com/vercel/flags/commit/8fe4ebd6dc346187567e739ac8f1fd3878b77dc0) Thanks [@nuta](https://github.com/nuta)! - Flush usage events from a bulk evaluation together instead of once per flag when the runtime provides an ingest transport
+
+- [#703](https://github.com/vercel/flags/pull/703) [`fc5318d`](https://github.com/vercel/flags/commit/fc5318d505a4fb47b2229aeaaecda78aa0cd2e92) Thanks [@Schniz](https://github.com/Schniz)! - Update `@vercel/oidc` to version 5.
+
 ## 1.12.0
 
 ### Minor Changes

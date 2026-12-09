@@ -20,12 +20,17 @@ jobs:
       PREVIEW_BLOB_ORIGIN: ${{ vars.PREVIEW_BLOB_ORIGIN }}
       PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.PREVIEW_SHA }}
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          # Only pnpm: setup-node installs Node.js, and the workflow runs
+          # pnpm install
+          install: false
+          node-version-file: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - run: pnpm install --frozen-lockfile
@@ -35,7 +40,7 @@ jobs:
       - name: Pack packages with commit-specific dependency URLs
         run: |
           node scripts/previews/pack.mjs "${PREVIEW_BLOB_ORIGIN%/}/flags-previews/$PREVIEW_SHA/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/" "$RUNNER_TEMP/packages"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ github.run_attempt }}
           path: ${{ runner.temp }}/packages
