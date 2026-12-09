@@ -20,24 +20,3 @@ export class FlagEvaluationError extends Error {
     this.code = code;
   }
 }
-
-/**
- * @internal
- */
-export function toEvaluationError(
-  flagKey: string,
-  error: unknown,
-): FlagEvaluationError {
-  if (error instanceof FlagEvaluationError) return error;
-  const code =
-    error instanceof Error && 'code' in error && typeof error.code === 'string'
-      ? error.code
-      : 'GENERAL';
-  const message = (error instanceof Error ? error.message : String(error))
-    // The message of the SDK has its own prefix
-    .replace(/^flags: /, '');
-  // Some providers throw errors without a message, e.g. TypeMismatchError
-  return new FlagEvaluationError(flagKey, code, message || code, {
-    cause: error,
-  });
-}
