@@ -1,5 +1,11 @@
 # @vercel/flags-core
 
+## 1.13.0-standard.0
+
+### Minor Changes
+
+- [#695](https://github.com/vercel/flags/pull/695) [`71f490a`](https://github.com/vercel/flags/commit/71f490acca04b71e54ec9b7e592618b82f2a996a) Thanks [@dferber90](https://github.com/dferber90)! - `VercelProvider` supports the Flags SDK as `vercelAdapter` does: it has `config: { reportValue: false }`, because the client reports each evaluation itself, and `experimental_reportOverride`, which gives a value of the override cookie of the Flags SDK to the client, with the evaluation context as the entities.
+
 ## 1.12.1
 
 ### Patch Changes
