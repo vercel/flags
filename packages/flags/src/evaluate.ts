@@ -189,11 +189,20 @@ type FlagInfo<ValueType> = {
   >;
 };
 
+/**
+ * Whether the overrides of the token have a value for the key. Only an own
+ * property counts: an inherited one, e.g. `constructor` or `toString` of
+ * `Object.prototype`, is not in the signed token.
+ */
 function hasOverride(
   overrides: Record<string, any> | null,
   key: string,
 ): overrides is Record<string, any> {
-  return overrides !== null && overrides[key] !== undefined;
+  return (
+    overrides !== null &&
+    Object.hasOwn(overrides, key) &&
+    overrides[key] !== undefined
+  );
 }
 
 function shouldReportValue(definition: FlagInfo<any>): boolean {
