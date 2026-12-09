@@ -196,10 +196,12 @@ describe('createHandle', () => {
   it('takes no override for a flag whose key is a property of Object.prototype', async () => {
     const constructorFlag = flag<boolean>({
       key: 'constructor',
+      source: codeSource,
       decide: () => false,
     });
     const toStringFlag = flag<boolean>({
       key: 'toString',
+      source: codeSource,
       decide: () => false,
     });
     // A valid cookie of the hook, for another flag

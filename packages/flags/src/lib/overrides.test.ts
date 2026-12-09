@@ -87,7 +87,7 @@ describe('a flag with an override cookie', () => {
     vi.stubEnv('FLAGS_SECRET', secret);
     const keys = ['constructor', 'toString', 'hasOwnProperty', '__proto__'];
     const flags = keys.map((key) =>
-      flag<boolean>({ key, decide: () => false }),
+      flag<boolean>({ key, source: codeSource, decide: () => false }),
     );
     // A valid token, for another flag
     const token = await encryptOverrides({ 'summer-sale': true }, secret);
@@ -107,6 +107,7 @@ describe('a flag with an override cookie', () => {
     vi.stubEnv('FLAGS_SECRET', secret);
     const constructorFlag = flag<boolean>({
       key: 'constructor',
+      source: codeSource,
       decide: () => false,
     });
     const token = await encryptOverrides({ constructor: true }, secret);
