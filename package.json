@@ -62,7 +62,7 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "8.46.1"
   },
-  "packageManager": "pnpm@10.19.0",
+  "packageManager": "pnpm@11.29.0",
   "engines": {
     "node": "^22.11 || ^24 || >=26"
   }

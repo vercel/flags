@@ -56,17 +56,21 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          # Only pnpm: setup-node installs Node.js, and the workflow runs
+          # pnpm install
+          install: false
+          node-version-file: false
 
-      # Node 24 (LTS) ships npm >= 11.12, which has Trusted Publisher OIDC
-      # authentication. Node 22's bundled npm 10.x can sign provenance
-      # attestations but cannot use OIDC tokens to authenticate the publish
-      # itself, leading to a confusing 404 after provenance signing succeeds.
+      # changeset publish runs pnpm publish. pnpm 11 publishes without the
+      # npm CLI, and authenticates with Trusted Publisher OIDC (id-token:
+      # write) to the npm registry, its default. No .npmrc with a token, so
+      # setup-node has no registry-url.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
-          registry-url: "https://registry.npmjs.org"
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
@@ -79,7 +83,7 @@ jobs:
           publish-script: pnpm release
           version-script: pnpm version-packages
         env:
-          NPM_CONFIG_PROVENANCE: "true"
+          PNPM_CONFIG_PROVENANCE: "true"
           GLOBAL_CONFIG: ${{ secrets.GLOBAL_CONFIG }}
           FLAGS_SECRET: ${{ secrets.FLAGS_SECRET }}
           FLAGS: ${{ secrets.FLAGS }}
@@ -100,13 +104,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          # Only pnpm: setup-node installs Node.js, and the workflow runs
+          # pnpm install
+          install: false
+          node-version-file: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
-          registry-url: "https://registry.npmjs.org"
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
@@ -137,4 +145,4 @@ jobs:
       - name: Publish Snapshot Release
         run: pnpm changeset publish --no-git-tag --tag snapshot
         env:
-          NPM_CONFIG_PROVENANCE: "true"
+          PNPM_CONFIG_PROVENANCE: "true"

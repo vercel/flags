@@ -16,6 +16,18 @@ peerDependencyRules:
   allowedVersions:
     '@sveltejs/vite-plugin-svelte>vite': '6'
 
+# Settings of pnpm, which pnpm 11 reads only from here, not from .npmrc
+saveExact: true
+strictPeerDependencies: false
+
+# Build scripts of dependencies. pnpm 10 skipped these with a warning, and
+# pnpm 11 fails without an entry, so they stay skipped.
+allowBuilds:
+  core-js: false
+  esbuild: false
+  msw: false
+  unrs-resolver: false
+
 minimumReleaseAge: 2880
 
 minimumReleaseAgeExclude:
