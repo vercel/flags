@@ -9,7 +9,7 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@flags-sdk/vercel": "^1.6.2",
+    "@flags-sdk/vercel": "^1.6.3",
     "flags": "^4.6.1",
     "next": "16.4.6",
     "react": "19.2.4",
