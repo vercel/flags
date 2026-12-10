@@ -315,6 +315,7 @@ The type of a flag:
   | `"json"`    | each JSON value: objects, arrays, `null`, booleans, numbers and strings | `Json`     |
 
 - Use `json` for objects, for arrays, and for a value which can have more than one type, e.g. `number | null`: `flag<number | null>({ key: 'limit', source, type: 'json' })`.
+- `json` is the type "structure" of OpenFeature. The spec of OpenFeature does not say which values a structure can be, and its SDKs do not agree. An object or an array works in each language. `null`, a boolean, a number or a string as the value itself works in JavaScript, Go and Java, but not in Python, where a provider can return only a dict or a list. For a flag which other languages read too, use an object or an array, e.g. `{ "limit": null }`.
 - The provider evaluates the flag with the method of its type: `resolveBooleanEvaluation`, `resolveStringEvaluation`, `resolveNumberEvaluation`, or `resolveObjectEvaluation` for `json`. A provider without the method fails the flag.
 
 Errors:

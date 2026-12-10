@@ -8,6 +8,12 @@
  *
  * A provider evaluates `json` flags with `resolveObjectEvaluation` of
  * OpenFeature, which resolves any JSON value.
+ *
+ * `json` is the type "structure" of OpenFeature, whose spec does not say
+ * which values a structure can be. An object or an array works with the
+ * SDKs of each language. `null` or a primitive as the value itself works
+ * in JavaScript, Go and Java, but not in Python, whose providers return
+ * only a dict or a list.
  */
 export type FlagType = 'boolean' | 'string' | 'number' | 'json';
 
