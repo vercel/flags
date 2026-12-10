@@ -73,6 +73,11 @@ export {
   type ReadonlyRequestCookies,
   RequestCookiesAdapter,
 } from './spec-extension/adapters/request-cookies';
+export {
+  type InMemoryResolver,
+  type InMemoryResolvers,
+  TypedInMemoryProvider,
+} from './typed-in-memory-provider';
 export type {
   ApiData,
   Decide,

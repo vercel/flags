@@ -176,16 +176,31 @@ export type FlagValue<F> = F extends { defaultValue?: infer V }
 /**
  * The flag of a source module with a type of values, as
  * `flag({ key, source })` gives it: with the evaluation context and the
- * input of the source. The declaration files of flags files use it.
+ * input of the source. The declaration files of flags files use it, with
+ * the key of each flag as a literal type.
  *
  * @example
  * ```ts
  * import type * as shop from './flags/sources/shop';
  *
- * export declare const showBanner: FlagOfSource<typeof shop, boolean>;
+ * export declare const showBanner: FlagOfSource<typeof shop, boolean, "show-banner">;
  * ```
  */
-export type FlagOfSource<S, ValueType extends JsonValue> = S extends {
+export type FlagOfSource<
+  S,
+  ValueType extends JsonValue,
+  Key extends string = string,
+> = string extends Key
+  ? FlagOfSourceModule<S, ValueType>
+  : FlagOfSourceModule<S, ValueType> & {
+      /**
+       * The key of the flag, as a literal type, e.g. for the resolvers of
+       * TypedInMemoryProvider
+       */
+      readonly key: Key;
+    };
+
+type FlagOfSourceModule<S, ValueType extends JsonValue> = S extends {
   readonly getEvaluationContext: (...args: any[]) => infer Result;
 }
   ? Flag<

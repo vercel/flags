@@ -156,13 +156,13 @@ import type * as source_1 from "../src/flags/sources/plain";
  * @key show-banner
  * @defaultValue false
  */
-export declare const showBanner: FlagOfSource<typeof source_0, boolean>;
-export declare const heroText: FlagOfSource<typeof source_1, string>;
-export declare const theme: FlagOfSource<typeof source_0, Json>;
+export declare const showBanner: FlagOfSource<typeof source_0, boolean, "show-banner">;
+export declare const heroText: FlagOfSource<typeof source_1, string, "heroText">;
+export declare const theme: FlagOfSource<typeof source_0, Json, "theme">;
 /**
  * @defaultValue null
  */
-export declare const limit: FlagOfSource<typeof source_0, Json>;
+export declare const limit: FlagOfSource<typeof source_0, Json, "limit">;
 `);
   });
 
@@ -373,10 +373,10 @@ export const wrong: FlagValue<typeof phase> = 'gamma';
     );
     expect(declaration).toContain(`import type { FlagOfSource } from 'flags';`);
     expect(declaration).toContain(
-      'export declare const phase: FlagOfSource<typeof source_0, "alpha" | "beta">;',
+      'export declare const phase: FlagOfSource<typeof source_0, "alpha" | "beta", "phase">;',
     );
     expect(declaration).toContain(
-      'export declare const tier: FlagOfSource<typeof source_0, null | 10 | { readonly "name": "pro"; readonly "seats": readonly [1, 2] }>;',
+      'export declare const tier: FlagOfSource<typeof source_0, null | 10 | { readonly "name": "pro"; readonly "seats": readonly [1, 2] }, "tier">;',
     );
     writeFlagsFileDeclaration(fileName, declaration);
     expect(typeErrors(dir, 'page.ts')).toEqual([]);
@@ -444,16 +444,102 @@ export const wrong: FlagValue<typeof flatRateCdnTier> = 'premium';
       'schema: {"type":"array","items":{"type":"string"}} });',
     );
     expect(declaration).toContain(
-      'export declare const openaiByokBaseUrlAllowedTeamIds: FlagOfSource<typeof source_0, readonly string[]>;',
+      'export declare const openaiByokBaseUrlAllowedTeamIds: FlagOfSource<typeof source_0, readonly string[], "openai-byok-base-url-allowed-team-ids">;',
     );
     expect(declaration).toContain(
-      'export declare const flatRateCdnTier: FlagOfSource<typeof source_0, "base" | "standard" | "advanced" | null>;',
+      'export declare const flatRateCdnTier: FlagOfSource<typeof source_0, "base" | "standard" | "advanced" | null, "flat-rate-cdn-tier">;',
     );
     expect(declaration).toContain(
-      'export declare const plan: FlagOfSource<typeof source_0, { readonly "name": string; readonly "seats"?: number | null }>;',
+      'export declare const plan: FlagOfSource<typeof source_0, { readonly "name": string; readonly "seats"?: number | null }, "plan">;',
     );
     writeFlagsFileDeclaration(fileName, declaration);
     expect(typeErrors(dir, 'page.ts')).toEqual([]);
+  });
+
+  it('types the resolvers of a TypedInMemoryProvider with the flags of its flags file', async () => {
+    const text = `source code
+
+flag qaTester {
+  key: "qa-tester"
+  defaultValue: false
+}
+
+flag phase {
+  type: "string"
+  options: ["off", "beta", "ga"]
+  defaultValue: "off"
+  exhaustive: true
+}
+
+flag allowedTeams {
+  key: "allowed-teams"
+  type: "json"
+  schema: { type: "array", items: { type: "string" } }
+  defaultValue: []
+}
+`;
+    // The source module and the flags file import the types of each other
+    const source = `import { type GetEvaluationContextParams, TypedInMemoryProvider } from 'flags';
+import type * as codeFlags from '../../code.flags';
+
+export const provider = new TypedInMemoryProvider<typeof codeFlags>({
+  'qa-tester': (context) => context.email?.endsWith('@vercel.com') ?? false,
+  phase: 'beta',
+  'allowed-teams': async (context) => (context.team ? [context.team] : []),
+});
+
+export function getEvaluationContext({ request }: GetEvaluationContextParams) {
+  return {
+    email: request.cookies.get('email')?.value,
+    team: request.headers.get('x-team') ?? undefined,
+  };
+}
+`;
+    const dir = project({
+      'flags/sources/code.ts': source,
+      'page.ts': `import { phase, qaTester } from './code.flags';
+
+export async function page(): Promise<string> {
+  const value: 'off' | 'beta' | 'ga' = await phase();
+  return (await qaTester()) ? value : 'off';
+}
+`,
+      'wrong.ts': `import { TypedInMemoryProvider } from 'flags';
+import type * as codeFlags from './code.flags';
+
+// @ts-expect-error a resolver for each flag is required
+export const missing = new TypedInMemoryProvider<typeof codeFlags>({
+  'qa-tester': true,
+  phase: 'ga',
+});
+
+export const wrongContext = new TypedInMemoryProvider<typeof codeFlags>({
+  // @ts-expect-error the context of the source has no "plan"
+  'qa-tester': (context) => context.plan === 'pro',
+  phase: 'ga',
+  'allowed-teams': [],
+});
+
+export const wrongValue = new TypedInMemoryProvider<typeof codeFlags>({
+  'qa-tester': true,
+  // @ts-expect-error "alpha" is not an option of phase
+  phase: 'alpha',
+  'allowed-teams': [],
+});
+`,
+    });
+    const fileName = join(dir, 'code.flags');
+    const { declaration } = compileFlagsFile(text, {
+      fileName,
+      projectDir: dir,
+    });
+    expect(declaration).toContain(
+      'export declare const qaTester: FlagOfSource<typeof source_0, boolean, "qa-tester">;',
+    );
+    writeFlagsFileDeclaration(fileName, declaration);
+    expect(typeErrors(dir, 'page.ts')).toEqual([]);
+    expect(typeErrors(dir, 'wrong.ts')).toEqual([]);
+    expect(typeErrors(dir, 'flags/sources/code.ts')).toEqual([]);
   });
 
   it('throws for a source without a source module', () => {

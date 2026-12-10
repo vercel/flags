@@ -575,7 +575,7 @@ export function compileFlagsFile(
     ...document.flags.map((flag) => {
       const binding = sources.get(flag.source)?.binding as string;
       const valueType = declaredValueType(flag, valueTypeOf);
-      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${valueType}>;`;
+      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${valueType}, ${JSON.stringify(flag.key)}>;`;
     }),
     '',
   ].join('\n');
