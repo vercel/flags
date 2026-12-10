@@ -382,6 +382,80 @@ export const wrong: FlagValue<typeof phase> = 'gamma';
     expect(typeErrors(dir, 'page.ts')).toEqual([]);
   });
 
+  it('types a json flag with a schema as the type of the schema', () => {
+    const text = `source plain
+
+flag openaiByokBaseUrlAllowedTeamIds {
+  key: "openai-byok-base-url-allowed-team-ids"
+  type: "json"
+  schema: { type: "array", items: { type: "string" } }
+  defaultValue: ["vercelians"]
+}
+
+flag flatRateCdnTier {
+  key: "flat-rate-cdn-tier"
+  type: "json"
+  schema: { enum: ["base", "standard", "advanced", null] }
+  defaultValue: null
+}
+
+flag plan {
+  type: "json"
+  schema: {
+    type: "object"
+    properties: { name: { type: "string" }, seats: { type: ["integer", "null"] } }
+    required: ["name"]
+    additionalProperties: false
+  }
+  defaultValue: { name: "hobby", seats: null }
+}
+`;
+    const dir = project({
+      'flags/sources/plain.ts': PLAIN_SOURCE,
+      'page.ts': `import type { FlagValue } from 'flags';
+import { flatRateCdnTier, openaiByokBaseUrlAllowedTeamIds, plan } from './app.flags';
+
+export async function isAllowed(teamId: string): Promise<boolean> {
+  const teamIds = await openaiByokBaseUrlAllowedTeamIds();
+  return teamIds.includes(teamId);
+}
+
+export async function tier(): Promise<'base' | 'standard' | 'advanced' | null> {
+  return flatRateCdnTier();
+}
+
+export async function seats(): Promise<number> {
+  const value: FlagValue<typeof plan> = await plan();
+  return value.seats ?? 0;
+}
+
+// @ts-expect-error "premium" is not in the enum
+export const wrong: FlagValue<typeof flatRateCdnTier> = 'premium';
+`,
+    });
+    const fileName = join(dir, 'app.flags');
+
+    const { code, declaration } = compileFlagsFile(text, {
+      fileName,
+      projectDir: dir,
+    });
+
+    expect(code).toContain(
+      'schema: {"type":"array","items":{"type":"string"}} });',
+    );
+    expect(declaration).toContain(
+      'export declare const openaiByokBaseUrlAllowedTeamIds: FlagOfSource<typeof source_0, readonly string[]>;',
+    );
+    expect(declaration).toContain(
+      'export declare const flatRateCdnTier: FlagOfSource<typeof source_0, "base" | "standard" | "advanced" | null>;',
+    );
+    expect(declaration).toContain(
+      'export declare const plan: FlagOfSource<typeof source_0, { readonly "name": string; readonly "seats"?: number | null }>;',
+    );
+    writeFlagsFileDeclaration(fileName, declaration);
+    expect(typeErrors(dir, 'page.ts')).toEqual([]);
+  });
+
   it('throws for a source without a source module', () => {
     const dir = project({ 'shop.flags': 'source shop\n\nflag a\n' });
 

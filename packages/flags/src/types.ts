@@ -1,4 +1,5 @@
 import type { FlagType } from './lib/flag-type';
+import type { JsonSchema } from './lib/json-schema';
 import type { EvaluationContextGuard, Source, SourceModule } from './source';
 import type { ReadonlyHeaders } from './spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from './spec-extension/adapters/request-cookies';
@@ -157,12 +158,14 @@ export type ResolvedFlagDeclaration<ValueType, EntitiesType> = Pick<
   | 'config'
   | 'type'
   | 'exhaustive'
+  | 'schema'
 > & {
   decide?: Decide<ValueType, EntitiesType>;
   source: Source<EntitiesType, any>;
   /**
    * Checks a value of the flag: `undefined` if it is valid, else the
-   * message of the problem, e.g. for a flag with `exhaustive: true`.
+   * message of the problem, e.g. for a flag with `exhaustive: true` or a
+   * `schema`.
    */
   validate?: (value: unknown) => string | undefined;
 };
@@ -216,6 +219,18 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
    * values of its options, e.g. `"control" | "express"`.
    */
   exhaustive?: boolean;
+  /**
+   * The schema of the values of a `json` flag: a subset of JSON Schema with
+   * `type`, `enum`, `const`, `items`, `properties`, `required`,
+   * `additionalProperties`, `anyOf` and `description`. A value of the
+   * provider, of `decide` or of an override which does not fit is a type
+   * mismatch: the flag returns its `defaultValue`, and ignores the
+   * override. `defaultValue` and `options` must fit. In flags files, the
+   * type of the flag comes from the schema, e.g. `readonly string[]`.
+   *
+   * @example `{ type: "array", items: { type: "string" } }`
+   */
+  schema?: JsonSchema;
   /**
    * Configuration options that can be passed to the flag.
    */

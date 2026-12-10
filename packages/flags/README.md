@@ -416,9 +416,27 @@ The format:
 - `source <name>` names the source of the flags of the file: the source module `flags/sources/<name>.ts`. A flag can have another source in its field `source`. Each flag needs a source.
 - `flag <name>` declares a flag. The name is the name of the export, a JavaScript identifier, but not a reserved word, `eval` or `arguments`. Any other name works, also `flag`. The key in the flag management system is the field `key`, or else the name.
 - The body is optional, and is JSON5: keys without quotes, strings in single or double quotes, trailing commas, and comments (`//` and `/* … */`). A new line can replace the comma between two entries.
-- The fields are `key`, `source`, `description`, `type` (`"boolean"`, `"string"`, `"number"` or `"json"`), `defaultValue`, `options` and `exhaustive`.
+- The fields are `key`, `source`, `description`, `type` (`"boolean"`, `"string"`, `"number"` or `"json"`), `defaultValue`, `options`, `exhaustive` and `schema`.
 - A flag without `type` is a boolean flag. The type never comes from `defaultValue` or `options`: `flag heroText { defaultValue: "Welcome" }` is an error, with the hint to set `type: "string"`. So the type of a flag changes only with its field `type`.
 - `exhaustive: true` makes the options the only values of the flag. Its type is the union of the values of its options, e.g. `"alpha" | "beta"` instead of `string`. The SDK checks each value: a value of the provider or of `decide` which is not an option is a type mismatch, and the flag returns its `defaultValue`. An override which is not an option is ignored, with a warning. `options` must not be empty, and `defaultValue` must be one of them. Without `exhaustive`, a flag can have values which are not options, and its type is the type of its field `type`.
+- `schema` gives a `json` flag the shape of its values, with a subset of JSON Schema: `type` (`"null"`, `"boolean"`, `"number"`, `"integer"`, `"string"`, `"array"`, `"object"`, or an array of them), `enum`, `const`, `items`, `properties`, `required`, `additionalProperties`, `anyOf` and `description`. Another keyword is an error, so a schema never looks stricter than the check. The declaration file types the flag from the schema, e.g. `readonly string[]` for `{ type: "array", items: { type: "string" } }`. The SDK checks each value as for `exhaustive`: a value which does not fit returns the `defaultValue`, and such an override is ignored. `defaultValue` and `options` must fit the schema.
+
+  ```js
+  flag allowedTeamIds {
+    key: "allowed-team-ids"
+    type: "json"
+    schema: { type: "array", items: { type: "string" } }
+    defaultValue: ["vercelians"]
+  }
+
+  flag cdnTier {
+    key: "cdn-tier"
+    type: "json"
+    schema: { enum: ["base", "standard", "advanced", null] }
+    defaultValue: null
+  }
+  ```
+
 - An option with an object as its value must be `{ value: … }`, e.g. `{ value: { color: "red" } }`, because an object value and an option look the same. Other values can be options without `{ value: … }`, e.g. `options: [null, 10, 20]` for `type: "json"`.
 - Only plain values: nothing is evaluated. An error, e.g. an unknown field or a value of the wrong type, fails the build with its line and column. A source without a source module is an error too.
 
@@ -437,7 +455,7 @@ export function Banner() {
 }
 ```
 
-In the browser, each flag of a flags file is a stub with only its data: `key`, `type`, `defaultValue`, `options`, `exhaustive` and `description`. The module of the browser imports nothing: not the source modules, and not the SDK. So the code of the providers never goes into the bundle of the browser. A call of a stub throws, because flags evaluate on the server: evaluate the flag in a Server Component, and pass its value to the client. The types are the same as on the server.
+In the browser, each flag of a flags file is a stub with only its data: `key`, `type`, `defaultValue`, `options`, `exhaustive`, `schema` and `description`. The module of the browser imports nothing: not the source modules, and not the SDK. So the code of the providers never goes into the bundle of the browser. A call of a stub throws, because flags evaluate on the server: evaluate the flag in a Server Component, and pass its value to the client. The types are the same as on the server.
 
 - `withFlags` of `@flags-sdk/next` compiles the stubs for the `browser` condition of Turbopack, and `@flags-sdk/sveltekit` for the code which is not for SSR.
 - The server rendering of client components still loads the source modules. So a source module of a flags file which client code imports must not import `server-only`: the build fails. It does not need to, because the plugin never puts the source modules into the bundle of the browser.

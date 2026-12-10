@@ -21,6 +21,11 @@ import {
 } from '../lib/flag-type';
 import { canonicalJson } from '../lib/json-equal';
 import {
+  type JsonSchema,
+  schemaProblems,
+  validateWithSchema,
+} from '../lib/json-schema';
+import {
   FlagsSyntaxError,
   type ObjectEntry,
   type ObjectValue,
@@ -66,6 +71,8 @@ export const DiagnosticCode = {
   NoSource: 9,
   /** An exhaustive flag without options */
   ExhaustiveWithoutOptions: 11,
+  /** A schema which is not valid, or a value which does not fit it */
+  InvalidSchema: 12,
 } as const;
 
 export interface FlagsFileOption {
@@ -108,6 +115,11 @@ export interface FlagsFileFlag {
    * the union of their values, and the SDK checks each value.
    */
   readonly exhaustive?: boolean;
+  /**
+   * The schema of the values of a `json` flag, a subset of JSON Schema. The
+   * type of the flag comes from it, and the SDK checks each value.
+   */
+  readonly schema?: JsonSchema;
 }
 
 export interface FlagsFileDocument {
@@ -130,6 +142,7 @@ const FLAG_FIELDS = [
   'defaultValue',
   'options',
   'exhaustive',
+  'schema',
 ];
 const OPTION_FIELDS = ['value', 'label'];
 // As for the names of the source modules, flags/sources/<name>.ts
@@ -479,6 +492,36 @@ class Analyzer {
       );
     }
 
+    let schema: JsonSchema | undefined;
+    const schemaField = fields.get('schema');
+    if (schemaField) {
+      const json = this.json(schemaField.value);
+      if (!json.ok) {
+        valid = false;
+      } else if ((declaredType ?? 'boolean') !== 'json') {
+        valid = false;
+        this.report(
+          DiagnosticCode.InvalidSchema,
+          `The flag "${key}" has a schema, so its type must be "json": a schema is for objects, arrays, null and values of different types. Set type: "json".`,
+          schemaField.keySpan,
+        );
+      } else {
+        const problems = schemaProblems(json.value);
+        if (problems.length > 0) {
+          valid = false;
+          for (const problem of problems) {
+            this.report(
+              DiagnosticCode.InvalidSchema,
+              `${problem.charAt(0).toUpperCase()}${problem.slice(1)}`,
+              schemaField.value.span,
+            );
+          }
+        } else {
+          schema = json.value as JsonSchema;
+        }
+      }
+    }
+
     if (!source && !defaultSource) {
       valid = false;
       this.report(
@@ -510,6 +553,28 @@ class Analyzer {
         `The flag "${key}" has the type ${type}, so "defaultValue" must be ${describe(type)}.${hintFor(defaultValue.value)}`,
         defaultValue.span,
       );
+    }
+    if (schema && defaultValue) {
+      const problem = validateWithSchema(schema, defaultValue.value);
+      if (problem) {
+        valid = false;
+        this.report(
+          DiagnosticCode.InvalidSchema,
+          `"defaultValue" of "${key}" does not fit its schema: ${problem}.`,
+          defaultValue.span,
+        );
+      }
+    }
+    for (const { option, span: optionSpan } of schema ? (options ?? []) : []) {
+      const problem = validateWithSchema(schema as JsonSchema, option.value);
+      if (problem) {
+        valid = false;
+        this.report(
+          DiagnosticCode.InvalidSchema,
+          `An option of "${key}" does not fit its schema: ${problem}.`,
+          optionSpan,
+        );
+      }
     }
     const seen = new Set<string>();
     for (const { option, span: optionSpan, explicit } of options ?? []) {
@@ -582,6 +647,7 @@ class Analyzer {
       ...(defaultValue ? { defaultValue: defaultValue.value } : {}),
       ...(options ? { options: options.map(({ option }) => option) } : {}),
       ...(exhaustive ? { exhaustive } : {}),
+      ...(schema ? { schema } : {}),
     };
   }
 }
@@ -708,6 +774,7 @@ export function flagOptionsOf(flag: FlagsFileFlag): Record<string, unknown> {
     type: flag.type,
     ...(flag.options ? { options: flag.options } : {}),
     ...(flag.exhaustive ? { exhaustive: true } : {}),
+    ...(flag.schema ? { schema: flag.schema } : {}),
     ...(flag.description !== undefined
       ? { description: flag.description }
       : {}),

@@ -8,6 +8,8 @@ import type {
 import { exhaustiveCheck, isOption } from './lib/exhaustive';
 import { isFlagType } from './lib/flag-type';
 import { isFrameworkSignal } from './lib/framework';
+import type { JsonSchema } from './lib/json-schema';
+import { schemaProblems, validateWithSchema } from './lib/json-schema';
 import { logFlagEvaluation } from './lib/logging';
 import { getOptionLabel, normalizeOptions } from './lib/normalize-options';
 import { setSpanAttribute, trace } from './lib/tracing';
@@ -23,6 +25,7 @@ import type {
   FlagDeclaration,
   FlagDefinitionsType,
   FlagDefinitionType,
+  GenerousOption,
   JsonValue,
   Origin,
   ProviderData,
@@ -70,15 +73,11 @@ export function flag<
     config: definition.config,
     type: definition.type,
     exhaustive: definition.exhaustive,
+    schema: definition.schema,
     // A source module becomes its source
     source,
+    validate: validatorOf(definition),
   };
-  if (definition.exhaustive) {
-    resolvedDefinition.validate = exhaustiveCheck(
-      definition.key,
-      normalizeOptions(definition.options) ?? [],
-    );
-  }
 
   // The decide function of the flag, or else the provider of the source
   const decide: Decide<ValueType, EntitiesType> =
@@ -165,8 +164,50 @@ export function flag<
   if (definition.exhaustive) {
     api.exhaustive = true;
   }
+  if (definition.schema) {
+    api.schema = definition.schema;
+  }
 
   return api;
+}
+
+/**
+ * The check of the values of a flag, for `exhaustive` and `schema`:
+ * `undefined` for a flag without them.
+ */
+function validatorOf<ValueType>(definition: {
+  key: string;
+  exhaustive?: boolean;
+  schema?: JsonSchema;
+  options?: GenerousOption<ValueType>[];
+}): ((value: unknown) => string | undefined) | undefined {
+  const { key, schema } = definition;
+  const checks: ((value: unknown) => string | undefined)[] = [];
+  if (definition.exhaustive) {
+    checks.push(
+      exhaustiveCheck(key, normalizeOptions(definition.options) ?? []),
+    );
+  }
+  if (schema) {
+    checks.push((value) => {
+      const problem = validateWithSchema(schema, value);
+      return problem
+        ? `The value of the flag "${key}" does not fit its schema: ${problem}.`
+        : undefined;
+    });
+  }
+  if (checks.length === 0) {
+    return undefined;
+  }
+  return (value) => {
+    for (const check of checks) {
+      const problem = check(value);
+      if (problem) {
+        return problem;
+      }
+    }
+    return undefined;
+  };
 }
 
 /**
@@ -241,6 +282,9 @@ function checkSourceFlagType<ValueType, EntitiesType, InputType>(
       );
     }
   }
+  if (definition.schema !== undefined) {
+    checkSchema(definition, type, options);
+  }
   if (definition.exhaustive) {
     if (options.length === 0) {
       throw new TypeError(
@@ -253,6 +297,46 @@ function checkSourceFlagType<ValueType, EntitiesType, InputType>(
     ) {
       throw new TypeError(
         `flags: Flag "${definition.key}" is exhaustive, so its defaultValue must be one of its options.`,
+      );
+    }
+  }
+}
+
+/**
+ * Throws if the schema of a flag is not valid, if the flag is not a `json`
+ * flag, or if its defaultValue or an option does not fit the schema.
+ */
+function checkSchema(
+  definition: { key: string; schema?: unknown; defaultValue?: unknown },
+  type: SourceFlagType,
+  options: readonly { value: unknown }[],
+): void {
+  const { key } = definition;
+  if (type !== 'json') {
+    throw new TypeError(
+      `flags: Flag "${key}" has a schema, but the type ${type}. A schema is for flags of the type json.`,
+    );
+  }
+  const problems = schemaProblems(definition.schema);
+  if (problems.length > 0) {
+    throw new TypeError(
+      `flags: The schema of flag "${key}" is not valid: ${problems.join(' ')}`,
+    );
+  }
+  const schema = definition.schema as JsonSchema;
+  if (definition.defaultValue !== undefined) {
+    const problem = validateWithSchema(schema, definition.defaultValue);
+    if (problem) {
+      throw new TypeError(
+        `flags: The defaultValue of flag "${key}" does not fit its schema: ${problem}.`,
+      );
+    }
+  }
+  for (const option of options) {
+    const problem = validateWithSchema(schema, option.value);
+    if (problem) {
+      throw new TypeError(
+        `flags: An option of flag "${key}" does not fit its schema: ${problem}.`,
       );
     }
   }
