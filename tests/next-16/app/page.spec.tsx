@@ -31,3 +31,8 @@ test('evaluates a flag of a flags file', async ({ page }) => {
     page.getByText('Section: example-cookie-value in marketing'),
   ).toBeVisible();
 });
+
+test('evaluates a flag of a TypedInMemoryProvider', async ({ page }) => {
+  await page.goto(`http://localhost:${port}/`);
+  await expect(page.getByText('Checkout layout: express')).toBeVisible();
+});
