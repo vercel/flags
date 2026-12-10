@@ -5,6 +5,7 @@ import type {
   PagesRouterFlag,
   PrecomputedFlag,
 } from './flag-types';
+import { exhaustiveCheck, isOption } from './lib/exhaustive';
 import { isFlagType } from './lib/flag-type';
 import { isFrameworkSignal } from './lib/framework';
 import { logFlagEvaluation } from './lib/logging';
@@ -68,9 +69,16 @@ export function flag<
     options: definition.options,
     config: definition.config,
     type: definition.type,
+    exhaustive: definition.exhaustive,
     // A source module becomes its source
     source,
   };
+  if (definition.exhaustive) {
+    resolvedDefinition.validate = exhaustiveCheck(
+      definition.key,
+      normalizeOptions(definition.options) ?? [],
+    );
+  }
 
   // The decide function of the flag, or else the provider of the source
   const decide: Decide<ValueType, EntitiesType> =
@@ -154,6 +162,9 @@ export function flag<
   api.type = definition.type;
   api.source = source;
   api.config = definition.config;
+  if (definition.exhaustive) {
+    api.exhaustive = true;
+  }
 
   return api;
 }
@@ -222,10 +233,26 @@ function checkSourceFlagType<ValueType, EntitiesType, InputType>(
       `flags: Flag "${definition.key}" has the type ${type}, so its defaultValue must be of that type.${hint}`,
     );
   }
-  for (const option of normalizeOptions<ValueType>(definition.options) ?? []) {
+  const options = normalizeOptions<ValueType>(definition.options) ?? [];
+  for (const option of options) {
     if (!hasFlagType(option.value, type)) {
       throw new TypeError(
         `flags: Flag "${definition.key}" has the type ${type}, so each option must be of that type.${hint}`,
+      );
+    }
+  }
+  if (definition.exhaustive) {
+    if (options.length === 0) {
+      throw new TypeError(
+        `flags: Flag "${definition.key}" is exhaustive, so it needs options: its value is always one of them.`,
+      );
+    }
+    if (
+      definition.defaultValue !== undefined &&
+      !isOption(options, definition.defaultValue)
+    ) {
+      throw new TypeError(
+        `flags: Flag "${definition.key}" is exhaustive, so its defaultValue must be one of its options.`,
       );
     }
   }
