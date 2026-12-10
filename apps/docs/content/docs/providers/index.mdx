@@ -5,18 +5,18 @@ description: Connect the Flags SDK to Vercel Flags or another feature flag provi
 
 The Flags SDK connects to a feature flag provider through an adapter. Vercel publishes adapters for the most common providers, and you can write a [custom adapter](/providers/custom-adapters) for a provider that is not listed or for an in-house solution.
 
-## Vercel Flags
+## Featured provider
 
 [Vercel Flags](/providers/vercel) is the first-party provider for the Flags SDK. You manage flags in the Vercel dashboard or with the `vercel flags` CLI, and the `@flags-sdk/vercel` adapter evaluates them in your app. On Vercel, the adapter authenticates with the OIDC token of your project, so you do not need an SDK key.
 
-<ProviderList group="first-party" />
+<ProviderList group="featured" />
 
-## Featured providers
+## Marketplace providers
 
-Featured providers offer fast setup using [Vercel Marketplace](https://vercel.com/marketplace/category/experimentation),
+Marketplace providers offer fast setup using [Vercel Marketplace](https://vercel.com/marketplace/category/experimentation),
 and low latency with Global Config. They also work well outside of Vercel in Next.js and SvelteKit projects.
 
-<ProviderList group="featured" />
+<ProviderList group="marketplace" />
 
 ## Additional providers
 

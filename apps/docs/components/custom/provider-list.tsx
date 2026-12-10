@@ -60,7 +60,7 @@ const providers: Provider[] = [
     name: 'LaunchDarkly',
     href: '/providers/launchdarkly',
     logo: LaunchDarklyLogo,
-    badges: ['Adapter', 'Global Config', 'Flags Explorer'],
+    badges: ['Adapter', 'Global Config', 'Flags Explorer', 'Marketplace'],
     glowColor: '#7084ff',
   },
   {
@@ -124,17 +124,21 @@ const providers: Provider[] = [
 ];
 
 type ProvidersList = (typeof providers)[number]['key'];
-type ProviderGroup = 'first-party' | 'featured' | 'additional';
+type ProviderGroup = 'featured' | 'marketplace' | 'additional';
 
-const firstPartyProviders: ProvidersList[] = ['vercel'];
-const featuredProviders: ProvidersList[] = ['statsig', 'growthbook'];
+const featuredProviders: ProvidersList[] = ['vercel'];
+const marketplaceProviders: ProvidersList[] = [
+  'statsig',
+  'growthbook',
+  'launchdarkly',
+];
 
 function getProviderGroup(key: ProvidersList): ProviderGroup {
-  if (firstPartyProviders.includes(key)) {
-    return 'first-party';
-  }
   if (featuredProviders.includes(key)) {
     return 'featured';
+  }
+  if (marketplaceProviders.includes(key)) {
+    return 'marketplace';
   }
   return 'additional';
 }
