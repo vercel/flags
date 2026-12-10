@@ -76,7 +76,7 @@ const providers: Provider[] = [
     name: 'PostHog',
     href: '/providers/posthog',
     logo: PostHogLogo,
-    badges: ['Adapter', 'Flags Explorer'],
+    badges: ['Adapter', 'Flags Explorer', 'Marketplace'],
     glowColor: '#f54e07',
   },
   {
@@ -131,6 +131,7 @@ const marketplaceProviders: ProvidersList[] = [
   'statsig',
   'growthbook',
   'launchdarkly',
+  'posthog',
 ];
 
 function getProviderGroup(key: ProvidersList): ProviderGroup {
