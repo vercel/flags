@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- [#718](https://github.com/vercel/flags/pull/718) [`e6840cc`](https://github.com/vercel/flags/commit/e6840cca8fe740d340271f6460efc524441f67ec) Thanks [@dferber90](https://github.com/dferber90)! - Keep `false`, `0` and empty-string flag payloads in the PostHog adapter instead of treating them as absent and falling back to the flag's `defaultValue`.
+- [#718](https://github.com/vercel/flags/pull/718) [`e6840cc`](https://github.com/vercel/flags/commit/e6840cca8fe740d340271f6460efc524441f67ec) Thanks [@Rajatendu1](https://github.com/Rajatendu1)! - Keep `false`, `0` and empty-string flag payloads in the PostHog adapter instead of treating them as absent and falling back to the flag's `defaultValue`.
 
 ## 1.1.0
 
