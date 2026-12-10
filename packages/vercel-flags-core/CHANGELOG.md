@@ -1,5 +1,11 @@
 # @vercel/flags-core
 
+## 1.13.0-standard.1
+
+### Patch Changes
+
+- [#714](https://github.com/vercel/flags/pull/714) [`7131284`](https://github.com/vercel/flags/commit/71312847a4f9648e40b7d8450675dd51c1949a28) Thanks [@dferber90](https://github.com/dferber90)! - Loosen the `@openfeature/server-sdk` peer dependency from exactly `1.18.0` to `^1.17.1`, so apps can use newer 1.x versions without a peer warning.
+
 ## 1.13.0-standard.0
 
 ### Minor Changes
