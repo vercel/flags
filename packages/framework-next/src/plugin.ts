@@ -243,11 +243,29 @@ function turbopackRules(
   modulesFile: string,
 ): TurbopackRules {
   const rules: TurbopackRules = { ...existing };
-  // The flags files compile into JavaScript modules
+  // The flags files compile into JavaScript modules. In the browser, each
+  // flag is a stub with its data, without the sources and the SDK, so that
+  // client components can import a flags file, e.g. for the key of a flag.
   rules['*.flags'] = [
     ...asArray(rules['*.flags']),
     {
-      loaders: [{ loader: FLAGS_FILE_LOADER, options: { projectDir } }],
+      condition: 'browser',
+      loaders: [
+        {
+          loader: FLAGS_FILE_LOADER,
+          options: { projectDir, target: 'browser' },
+        },
+      ],
+      as: '*.js',
+    },
+    {
+      condition: { not: 'browser' },
+      loaders: [
+        {
+          loader: FLAGS_FILE_LOADER,
+          options: { projectDir, target: 'server' },
+        },
+      ],
       as: '*.js',
     },
   ] as TurbopackRules[string];
