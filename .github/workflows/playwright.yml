@@ -34,9 +34,10 @@ jobs:
       - name: Install Playwright Browsers
         run: pnpm exec playwright install chromium --with-deps --no-shell
       - name: Run Playwright tests
+        # The test apps commit a FLAGS_SECRET in .env. Do not set it here:
+        # pull requests from forks get an empty secret, and an empty
+        # variable stops Next.js from reading the value in .env.
         run: pnpm test:e2e
-        env:
-          FLAGS_SECRET: ${{ secrets.FLAGS_SECRET }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
