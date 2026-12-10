@@ -1,6 +1,6 @@
 {
   "name": "@flags-sdk/vercel",
-  "version": "1.6.4-standard.0",
+  "version": "1.6.4-standard.1",
   "description": "A Flags SDK adapter for Vercel Flags",
   "keywords": [
     "vercel",
