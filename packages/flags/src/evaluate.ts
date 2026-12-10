@@ -1,3 +1,4 @@
+import { FlagEvaluationError } from './errors';
 import type {
   AnyFlag,
   FlagCallOptions,
@@ -110,6 +111,7 @@ type FlagInfo<ValueType> = {
   defaultValue?: ValueType;
   config?: { reportValue?: boolean };
   source: { readonly provider: Provider };
+  validate?: (value: unknown) => string | undefined;
 };
 
 /**
@@ -179,7 +181,16 @@ async function applyResult<ValueType>(args: {
     return (await cachedValue) as ValueType;
   }
 
-  if (hasOverride(overrides, definition.key)) {
+  // An override which is not a valid value, e.g. not an option of an
+  // exhaustive flag, is ignored, so that the type of the flag holds
+  const overrideProblem = hasOverride(overrides, definition.key)
+    ? definition.validate?.(overrides[definition.key])
+    : undefined;
+  if (overrideProblem) {
+    console.warn(`flags: Ignoring the override. ${overrideProblem}`);
+  }
+
+  if (hasOverride(overrides, definition.key) && !overrideProblem) {
     setSpanAttribute('method', 'override');
     const decision = overrides[definition.key] as ValueType;
     scope.setValue(definition.key, entitiesKey, Promise.resolve(decision));
@@ -204,45 +215,53 @@ async function applyResult<ValueType>(args: {
     decisionResult = Promise.reject(error);
   }
 
-  const decisionPromise = Promise.resolve(decisionResult).then<
-    ValueType,
-    ValueType
-  >(
-    (value) => {
-      if (value !== undefined) return value;
-      if (definition.defaultValue !== undefined) {
-        setSpanAttribute('method', 'fallback');
-        return definition.defaultValue;
+  const decisionPromise = Promise.resolve(decisionResult)
+    .then((value) => {
+      // A value which is not valid, e.g. not an option of an exhaustive
+      // flag, is a type mismatch: the flag returns its defaultValue
+      const problem =
+        value === undefined ? undefined : definition.validate?.(value);
+      if (problem) {
+        throw new FlagEvaluationError(definition.key, 'TYPE_MISMATCH', problem);
       }
-      throw new Error(
-        `flags: Flag "${definition.key}" must have a defaultValue or a decide function that returns a value`,
-      );
-    },
-    (error: Error) => {
-      if (isFrameworkSignal(error)) throw error;
-
-      // try to recover if defaultValue is set
-      if (definition.defaultValue !== undefined) {
-        setSpanAttribute('method', 'fallback');
-        setSpanAttribute('error.type', 'general');
-        setSpanError(error);
-        setEvaluationError();
-        if (process.env.NODE_ENV === 'development') {
-          console.info(
-            `flags: Flag "${definition.key}" is falling back to its defaultValue`,
-          );
-        } else {
-          console.warn(
-            `flags: Flag "${definition.key}" is falling back to its defaultValue after catching the following error`,
-            error,
-          );
+      return value;
+    })
+    .then<ValueType, ValueType>(
+      (value) => {
+        if (value !== undefined) return value;
+        if (definition.defaultValue !== undefined) {
+          setSpanAttribute('method', 'fallback');
+          return definition.defaultValue;
         }
-        return definition.defaultValue;
-      }
-      console.warn(`flags: Flag "${definition.key}" could not be evaluated`);
-      throw error;
-    },
-  );
+        throw new Error(
+          `flags: Flag "${definition.key}" must have a defaultValue or a decide function that returns a value`,
+        );
+      },
+      (error: Error) => {
+        if (isFrameworkSignal(error)) throw error;
+
+        // try to recover if defaultValue is set
+        if (definition.defaultValue !== undefined) {
+          setSpanAttribute('method', 'fallback');
+          setSpanAttribute('error.type', 'general');
+          setSpanError(error);
+          setEvaluationError();
+          if (process.env.NODE_ENV === 'development') {
+            console.info(
+              `flags: Flag "${definition.key}" is falling back to its defaultValue`,
+            );
+          } else {
+            console.warn(
+              `flags: Flag "${definition.key}" is falling back to its defaultValue after catching the following error`,
+              error,
+            );
+          }
+          return definition.defaultValue;
+        }
+        console.warn(`flags: Flag "${definition.key}" could not be evaluated`);
+        throw error;
+      },
+    );
 
   scope.setValue(definition.key, entitiesKey, decisionPromise);
 

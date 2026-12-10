@@ -13,6 +13,7 @@ export type {
   FlagCallOptions,
   FlagOfSource,
   FlagRequest,
+  FlagValue,
   FlagWithInput,
   PagesRouterFlag,
   PagesRouterRequest,

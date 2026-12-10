@@ -247,6 +247,24 @@ const VALUE_TYPES: Record<FlagType, { keyword: string } | { import: string }> =
     json: { import: 'Json' },
   };
 
+/**
+ * The TypeScript type of exactly one JSON value, e.g. `"express"`, `null`,
+ * `readonly [1, 2]` or `{ readonly "color": "red" }`.
+ */
+export function literalTypeOf(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `readonly [${value.map(literalTypeOf).join(', ')}]`;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value).map(
+      ([key, item]) =>
+        `readonly ${JSON.stringify(key)}: ${literalTypeOf(item)}`,
+    );
+    return entries.length === 0 ? '{}' : `{ ${entries.join('; ')} }`;
+  }
+  return JSON.stringify(value);
+}
+
 /** The JSDoc of a flag, from its description, key and options */
 function jsDocOf(flag: FlagsFileFlag): string {
   const lines: string[] = [];
@@ -317,6 +335,9 @@ function flagCall(
   if (flag.options !== undefined) {
     fields.push(`options: ${JSON.stringify(flag.options)}`);
   }
+  if (flag.exhaustive) {
+    fields.push('exhaustive: true');
+  }
   return `${flagBinding}({ ${fields.join(', ')} })`;
 }
 
@@ -375,6 +396,9 @@ function stubData(flag: FlagsFileFlag): string {
   }
   if (flag.options !== undefined) {
     fields.push(`options: ${JSON.stringify(flag.options)}`);
+  }
+  if (flag.exhaustive) {
+    fields.push('exhaustive: true');
   }
   return `{ ${fields.join(', ')} }`;
 }
@@ -503,6 +527,9 @@ export function compileFlagsFile(
   // The types of values which the declaration file imports, e.g. `Json`
   const typeBindings = new Map<string, string>();
   for (const flag of document.flags) {
+    if (flag.exhaustive) {
+      continue;
+    }
     const valueType = VALUE_TYPES[flag.type];
     if ('import' in valueType && !typeBindings.has(valueType.import)) {
       typeBindings.set(valueType.import, freeName(valueType.import, taken));
@@ -540,7 +567,12 @@ export function compileFlagsFile(
     '',
     ...document.flags.map((flag) => {
       const binding = sources.get(flag.source)?.binding as string;
-      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${valueTypeOf(flag.type)}>;`;
+      // An exhaustive flag has the union of the values of its options
+      const valueType =
+        flag.exhaustive && flag.options
+          ? flag.options.map(({ value }) => literalTypeOf(value)).join(' | ')
+          : valueTypeOf(flag.type);
+      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${valueType}>;`;
     }),
     '',
   ].join('\n');

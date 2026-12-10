@@ -521,6 +521,105 @@ source "late"
     ]);
   });
 
+  it('reads exhaustive flags, and checks their options and defaultValue', () => {
+    const document = parseFlagsFile(`source self
+
+flag phase {
+  type: "string"
+  options: ["alpha", "beta"]
+  defaultValue: "alpha"
+  exhaustive: true
+}
+
+flag tier {
+  type: "json"
+  options: [null, { value: { name: "pro" } }]
+  defaultValue: { name: "pro" }
+  exhaustive: true
+}
+
+flag noOptions {
+  type: "string"
+  exhaustive: true
+}
+
+flag empty {
+  type: "string"
+  options: []
+  exhaustive: true
+}
+
+flag outside {
+  type: "string"
+  options: ["a"]
+  defaultValue: "b"
+  exhaustive: true
+}
+
+flag notBoolean {
+  type: "string"
+  options: ["a"]
+  exhaustive: "yes"
+}
+`);
+    expect(document.flags.map(flagOptionsOf)).toEqual([
+      {
+        key: 'phase',
+        source: 'self',
+        type: 'string',
+        options: [{ value: 'alpha' }, { value: 'beta' }],
+        exhaustive: true,
+        defaultValue: 'alpha',
+      },
+      {
+        key: 'tier',
+        source: 'self',
+        type: 'json',
+        options: [{ value: null }, { value: { name: 'pro' } }],
+        exhaustive: true,
+        defaultValue: { name: 'pro' },
+      },
+    ]);
+    expect(
+      document.diagnostics.map(({ severity, message, code }) => ({
+        severity,
+        message,
+        code,
+      })),
+    ).toEqual([
+      {
+        severity: 'error',
+        message:
+          'The flag "noOptions" is exhaustive, so it needs "options": its value is always one of them.',
+        code: DiagnosticCode.ExhaustiveWithoutOptions,
+      },
+      {
+        severity: 'error',
+        message:
+          'The flag "empty" is exhaustive, so "options" must not be empty: its value is always one of them.',
+        code: DiagnosticCode.ExhaustiveWithoutOptions,
+      },
+      {
+        severity: 'error',
+        message:
+          'The flag "outside" is exhaustive, so "defaultValue" must be one of its options.',
+        code: DiagnosticCode.DefaultNotInOptions,
+      },
+      {
+        severity: 'error',
+        message: '"exhaustive" must be true or false.',
+        code: DiagnosticCode.InvalidValue,
+      },
+    ]);
+  });
+
+  it('compares objects as options with keys in any order', () => {
+    const document = parseFlagsFile(
+      'source self\nflag theme {\n  type: "json"\n  options: [{ value: { a: 1, b: 2 } }]\n  defaultValue: { b: 2, a: 1 }\n}\n',
+    );
+    expect(document.diagnostics).toEqual([]);
+  });
+
   it('gives a syntax error a position', () => {
     const text = 'flag a {\n  defaultValue: tru,\n}\n';
     const [diagnostic] = parseFlagsFile(text).diagnostics;

@@ -310,6 +310,78 @@ export const FlagOfSource = __flag({ key: "FlagOfSource", source: _source_0, typ
     });
   });
 
+  it('types an exhaustive flag as the union of its options', () => {
+    const text = `source plain
+
+flag phase {
+  type: "string"
+  options: ["alpha", { value: "beta", label: "Beta" }]
+  defaultValue: "alpha"
+  exhaustive: true
+}
+
+flag tier {
+  type: "json"
+  options: [null, 10, { value: { name: "pro", seats: [1, 2] } }]
+  defaultValue: null
+  exhaustive: true
+}
+`;
+    const dir = project({
+      'flags/sources/plain.ts': PLAIN_SOURCE,
+      'page.ts': `import type { FlagValue } from 'flags';
+import { phase, tier } from './app.flags';
+
+type Phase = FlagValue<typeof phase>;
+
+export async function page(): Promise<Phase> {
+  const value = await phase();
+  switch (value) {
+    case 'alpha':
+      return value;
+    case 'beta':
+      return value;
+    default: {
+      // The union is exhaustive
+      const never: never = value;
+      return never;
+    }
+  }
+}
+
+export async function seats(): Promise<number> {
+  const value: FlagValue<typeof tier> = await tier();
+  if (typeof value === 'object' && value !== null) {
+    return value.seats.length;
+  }
+  return value ?? 0;
+}
+
+// @ts-expect-error "gamma" is not an option
+export const wrong: FlagValue<typeof phase> = 'gamma';
+`,
+    });
+    const fileName = join(dir, 'app.flags');
+
+    const { code, declaration } = compileFlagsFile(text, {
+      fileName,
+      projectDir: dir,
+    });
+
+    expect(code).toContain(
+      'export const phase = flag({ key: "phase", source: source_0, type: "string", defaultValue: "alpha", options: [{"value":"alpha"},{"value":"beta","label":"Beta"}], exhaustive: true });',
+    );
+    expect(declaration).toContain(`import type { FlagOfSource } from 'flags';`);
+    expect(declaration).toContain(
+      'export declare const phase: FlagOfSource<typeof source_0, "alpha" | "beta">;',
+    );
+    expect(declaration).toContain(
+      'export declare const tier: FlagOfSource<typeof source_0, null | 10 | { readonly "name": "pro"; readonly "seats": readonly [1, 2] }>;',
+    );
+    writeFlagsFileDeclaration(fileName, declaration);
+    expect(typeErrors(dir, 'page.ts')).toEqual([]);
+  });
+
   it('throws for a source without a source module', () => {
     const dir = project({ 'shop.flags': 'source shop\n\nflag a\n' });
 
