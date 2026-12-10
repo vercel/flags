@@ -29,6 +29,7 @@ export {
   verifyAccessProof,
 } from './lib/crypto';
 export { signOverrides } from './lib/flag-overrides-platform';
+export type { FlagType, Json, JsonObject } from './lib/flag-type';
 export type { FrameworkBinding, FrameworkRequest } from './lib/framework';
 export { setLoggerProvider } from './lib/logging';
 export { mergeProviderData } from './lib/merge-provider-data';

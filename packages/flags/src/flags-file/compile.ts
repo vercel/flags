@@ -224,12 +224,18 @@ function typeImportPath(from: string, to: string): string {
   return importPath(from, to).replace(/\.(ts|tsx)$/, '');
 }
 
-const VALUE_TYPES: Record<FlagType, string> = {
-  boolean: 'boolean',
-  string: 'string',
-  number: 'number',
-  object: 'Record<string, unknown> | readonly unknown[] | null',
-};
+/**
+ * The TypeScript type of the values of each type of flags: a keyword, or a
+ * type which the declaration file imports from `flags`.
+ */
+const VALUE_TYPES: Record<FlagType, { keyword: string } | { import: string }> =
+  {
+    boolean: { keyword: 'boolean' },
+    string: { keyword: 'string' },
+    number: { keyword: 'number' },
+    object: { import: 'JsonObject' },
+    json: { import: 'Json' },
+  };
 
 /** The JSDoc of a flag, from its description, key and options */
 function jsDocOf(flag: FlagsFileFlag): string {
@@ -437,6 +443,27 @@ export function compileFlagsFile(
   const imports = [...sources.values()];
   const bindings: Bindings = { flag: freeName('flag', taken), sources };
   const flagOfSource = freeName('FlagOfSource', taken);
+  // The types of values which the declaration file imports, e.g. `Json`
+  const typeBindings = new Map<string, string>();
+  for (const flag of document.flags) {
+    const valueType = VALUE_TYPES[flag.type];
+    if ('import' in valueType && !typeBindings.has(valueType.import)) {
+      typeBindings.set(valueType.import, freeName(valueType.import, taken));
+    }
+  }
+  const valueTypeOf = (type: FlagType): string => {
+    const valueType = VALUE_TYPES[type];
+    if ('keyword' in valueType) {
+      return valueType.keyword;
+    }
+    return typeBindings.get(valueType.import) as string;
+  };
+  const typeSpecifiers = [
+    importSpecifier('FlagOfSource', flagOfSource),
+    ...[...typeBindings].map(([name, binding]) =>
+      importSpecifier(name, binding),
+    ),
+  ];
   const code =
     options.format === 'commonjs'
       ? commonJsModule(name, fileName, document.flags, bindings)
@@ -444,7 +471,7 @@ export function compileFlagsFile(
 
   const declaration = [
     `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,
-    `import type { ${importSpecifier('FlagOfSource', flagOfSource)} } from 'flags';`,
+    `import type { ${typeSpecifiers.join(', ')} } from 'flags';`,
     ...imports.map(
       ({ file, binding }) =>
         `import type * as ${binding} from ${JSON.stringify(typeImportPath(fileName, file))};`,
@@ -452,7 +479,7 @@ export function compileFlagsFile(
     '',
     ...document.flags.map((flag) => {
       const binding = sources.get(flag.source)?.binding as string;
-      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${VALUE_TYPES[flag.type]}>;`;
+      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${valueTypeOf(flag.type)}>;`;
     }),
     '',
   ].join('\n');

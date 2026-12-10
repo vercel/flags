@@ -308,8 +308,75 @@ flag withObject {
       ],
       [
         '{ color: "red" }',
-        'The flag "withObject" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For objects, arrays or null, set type: "object".',
+        'The flag "withObject" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For objects, set type: "object".',
       ],
+    ]);
+  });
+
+  it('has json flags for each JSON value, e.g. number | null', () => {
+    const document = parseFlagsFile(`source shop
+
+flag limit {
+  type: "json"
+  defaultValue: null
+  options: [null, 10, 20]
+}
+
+flag steps {
+  type: "json"
+  options: [[1, 2], { value: { mode: "fast" }, label: "Fast" }]
+}
+
+flag withNull {
+  type: "number"
+  defaultValue: null
+}
+
+flag themeWithNull {
+  type: "object"
+  defaultValue: null
+}
+
+flag bareObject {
+  type: "json"
+  options: [{ mode: "fast" }]
+}
+
+flag listWithoutType {
+  defaultValue: [1]
+}
+`);
+    expect(
+      document.flags.map((flag) => [flag.name, flagOptionsOf(flag)]),
+    ).toEqual([
+      [
+        'limit',
+        {
+          key: 'limit',
+          source: 'shop',
+          type: 'json',
+          defaultValue: null,
+          options: [{ value: null }, { value: 10 }, { value: 20 }],
+        },
+      ],
+      [
+        'steps',
+        {
+          key: 'steps',
+          source: 'shop',
+          type: 'json',
+          options: [
+            { value: [1, 2] },
+            { value: { mode: 'fast' }, label: 'Fast' },
+          ],
+        },
+      ],
+    ]);
+    expect(document.diagnostics.map(({ message }) => message)).toEqual([
+      'The flag "withNull" has the type number, so "defaultValue" must be a number. For null, arrays or values of different types, set type: "json".',
+      'The flag "themeWithNull" has the type object, so "defaultValue" must be an object. For null, arrays or values of different types, set type: "json".',
+      'An option with an object as its value must be { value: … }, e.g. { value: { color: "red" } }, because a value and an option look the same.',
+      'The flag "listWithoutType" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For null, arrays or values of different types, set type: "json".',
     ]);
   });
 

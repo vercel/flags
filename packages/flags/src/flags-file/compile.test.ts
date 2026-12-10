@@ -101,6 +101,12 @@ flag heroText {
 flag theme {
   type: "object"
 }
+
+flag limit {
+  type: "json"
+  options: [null, 10]
+  defaultValue: null
+}
 `;
 
 describe('compileFlagsFile', () => {
@@ -129,6 +135,10 @@ import * as source_1 from "../src/flags/sources/plain.ts";
 export const showBanner = flag({ key: "show-banner", source: source_0, type: "boolean", description: "Shows the banner", defaultValue: false });
 export const heroText = flag({ key: "heroText", source: source_1, type: "string", options: [{"value":"a"},{"value":"b","label":"B"}] });
 export const theme = flag({ key: "theme", source: source_0, type: "object" });
+/**
+ * @defaultValue null
+ */
+export const limit = flag({ key: "limit", source: source_0, type: "json", defaultValue: null, options: [{"value":null},{"value":10}] });
 `);
     expect(result.sources).toEqual([
       join(dir, 'flags/sources/shop.ts'),
@@ -137,7 +147,7 @@ export const theme = flag({ key: "theme", source: source_0, type: "object" });
     expect(
       result.declaration,
     ).toBe(`${DECLARATION_HEADER} from app/shop.flags. Do not edit. Run "npx flags typegen" after a change.
-import type { FlagOfSource } from 'flags';
+import type { FlagOfSource, JsonObject, Json } from 'flags';
 import type * as source_0 from "../flags/sources/shop";
 import type * as source_1 from "../src/flags/sources/plain";
 
@@ -148,7 +158,11 @@ import type * as source_1 from "../src/flags/sources/plain";
  */
 export declare const showBanner: FlagOfSource<typeof source_0, boolean>;
 export declare const heroText: FlagOfSource<typeof source_1, string>;
-export declare const theme: FlagOfSource<typeof source_0, Record<string, unknown> | readonly unknown[] | null>;
+export declare const theme: FlagOfSource<typeof source_0, JsonObject>;
+/**
+ * @defaultValue null
+ */
+export declare const limit: FlagOfSource<typeof source_0, Json>;
 `);
   });
 
@@ -274,7 +288,7 @@ export const FlagOfSource = __flag({ key: "FlagOfSource", source: _source_0, typ
       'shop.flags:4:3 - error: Unknown field "defualtValue" in the flag "a". Did you mean "defaultValue"?',
     );
     expect((error as Error).message).toContain(
-      'shop.flags:8:9 - error: "type" must be "boolean", "string", "number", "object".',
+      'shop.flags:8:9 - error: "type" must be "boolean", "string", "number", "object", "json".',
     );
   });
 
