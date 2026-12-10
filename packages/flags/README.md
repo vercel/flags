@@ -307,16 +307,15 @@ The type of a flag:
 - A flag with a source and without `type` is a boolean flag. Set `type` for other values. The type is never inferred from `defaultValue` or `options`: a `defaultValue` or an option of another type throws when the flag is declared.
 - The types have the names of JSON (as in JSON Schema), so that they are the same in each language:
 
-  | `type`      | Values                                                                  | TypeScript   |
-  | ----------- | ----------------------------------------------------------------------- | ------------ |
-  | `"boolean"` | `true`, `false`                                                         | `boolean`    |
-  | `"string"`  | strings                                                                 | `string`     |
-  | `"number"`  | numbers                                                                 | `number`     |
-  | `"object"`  | JSON objects, e.g. `{ "color": "red" }`, not arrays or `null`           | `JsonObject` |
-  | `"json"`    | each JSON value: `null`, booleans, numbers, strings, arrays and objects | `Json`       |
+  | `type`      | Values                                                                  | TypeScript |
+  | ----------- | ----------------------------------------------------------------------- | ---------- |
+  | `"boolean"` | `true`, `false`                                                         | `boolean`  |
+  | `"string"`  | strings                                                                 | `string`   |
+  | `"number"`  | numbers                                                                 | `number`   |
+  | `"json"`    | each JSON value: objects, arrays, `null`, booleans, numbers and strings | `Json`     |
 
-- Use `json` for a value which can have more than one type, e.g. `number | null`, and for arrays: `flag<number | null>({ key: 'limit', source, type: 'json' })`.
-- The provider evaluates the flag with the method of its type: `resolveBooleanEvaluation`, `resolveStringEvaluation`, `resolveNumberEvaluation`, or `resolveObjectEvaluation` for `object` and `json`. A provider without the method fails the flag.
+- Use `json` for objects, for arrays, and for a value which can have more than one type, e.g. `number | null`: `flag<number | null>({ key: 'limit', source, type: 'json' })`.
+- The provider evaluates the flag with the method of its type: `resolveBooleanEvaluation`, `resolveStringEvaluation`, `resolveNumberEvaluation`, or `resolveObjectEvaluation` for `json`. A provider without the method fails the flag.
 
 Errors:
 
@@ -416,7 +415,7 @@ The format:
 - `source <name>` names the source of the flags of the file: the source module `flags/sources/<name>.ts`. A flag can have another source in its field `source`. Each flag needs a source.
 - `flag <name>` declares a flag. The name is the name of the export, a JavaScript identifier, but not a reserved word, `eval` or `arguments`. Any other name works, also `flag`. The key in the flag management system is the field `key`, or else the name.
 - The body is optional, and is JSON5: keys without quotes, strings in single or double quotes, trailing commas, and comments (`//` and `/* … */`). A new line can replace the comma between two entries.
-- The fields are `key`, `source`, `description`, `type` (`"boolean"`, `"string"`, `"number"`, `"object"` or `"json"`), `defaultValue` and `options`.
+- The fields are `key`, `source`, `description`, `type` (`"boolean"`, `"string"`, `"number"` or `"json"`), `defaultValue` and `options`.
 - A flag without `type` is a boolean flag. The type never comes from `defaultValue` or `options`: `flag heroText { defaultValue: "Welcome" }` is an error, with the hint to set `type: "string"`. So the type of a flag changes only with its field `type`.
 - An option with an object as its value must be `{ value: … }`, e.g. `{ value: { color: "red" } }`, because an object value and an option look the same. Other values can be options without `{ value: … }`, e.g. `options: [null, 10, 20]` for `type: "json"`.
 - Only plain values: nothing is evaluated. An error, e.g. an unknown field or a value of the wrong type, fails the build with its line and column. A source without a source module is an error too.

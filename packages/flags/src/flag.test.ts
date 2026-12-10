@@ -1210,7 +1210,7 @@ describe('tracing', () => {
     });
     const object = flag<{ enabled: boolean }>({
       source: codeSource,
-      type: 'object',
+      type: 'json',
       key: 'object',
       options: [{ value: { enabled: true }, label: 'Enabled' }],
       decide: () => ({ enabled: true }),

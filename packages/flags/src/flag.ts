@@ -5,6 +5,7 @@ import type {
   PagesRouterFlag,
   PrecomputedFlag,
 } from './flag-types';
+import { isFlagType } from './lib/flag-type';
 import { isFrameworkSignal } from './lib/framework';
 import { logFlagEvaluation } from './lib/logging';
 import { getOptionLabel, normalizeOptions } from './lib/normalize-options';
@@ -204,6 +205,11 @@ function sourceFlagTypeOf(definition: { type?: SourceFlagType }) {
 function checkSourceFlagType<ValueType, EntitiesType, InputType>(
   definition: FlagDeclaration<ValueType, EntitiesType, InputType>,
 ): void {
+  if (definition.type !== undefined && !isFlagType(definition.type)) {
+    throw new TypeError(
+      `flags: Flag "${definition.key}" has the type ${JSON.stringify(definition.type)}. The type must be "boolean", "string", "number" or "json".${definition.type === 'object' ? ' For objects, use "json".' : ''}`,
+    );
+  }
   const type = sourceFlagTypeOf(definition);
   const hint = definition.type
     ? ''

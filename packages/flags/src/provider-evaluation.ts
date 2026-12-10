@@ -31,7 +31,6 @@ const METHODS = {
   boolean: 'resolveBooleanEvaluation',
   string: 'resolveStringEvaluation',
   number: 'resolveNumberEvaluation',
-  object: 'resolveObjectEvaluation',
   // The object evaluation of OpenFeature resolves any JSON value
   json: 'resolveObjectEvaluation',
 } as const;
@@ -44,7 +43,6 @@ const PLACEHOLDERS = {
   boolean: false,
   string: '',
   number: 0,
-  object: {},
   json: null,
 } as const;
 

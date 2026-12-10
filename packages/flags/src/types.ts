@@ -185,8 +185,8 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
    * The type of the values: `boolean` without it. The provider of the source
    * evaluates the flag with the method of the type, e.g.
    * `resolveStringEvaluation`, and `defaultValue` and `options` must have
-   * the type. `object` is a JSON object; `json` is any JSON value, e.g.
-   * for `number | null`.
+   * the type. `json` is any JSON value, e.g. an object, an array or
+   * `number | null`.
    */
   type?: FlagType;
   /**

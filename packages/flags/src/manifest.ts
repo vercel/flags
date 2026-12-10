@@ -225,7 +225,7 @@ function definitionOf(
     : undefined;
   if (flag.type !== undefined && !isFlagType(flag.type)) {
     throw new Error(
-      `flags: The type of ${where} must be "boolean", "string", "number", "object" or "json".`,
+      `flags: The type of ${where} must be "boolean", "string", "number" or "json".`,
     );
   }
   // The declared type, e.g. of a flags file, else the inferred type

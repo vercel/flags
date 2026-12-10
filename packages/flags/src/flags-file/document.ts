@@ -16,6 +16,7 @@ import {
   FLAG_TYPES,
   type FlagType,
   hasFlagType,
+  isPlainObject,
   typeOfValue,
 } from '../lib/flag-type';
 import {
@@ -181,14 +182,15 @@ const VALUES_OF: Record<FlagType, string> = {
   boolean: 'boolean values',
   string: 'string values',
   number: 'number values',
-  object: 'objects',
-  json: 'null, arrays or values of different types',
+  json: 'objects, arrays, null or values of different types',
 };
 
+/** The hint for the type "object", which is "json" */
+function objectHint(type: string | undefined): string {
+  return type === 'object' ? ' For objects, use "json".' : '';
+}
+
 function describe(type: FlagType): string {
-  if (type === 'object') {
-    return 'an object';
-  }
   if (type === 'json') {
     return 'a JSON value';
   }
@@ -415,7 +417,7 @@ class Analyzer {
         valid = false;
         this.report(
           DiagnosticCode.InvalidValue,
-          `"type" must be ${FLAG_TYPES.map((type) => `"${type}"`).join(', ')}.`,
+          `"type" must be ${FLAG_TYPES.map((type) => `"${type}"`).join(', ')}.${objectHint(value.kind === 'string' ? value.value : undefined)}`,
           value.span,
         );
       }
@@ -456,7 +458,7 @@ class Analyzer {
       if (declaredType) {
         // e.g. null for a number flag: number | null is a json flag
         return other === 'json'
-          ? ' For null, arrays or values of different types, set type: "json".'
+          ? ' For objects, arrays, null or values of different types, set type: "json".'
           : '';
       }
       return ` A flag without "type" is a boolean flag. For ${VALUES_OF[other]}, set type: "${other}".`;
@@ -481,7 +483,7 @@ class Analyzer {
         );
         continue;
       }
-      if (typeOfValue(option.value) === 'object' && !explicit) {
+      if (isPlainObject(option.value) && !explicit) {
         valid = false;
         this.report(
           DiagnosticCode.InvalidValue,

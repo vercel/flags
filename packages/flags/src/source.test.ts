@@ -124,7 +124,7 @@ describe('flag with a source', () => {
     const source = defineSource({ provider });
     const color = flag({ key: 'color', source, type: 'string' });
     const count = flag({ key: 'count', source, type: 'number' });
-    const config = flag({ key: 'config', source, type: 'object' });
+    const config = flag({ key: 'config', source, type: 'json' });
     const enabled = flag({ key: 'enabled', source });
 
     const values = await inRequest(() =>
@@ -147,7 +147,7 @@ describe('flag with a source', () => {
     );
     expect(resolveObjectEvaluation).toHaveBeenCalledWith(
       'config',
-      {},
+      null,
       {},
       expect.anything(),
     );
@@ -167,20 +167,10 @@ describe('flag with a source', () => {
     const source = defineSource({ provider });
     const limit = flag<number | null>({ key: 'limit', source, type: 'json' });
     const steps = flag<number[]>({ key: 'steps', source, type: 'json' });
-    // An object flag does not accept null
-    const theme = flag({
-      key: 'theme',
-      source,
-      type: 'object',
-      defaultValue: { color: 'red' },
-    });
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const values = await inRequest(() =>
-      Promise.all([limit(), steps(), theme()]),
-    );
+    const values = await inRequest(() => Promise.all([limit(), steps()]));
 
-    expect(values).toEqual([null, [1, 2], { color: 'red' }]);
+    expect(values).toEqual([null, [1, 2]]);
     // Without a defaultValue, the placeholder of a json flag is null
     expect(resolveObjectEvaluation).toHaveBeenCalledWith(
       'steps',
@@ -441,12 +431,13 @@ describe('the type of a flag with a source', () => {
     ).not.toThrow();
   });
 
-  it('accepts only JSON objects for "object", and each JSON value for "json"', () => {
-    for (const value of [null, [1, 2], 'a', 1, false]) {
-      expect(() =>
-        flag({ key: 'o', source, type: 'object', defaultValue: value }),
-      ).toThrow('has the type object');
-    }
+  it('accepts each JSON value for "json", and has no type "object"', () => {
+    expect(() =>
+      // @ts-expect-error objects are json flags
+      flag({ key: 'o', source, type: 'object', defaultValue: {} }),
+    ).toThrow(
+      'flags: Flag "o" has the type "object". The type must be "boolean", "string", "number" or "json". For objects, use "json".',
+    );
     for (const value of [null, [1, 2], { a: 1 }, 'a', 1, false]) {
       expect(() =>
         flag({ key: 'j', source, type: 'json', defaultValue: value }),

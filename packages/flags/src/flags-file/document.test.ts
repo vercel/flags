@@ -173,7 +173,7 @@ flag maxItems {
 }
 
 flag theme {
-  type: "object"
+  type: "json"
   defaultValue: { color: "blue" }
   options: [{ value: { color: "blue" } }, { value: { color: "red" } }]
 }
@@ -234,7 +234,7 @@ on two lines."
         {
           key: 'theme',
           source: 'shop',
-          type: 'object',
+          type: 'json',
           options: [{ value: { color: 'blue' } }, { value: { color: 'red' } }],
           defaultValue: { color: 'blue' },
         },
@@ -308,7 +308,7 @@ flag withObject {
       ],
       [
         '{ color: "red" }',
-        'The flag "withObject" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For objects, set type: "object".',
+        'The flag "withObject" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For objects, arrays, null or values of different types, set type: "json".',
       ],
     ]);
   });
@@ -332,9 +332,8 @@ flag withNull {
   defaultValue: null
 }
 
-flag themeWithNull {
+flag theme {
   type: "object"
-  defaultValue: null
 }
 
 flag bareObject {
@@ -373,10 +372,10 @@ flag listWithoutType {
       ],
     ]);
     expect(document.diagnostics.map(({ message }) => message)).toEqual([
-      'The flag "withNull" has the type number, so "defaultValue" must be a number. For null, arrays or values of different types, set type: "json".',
-      'The flag "themeWithNull" has the type object, so "defaultValue" must be an object. For null, arrays or values of different types, set type: "json".',
+      'The flag "withNull" has the type number, so "defaultValue" must be a number. For objects, arrays, null or values of different types, set type: "json".',
+      '"type" must be "boolean", "string", "number", "json". For objects, use "json".',
       'An option with an object as its value must be { value: … }, e.g. { value: { color: "red" } }, because a value and an option look the same.',
-      'The flag "listWithoutType" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For null, arrays or values of different types, set type: "json".',
+      'The flag "listWithoutType" has the type boolean, so "defaultValue" must be a boolean. A flag without "type" is a boolean flag. For objects, arrays, null or values of different types, set type: "json".',
     ]);
   });
 

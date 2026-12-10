@@ -233,7 +233,6 @@ const VALUE_TYPES: Record<FlagType, { keyword: string } | { import: string }> =
     boolean: { keyword: 'boolean' },
     string: { keyword: 'string' },
     number: { keyword: 'number' },
-    object: { import: 'JsonObject' },
     json: { import: 'Json' },
   };
 

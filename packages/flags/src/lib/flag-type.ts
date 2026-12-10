@@ -3,22 +3,19 @@
  * JSON Schema, so that each language has the same types:
  *
  * - `boolean`, `string`, `number`: a JSON boolean, string or number.
- * - `object`: a JSON object, e.g. `{ "color": "red" }`. Not an array, and
- *   not `null`.
  * - `json`: any JSON value: `null`, a boolean, a number, a string, an array
- *   or an object, e.g. for `number | null` or for a list.
+ *   or an object, e.g. for an object, a list or `number | null`.
  *
- * A provider evaluates `object` and `json` flags with
- * `resolveObjectEvaluation` of OpenFeature.
+ * A provider evaluates `json` flags with `resolveObjectEvaluation` of
+ * OpenFeature, which resolves any JSON value.
  */
-export type FlagType = 'boolean' | 'string' | 'number' | 'object' | 'json';
+export type FlagType = 'boolean' | 'string' | 'number' | 'json';
 
 /** The types of flags, in the order of the messages */
 export const FLAG_TYPES: readonly FlagType[] = [
   'boolean',
   'string',
   'number',
-  'object',
   'json',
 ];
 
@@ -38,18 +35,13 @@ export type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
-/**
- * A JSON object. The value of a flag of the type `object`.
- */
-export type JsonObject = { readonly [key: string]: Json };
-
-function isPlainObject(value: unknown): boolean {
+/** Whether a value is an object, but not an array and not `null` */
+export function isPlainObject(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
- * The narrowest type of a value: `object` for an object, `json` for `null`
- * and an array.
+ * The narrowest type of a value: `json` for an object, an array and `null`.
  */
 export function typeOfValue(value: unknown): FlagType {
   switch (typeof value) {
@@ -58,7 +50,7 @@ export function typeOfValue(value: unknown): FlagType {
     case 'number':
       return typeof value as FlagType;
     default:
-      return isPlainObject(value) ? 'object' : 'json';
+      return 'json';
   }
 }
 
@@ -68,18 +60,14 @@ export function typeOfValue(value: unknown): FlagType {
  * are not checked.
  */
 export function hasFlagType(value: unknown, type: FlagType): boolean {
-  switch (type) {
-    case 'json':
-      return (
-        value === null ||
-        typeof value === 'boolean' ||
-        typeof value === 'string' ||
-        typeof value === 'number' ||
-        typeof value === 'object'
-      );
-    case 'object':
-      return isPlainObject(value);
-    default:
-      return typeof value === type;
+  if (type === 'json') {
+    return (
+      value === null ||
+      typeof value === 'boolean' ||
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'object'
+    );
   }
+  return typeof value === type;
 }
