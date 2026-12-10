@@ -13,6 +13,13 @@
  * ```
  */
 import {
+  FLAG_TYPES,
+  type FlagType,
+  hasFlagType,
+  isPlainObject,
+  typeOfValue,
+} from '../lib/flag-type';
+import {
   FlagsSyntaxError,
   type ObjectEntry,
   type ObjectValue,
@@ -25,10 +32,7 @@ import {
 
 export type { Span } from './syntax';
 
-/**
- * The type of the values of a flag.
- */
-export type FlagType = 'boolean' | 'string' | 'number' | 'object';
+export type { FlagType };
 
 /**
  * The extension of flags files.
@@ -110,12 +114,6 @@ export interface FlagsFileDocument {
   readonly diagnostics: readonly FlagsFileDiagnostic[];
 }
 
-const FLAG_TYPES: readonly FlagType[] = [
-  'boolean',
-  'string',
-  'number',
-  'object',
-];
 const FLAG_FIELDS = [
   'key',
   'source',
@@ -179,30 +177,22 @@ function closest(
     : undefined;
 }
 
-function typeOfValue(value: unknown): FlagType {
-  if (typeof value === 'boolean') {
-    return 'boolean';
-  }
-  if (typeof value === 'string') {
-    return 'string';
-  }
-  if (typeof value === 'number') {
-    return 'number';
-  }
-  return 'object';
-}
-
 /** The values of a type, for the hints */
 const VALUES_OF: Record<FlagType, string> = {
   boolean: 'boolean values',
   string: 'string values',
   number: 'number values',
-  object: 'objects, arrays or null',
+  json: 'objects, arrays, null or values of different types',
 };
 
+/** The hint for the type "object", which is "json" */
+function objectHint(type: string | undefined): string {
+  return type === 'object' ? ' For objects, use "json".' : '';
+}
+
 function describe(type: FlagType): string {
-  if (type === 'object') {
-    return 'an object, an array or null';
+  if (type === 'json') {
+    return 'a JSON value';
   }
   return `a ${type}`;
 }
@@ -427,7 +417,7 @@ class Analyzer {
         valid = false;
         this.report(
           DiagnosticCode.InvalidValue,
-          `"type" must be ${FLAG_TYPES.map((type) => `"${type}"`).join(', ')}.`,
+          `"type" must be ${FLAG_TYPES.map((type) => `"${type}"`).join(', ')}.${objectHint(value.kind === 'string' ? value.value : undefined)}`,
           value.span,
         );
       }
@@ -464,14 +454,17 @@ class Analyzer {
     const type: FlagType = declaredType ?? 'boolean';
     // The hint for a value of another type, without "type"
     const hintFor = (value: unknown): string => {
-      if (declaredType) {
-        return '';
-      }
       const other = typeOfValue(value);
+      if (declaredType) {
+        // e.g. null for a number flag: number | null is a json flag
+        return other === 'json'
+          ? ' For objects, arrays, null or values of different types, set type: "json".'
+          : '';
+      }
       return ` A flag without "type" is a boolean flag. For ${VALUES_OF[other]}, set type: "${other}".`;
     };
 
-    if (defaultValue && typeOfValue(defaultValue.value) !== type) {
+    if (defaultValue && !hasFlagType(defaultValue.value, type)) {
       valid = false;
       this.report(
         DiagnosticCode.TypeMismatch,
@@ -481,7 +474,7 @@ class Analyzer {
     }
     const seen = new Set<string>();
     for (const { option, span: optionSpan, explicit } of options ?? []) {
-      if (typeOfValue(option.value) !== type) {
+      if (!hasFlagType(option.value, type)) {
         valid = false;
         this.report(
           DiagnosticCode.TypeMismatch,
@@ -490,11 +483,11 @@ class Analyzer {
         );
         continue;
       }
-      if (type === 'object' && !explicit) {
+      if (isPlainObject(option.value) && !explicit) {
         valid = false;
         this.report(
           DiagnosticCode.InvalidValue,
-          'An option of an object flag must be { value: … }, e.g. { value: { color: "red" } }, because a value and an option look the same.',
+          'An option with an object as its value must be { value: … }, e.g. { value: { color: "red" } }, because a value and an option look the same.',
           optionSpan,
         );
         continue;
@@ -514,7 +507,8 @@ class Analyzer {
       defaultValue &&
       options &&
       options.length > 0 &&
-      type !== 'object' &&
+      // Objects and arrays are not compared: their JSON can differ in order
+      (typeof defaultValue.value !== 'object' || defaultValue.value === null) &&
       !seen.has(JSON.stringify(defaultValue.value))
     ) {
       this.report(

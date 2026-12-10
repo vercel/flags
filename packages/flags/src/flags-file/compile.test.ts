@@ -99,7 +99,13 @@ flag heroText {
 }
 
 flag theme {
-  type: "object"
+  type: "json"
+}
+
+flag limit {
+  type: "json"
+  options: [null, 10]
+  defaultValue: null
 }
 `;
 
@@ -128,7 +134,11 @@ import * as source_1 from "../src/flags/sources/plain.ts";
  */
 export const showBanner = flag({ key: "show-banner", source: source_0, type: "boolean", description: "Shows the banner", defaultValue: false });
 export const heroText = flag({ key: "heroText", source: source_1, type: "string", options: [{"value":"a"},{"value":"b","label":"B"}] });
-export const theme = flag({ key: "theme", source: source_0, type: "object" });
+export const theme = flag({ key: "theme", source: source_0, type: "json" });
+/**
+ * @defaultValue null
+ */
+export const limit = flag({ key: "limit", source: source_0, type: "json", defaultValue: null, options: [{"value":null},{"value":10}] });
 `);
     expect(result.sources).toEqual([
       join(dir, 'flags/sources/shop.ts'),
@@ -137,7 +147,7 @@ export const theme = flag({ key: "theme", source: source_0, type: "object" });
     expect(
       result.declaration,
     ).toBe(`${DECLARATION_HEADER} from app/shop.flags. Do not edit. Run "npx flags typegen" after a change.
-import type { FlagOfSource } from 'flags';
+import type { FlagOfSource, Json } from 'flags';
 import type * as source_0 from "../flags/sources/shop";
 import type * as source_1 from "../src/flags/sources/plain";
 
@@ -148,7 +158,11 @@ import type * as source_1 from "../src/flags/sources/plain";
  */
 export declare const showBanner: FlagOfSource<typeof source_0, boolean>;
 export declare const heroText: FlagOfSource<typeof source_1, string>;
-export declare const theme: FlagOfSource<typeof source_0, Record<string, unknown> | readonly unknown[] | null>;
+export declare const theme: FlagOfSource<typeof source_0, Json>;
+/**
+ * @defaultValue null
+ */
+export declare const limit: FlagOfSource<typeof source_0, Json>;
 `);
   });
 
@@ -274,7 +288,7 @@ export const FlagOfSource = __flag({ key: "FlagOfSource", source: _source_0, typ
       'shop.flags:4:3 - error: Unknown field "defualtValue" in the flag "a". Did you mean "defaultValue"?',
     );
     expect((error as Error).message).toContain(
-      'shop.flags:8:9 - error: "type" must be "boolean", "string", "number", "object".',
+      'shop.flags:8:9 - error: "type" must be "boolean", "string", "number", "json".',
     );
   });
 
@@ -456,7 +470,7 @@ describe('the compiled module', () => {
       declarations: [{ module: 'shop.flags', export: 'showBanner' }],
     });
     // The declared type, without a defaultValue or options
-    expect(manifest.definitions.theme?.type).toBe('object');
+    expect(manifest.definitions.theme?.type).toBe('json');
   });
 });
 
@@ -465,7 +479,8 @@ describe('the declaration file', () => {
     const dir = project({
       'flags/sources/shop.ts': SHOP_SOURCE,
       'src/flags/sources/plain.ts': PLAIN_SOURCE,
-      'app/page.ts': `import { heroText, showBanner, theme } from './shop.flags';
+      'app/page.ts': `import type { Json } from 'flags';
+import { heroText, showBanner, theme } from './shop.flags';
 
 export async function page() {
   const banner: boolean = await showBanner({ input: { slug: 'sale' } });
@@ -474,8 +489,7 @@ export async function page() {
   const hero: string = await heroText();
   // @ts-expect-error the source plain has no input
   await heroText({ input: { slug: 'sale' } });
-  const value: Record<string, unknown> | readonly unknown[] | null =
-    await theme({ input: { slug: 'x' } });
+  const value: Json = await theme({ input: { slug: 'x' } });
   // @ts-expect-error the value of heroText is a string
   const wrong: number = await heroText();
   return [banner, hero, value, wrong];

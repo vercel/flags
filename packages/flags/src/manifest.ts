@@ -12,6 +12,12 @@ import { modules, provided } from 'flags/modules';
 export type { FlagsModuleImport } from './modules-module';
 
 import {
+  type FlagType,
+  isFlagType,
+  type Json,
+  typeOfValue,
+} from './lib/flag-type';
+import {
   isSourceModuleId,
   SOURCE_MODULE_EXPORTS,
   sourceNameOf,
@@ -46,21 +52,12 @@ export interface FlagDeclaration {
   readonly export: string;
 }
 
-/**
- * The type of the values of a flag.
- */
-export type FlagType = 'boolean' | 'string' | 'number' | 'object';
+export type { FlagType };
 
 /**
  * A value of a flag, as JSON.
  */
-export type FlagManifestValue =
-  | boolean
-  | string
-  | number
-  | null
-  | readonly FlagManifestValue[]
-  | { readonly [key: string]: FlagManifestValue };
+export type FlagManifestValue = Json;
 
 /**
  * A value which a flag can return, with an optional label.
@@ -76,8 +73,9 @@ export interface FlagManifestOption {
  */
 export interface FlagManifestDefinition {
   /**
-   * The type of the values. It comes from `defaultValue`, or from `options`
-   * when all options have the same type. Without them, it is not known.
+   * The type of the values: the declared type, else from `defaultValue`,
+   * else from `options` when all options have the same type. Without them,
+   * it is not known.
    */
   readonly type?: FlagType;
   readonly options?: readonly FlagManifestOption[];
@@ -165,26 +163,6 @@ export function isExportedFlag(value: unknown): value is ExportedFlag {
   );
 }
 
-function isFlagType(value: unknown): value is FlagType {
-  return (
-    value === 'boolean' ||
-    value === 'string' ||
-    value === 'number' ||
-    value === 'object'
-  );
-}
-
-function typeOf(value: unknown): FlagType {
-  switch (typeof value) {
-    case 'boolean':
-    case 'string':
-    case 'number':
-      return typeof value as FlagType;
-    default:
-      return 'object';
-  }
-}
-
 /**
  * The options as objects with a value. `flag()` already gives objects, but
  * a plain object can also have values as options.
@@ -220,12 +198,12 @@ function inferType(
   options: readonly FlagManifestOption[] | undefined,
 ): FlagType | undefined {
   if (defaultValue !== undefined) {
-    return typeOf(defaultValue);
+    return typeOfValue(defaultValue);
   }
   if (!options || options.length === 0) {
     return undefined;
   }
-  const types = new Set(options.map((option) => typeOf(option.value)));
+  const types = new Set(options.map((option) => typeOfValue(option.value)));
   if (types.size !== 1) {
     return undefined;
   }
@@ -247,7 +225,7 @@ function definitionOf(
     : undefined;
   if (flag.type !== undefined && !isFlagType(flag.type)) {
     throw new Error(
-      `flags: The type of ${where} must be "boolean", "string", "number" or "object".`,
+      `flags: The type of ${where} must be "boolean", "string", "number" or "json".`,
     );
   }
   // The declared type, e.g. of a flags file, else the inferred type
@@ -522,8 +500,6 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
   return { version: 1, sources: manifestSources, definitions };
 }
 
-const flagTypes = ['boolean', 'string', 'number', 'object'];
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -568,10 +544,7 @@ export function validateFlagsManifest(value: unknown): FlagsManifest {
     if (!isRecord(definition)) {
       return fail(`flag "${key}" is not an object.`);
     }
-    if (
-      definition.type !== undefined &&
-      !flagTypes.includes(definition.type as string)
-    ) {
+    if (definition.type !== undefined && !isFlagType(definition.type)) {
       fail(`flag "${key}" has no valid type.`);
     }
     if (definition.declaredInCode !== true) {

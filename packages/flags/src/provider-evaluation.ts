@@ -2,6 +2,7 @@
  * Evaluates a flag of a source with the OpenFeature provider of the source.
  */
 import { FlagEvaluationError } from './errors';
+import { type FlagType, hasFlagType } from './lib/flag-type';
 import type {
   EvaluationContext,
   Logger,
@@ -11,7 +12,9 @@ import type {
 } from './provider-types';
 
 /** The type of the values of a flag of a source */
-export type SourceFlagType = 'boolean' | 'string' | 'number' | 'object';
+export type SourceFlagType = FlagType;
+
+export { hasFlagType };
 
 /**
  * The logger which providers receive. As the default logger of OpenFeature,
@@ -28,7 +31,8 @@ const METHODS = {
   boolean: 'resolveBooleanEvaluation',
   string: 'resolveStringEvaluation',
   number: 'resolveNumberEvaluation',
-  object: 'resolveObjectEvaluation',
+  // The object evaluation of OpenFeature resolves any JSON value
+  json: 'resolveObjectEvaluation',
 } as const;
 
 /**
@@ -39,7 +43,7 @@ const PLACEHOLDERS = {
   boolean: false,
   string: '',
   number: 0,
-  object: {},
+  json: null,
 } as const;
 
 /**
@@ -81,14 +85,6 @@ function omitUndefined(value: unknown): unknown {
     }
   }
   return result;
-}
-
-/** Whether a value has a type of flag. `object` is an object, an array or null. */
-export function hasFlagType(value: unknown, type: SourceFlagType): boolean {
-  if (type === 'object') {
-    return typeof value === 'object';
-  }
-  return typeof value === type;
 }
 
 // The initialization of each provider. Shared by all copies of the package

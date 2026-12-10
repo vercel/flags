@@ -1,3 +1,4 @@
+import type { FlagType } from './lib/flag-type';
 import type { EvaluationContextGuard, Source, SourceModule } from './source';
 import type { ReadonlyHeaders } from './spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from './spec-extension/adapters/request-cookies';
@@ -184,9 +185,10 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
    * The type of the values: `boolean` without it. The provider of the source
    * evaluates the flag with the method of the type, e.g.
    * `resolveStringEvaluation`, and `defaultValue` and `options` must have
-   * the type.
+   * the type. `json` is any JSON value, e.g. an object, an array or
+   * `number | null`.
    */
-  type?: 'boolean' | 'string' | 'number' | 'object';
+  type?: FlagType;
   /**
    * An array containing available options.
    *
