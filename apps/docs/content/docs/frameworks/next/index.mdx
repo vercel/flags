@@ -49,7 +49,7 @@ Create a `flags.ts` file in your project and declare a feature flag there:
 import { flag } from 'flags/next';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
-export const exampleFlag = flag({
+export const exampleFlag = flag<boolean>({
   key: 'example-flag',
   adapter: vercelAdapter,
 });
@@ -123,6 +123,17 @@ import * as flags from '../../../../flags';
 
 export const GET = createFlagsDiscoveryEndpoint(async () => {
   return await getProviderData(flags);
+});
+```
+
+If you use `decide` instead of the Vercel adapter, use `getProviderData` from `flags/next`. It lists every flag declared in `flags.ts`:
+
+```ts title="app/.well-known/vercel/flags/route.ts#next"
+import { createFlagsDiscoveryEndpoint, getProviderData } from 'flags/next';
+import * as flags from '../../../../flags';
+
+export const GET = createFlagsDiscoveryEndpoint(async () => {
+  return getProviderData(flags);
 });
 ```
 
