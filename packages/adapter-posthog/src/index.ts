@@ -78,7 +78,9 @@ export function createPostHogAdapter({
     client,
     Symbol('postHogAdapter.payload'),
     (snapshot, key) => snapshot.getFlagPayload(key),
-    (value) => Boolean(value),
+    // A payload can legitimately be `false`, `0` or `''`; only a missing
+    // payload (`undefined`) or `null` means the flag has none.
+    (value) => value !== undefined && value !== null,
     'payload',
   );
 
