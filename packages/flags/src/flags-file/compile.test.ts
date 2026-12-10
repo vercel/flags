@@ -166,6 +166,63 @@ export declare const limit: FlagOfSource<typeof source_0, Json>;
 `);
   });
 
+  it('compiles a flags file into stubs without imports for the browser', async () => {
+    const dir = project({
+      'flags/sources/shop.ts': SHOP_SOURCE,
+      'src/flags/sources/plain.ts': PLAIN_SOURCE,
+    });
+
+    const result = compileFlagsFile(SHOP_FLAGS, {
+      fileName: join(dir, 'app/shop.flags'),
+      projectDir: dir,
+      target: 'browser',
+    });
+
+    // No import: not of the sources, and not of the SDK
+    expect(result.code).not.toMatch(/\bimport\b|\brequire\(/);
+    expect(result.code).toContain(
+      'export const heroText = /* @__PURE__ */ stub({ key: "heroText", type: "string", options: [{"value":"a"},{"value":"b","label":"B"}] });',
+    );
+    // The same types as for the server
+    expect(result.declaration).toBe(
+      compileFlagsFile(SHOP_FLAGS, {
+        fileName: join(dir, 'app/shop.flags'),
+        projectDir: dir,
+      }).declaration,
+    );
+
+    const file = join(dir, 'shop.browser.mjs');
+    writeFileSync(file, result.code);
+    const module = await import(file);
+    expect(module.showBanner.key).toBe('show-banner');
+    expect(module.showBanner.type).toBe('boolean');
+    expect(module.showBanner.defaultValue).toBe(false);
+    expect(module.showBanner.description).toBe('Shows the banner');
+    expect(module.heroText.options).toEqual([
+      { value: 'a' },
+      { value: 'b', label: 'B' },
+    ]);
+    expect(() => module.showBanner()).toThrow(
+      'flags: The flag "show-banner" of app/shop.flags can not be evaluated in the browser.',
+    );
+  });
+
+  it('gives the stub of the browser a free name', () => {
+    const text = 'source shop\n\nflag stub\n';
+    const dir = project({ 'flags/sources/shop.ts': SHOP_SOURCE });
+
+    const { code } = compileFlagsFile(text, {
+      fileName: join(dir, 'shop.flags'),
+      projectDir: dir,
+      target: 'browser',
+    });
+
+    expect(code).toContain('function _stub(data) {');
+    expect(code).toContain(
+      'export const stub = /* @__PURE__ */ _stub({ key: "stub", type: "boolean" });',
+    );
+  });
+
   it('compiles a flags file into a CommonJS module like the ES module', () => {
     const text =
       'source shop\n\nflag zeta\n\nflag alpha {\n  description: "A"\n}\n\nflag Beta\n';

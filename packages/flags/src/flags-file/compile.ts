@@ -83,6 +83,17 @@ export interface CompileFlagsFileOptions {
    * e.g. for `require()` in Node.js.
    */
   readonly format?: 'module' | 'commonjs';
+  /**
+   * Where the module runs: on the server (the default), or in the browser.
+   *
+   * For the browser, each flag is a stub with only the data of the flag:
+   * `key`, `type`, `defaultValue`, `options` and `description`. The module
+   * imports nothing, also not its source modules or `flags`, so client code
+   * can import a flags file, e.g. for `showBanner.key`, without the code of
+   * the providers. A call of a stub throws: flags evaluate on the server.
+   * The types are the same as for the server.
+   */
+  readonly target?: 'server' | 'browser';
 }
 
 export interface CompiledFlagsFile {
@@ -350,6 +361,53 @@ function esModule(
   ].join('\n');
 }
 
+/** The data of one flag for its stub in the browser, as JavaScript */
+function stubData(flag: FlagsFileFlag): string {
+  const fields = [
+    `key: ${JSON.stringify(flag.key)}`,
+    `type: ${JSON.stringify(flag.type)}`,
+  ];
+  if (flag.description !== undefined) {
+    fields.push(`description: ${JSON.stringify(flag.description)}`);
+  }
+  if (flag.defaultValue !== undefined) {
+    fields.push(`defaultValue: ${JSON.stringify(flag.defaultValue)}`);
+  }
+  if (flag.options !== undefined) {
+    fields.push(`options: ${JSON.stringify(flag.options)}`);
+  }
+  return `{ ${fields.join(', ')} }`;
+}
+
+/**
+ * The module of a flags file for the browser: a stub for each flag, with its
+ * data and without its source. It imports nothing, so the code of the
+ * sources and of the SDK stays on the server.
+ */
+function browserModule(
+  name: string,
+  flags: readonly FlagsFileFlag[],
+  stubBinding: string,
+): string {
+  // A string literal, also for a name with quotes or line breaks
+  const file = JSON.stringify(name);
+  return [
+    `// Compiled by the Flags SDK from ${commentText(name)}, for the browser`,
+    `function ${stubBinding}(data) {`,
+    '  const stub = () => {',
+    `    throw new Error('flags: The flag "' + data.key + '" of ' + ${file} + ' can not be evaluated in the browser. Evaluate it on the server, e.g. in a Server Component, and pass its value to the client. In the browser, a flag has only its data: key, type, defaultValue, options and description.');`,
+    '  };',
+    '  return Object.assign(stub, data);',
+    '}',
+    '',
+    ...flags.map(
+      (flag) =>
+        `${jsDocOf(flag)}export const ${flag.name} = /* @__PURE__ */ ${stubBinding}(${stubData(flag)});`,
+    ),
+    '',
+  ].join('\n');
+}
+
 /**
  * The module of a flags file as a CommonJS module, which looks like the ES
  * module to its importers:
@@ -463,10 +521,14 @@ export function compileFlagsFile(
       importSpecifier(name, binding),
     ),
   ];
-  const code =
-    options.format === 'commonjs'
-      ? commonJsModule(name, fileName, document.flags, bindings)
-      : esModule(name, fileName, document.flags, bindings);
+  let code: string;
+  if (options.target === 'browser') {
+    code = browserModule(name, document.flags, freeName('stub', taken));
+  } else if (options.format === 'commonjs') {
+    code = commonJsModule(name, fileName, document.flags, bindings);
+  } else {
+    code = esModule(name, fileName, document.flags, bindings);
+  }
 
   const declaration = [
     `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,

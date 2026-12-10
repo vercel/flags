@@ -192,12 +192,18 @@ export function flags(): Plugin {
       }
       return modulesModule(root, ids);
     },
-    transform(code, id) {
+    transform(code, id, options) {
       const fileName = fileOf(id);
       if (!fileName.endsWith('.flags')) {
         return null;
       }
-      const result = compileFlagsFile(code, { fileName, projectDir: root });
+      // In the browser, each flag is a stub with its data, without the
+      // sources and the SDK
+      const result = compileFlagsFile(code, {
+        fileName,
+        projectDir: root,
+        target: options?.ssr ? 'server' : 'browser',
+      });
       for (const source of result.sources) {
         this.addWatchFile(source);
       }
