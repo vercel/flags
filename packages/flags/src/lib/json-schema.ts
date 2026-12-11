@@ -291,9 +291,17 @@ function union(types: readonly string[]): string {
   return [...new Set(types)].join(' | ');
 }
 
-/** A type in parentheses if it is a union, e.g. for `readonly (A | B)[]` */
+/**
+ * A type for the items of an array type, in parentheses if necessary: a
+ * union, e.g. `readonly (A | B)[]`, or a type with `readonly`, e.g.
+ * `readonly (readonly string[])[]`, because `readonly readonly string[][]`
+ * is not valid TypeScript.
+ */
 function grouped(type: string): string {
-  return type.includes(' | ') ? `(${type})` : type;
+  if (type.includes(' | ') || type.startsWith('readonly ')) {
+    return `(${type})`;
+  }
+  return type;
 }
 
 /** The TypeScript type of the values of one type of JSON Schema */
