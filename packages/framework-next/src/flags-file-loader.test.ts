@@ -63,7 +63,7 @@ describe('flagsFileLoader', () => {
       ),
     ]);
     expect(readFileSync(join(dir, 'app/shop.flags.d.ts'), 'utf8')).toContain(
-      'export declare const banner: FlagOfSource<typeof source_0, boolean>;',
+      'export declare const banner: FlagOfSource<typeof source_0, boolean, "banner">;',
     );
   });
 

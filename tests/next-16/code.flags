@@ -1,0 +1,12 @@
+// A flags file for the flags which code decides: the source flags/sources/code.ts
+// has a TypedInMemoryProvider, whose resolvers get their types from this file.
+source code
+
+flag checkoutLayout {
+  key: "checkout-layout"
+  description: "The layout of the checkout, from the cookie of the visitor"
+  type: "string"
+  options: ["control", "express"]
+  defaultValue: "control"
+  additionalOptions: false
+}

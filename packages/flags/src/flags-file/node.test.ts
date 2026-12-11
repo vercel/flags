@@ -55,7 +55,7 @@ describe('compileForNode', () => {
 
     expect(code).toContain('exports.a = flag(');
     expect(readFileSync(join(dir, 'app.flags.d.ts'), 'utf8')).toContain(
-      'export declare const a: FlagOfSource<typeof source_0, boolean>;',
+      'export declare const a: FlagOfSource<typeof source_0, boolean, "a">;',
     );
   });
 });

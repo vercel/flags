@@ -9,9 +9,10 @@ test('serves the manifest of the flags in development', async ({ request }) => {
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toBe('no-store');
   const manifest = await response.json();
-  // The flags of the flags module example.flags.tsx and of the flags file
-  // marketing.flags
+  // The flags of the flags module example.flags.tsx and of the flags files
+  // marketing.flags and code.flags
   expect(Object.keys(manifest.definitions)).toEqual([
+    'checkout-layout',
     'cookie',
     'example-flag',
     'host',
@@ -26,8 +27,9 @@ test('serves the manifest of the flags in development', async ({ request }) => {
     source: 'visitor',
     declarations: [{ module: 'marketing.flags', export: 'sectionVisitor' }],
   });
-  // The source modules flags/sources/local.ts and flags/sources/visitor.ts
+  // The source modules of flags/sources
   expect(manifest.sources).toEqual({
+    code: { module: 'flags/sources/code.ts' },
     local: { module: 'flags/sources/local.ts' },
     visitor: {
       module: 'flags/sources/visitor.ts',
