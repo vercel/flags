@@ -5,6 +5,7 @@ import type {
   PagesRouterFlag,
   PrecomputedFlag,
 } from './flag-types';
+import { isOption, optionsCheck } from './lib/additional-options';
 import { isFlagType } from './lib/flag-type';
 import { isFrameworkSignal } from './lib/framework';
 import { logFlagEvaluation } from './lib/logging';
@@ -68,9 +69,16 @@ export function flag<
     options: definition.options,
     config: definition.config,
     type: definition.type,
+    additionalOptions: definition.additionalOptions,
     // A source module becomes its source
     source,
   };
+  if (definition.additionalOptions === false) {
+    resolvedDefinition.validate = optionsCheck(
+      definition.key,
+      normalizeOptions(definition.options) ?? [],
+    );
+  }
 
   // The decide function of the flag, or else the provider of the source
   const decide: Decide<ValueType, EntitiesType> =
@@ -102,6 +110,16 @@ export function flag<
               secret,
             );
             if (value === undefined) return definition.defaultValue!;
+            // A code can be older than the flag, e.g. from before a change
+            // of its options: a value which is not valid any more gives the
+            // defaultValue, as from a provider
+            const problem = resolvedDefinition.validate?.(value);
+            if (problem) {
+              console.warn(
+                `flags: Flag "${definition.key}" is falling back to its defaultValue. ${problem}`,
+              );
+              return definition.defaultValue!;
+            }
             return value;
           }
         }
@@ -154,6 +172,9 @@ export function flag<
   api.type = definition.type;
   api.source = source;
   api.config = definition.config;
+  if (definition.additionalOptions === false) {
+    api.additionalOptions = false;
+  }
 
   return api;
 }
@@ -222,10 +243,26 @@ function checkSourceFlagType<ValueType, EntitiesType, InputType>(
       `flags: Flag "${definition.key}" has the type ${type}, so its defaultValue must be of that type.${hint}`,
     );
   }
-  for (const option of normalizeOptions<ValueType>(definition.options) ?? []) {
+  const options = normalizeOptions<ValueType>(definition.options) ?? [];
+  for (const option of options) {
     if (!hasFlagType(option.value, type)) {
       throw new TypeError(
         `flags: Flag "${definition.key}" has the type ${type}, so each option must be of that type.${hint}`,
+      );
+    }
+  }
+  if (definition.additionalOptions === false) {
+    if (options.length === 0) {
+      throw new TypeError(
+        `flags: Flag "${definition.key}" has additionalOptions: false, so it needs options: its value is always one of them.`,
+      );
+    }
+    if (
+      definition.defaultValue !== undefined &&
+      !isOption(options, definition.defaultValue)
+    ) {
+      throw new TypeError(
+        `flags: Flag "${definition.key}" has additionalOptions: false, so its defaultValue must be one of its options.`,
       );
     }
   }
