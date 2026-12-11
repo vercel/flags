@@ -107,6 +107,7 @@ const ingestRequestHeaders = Object.freeze({
 });
 
 const streamRequestHeaders = Object.freeze({
+  'Accept-Encoding': 'gzip',
   Authorization: 'Bearer vf_server_fake',
   'User-Agent': `VercelFlagsCore/${version}`,
   'X-Retry-Attempt': '0',
