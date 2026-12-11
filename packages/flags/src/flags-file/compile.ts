@@ -249,14 +249,14 @@ const VALUE_TYPES: Record<FlagType, { keyword: string } | { import: string }> =
 
 /**
  * The TypeScript type of the value of a flag: the union of the values of
- * its options for an exhaustive flag, the type of its schema, or else the
+ * its options for a flag with `additionalOptions: false`, the type of its schema, or else the
  * type of its field `type`.
  */
 function declaredValueType(
   flag: FlagsFileFlag,
   valueTypeOf: (type: FlagType) => string,
 ): string {
-  if (flag.exhaustive && flag.options) {
+  if (flag.additionalOptions === false && flag.options) {
     return flag.options.map(({ value }) => literalTypeOf(value)).join(' | ');
   }
   if (flag.schema) {
@@ -335,8 +335,8 @@ function flagCall(
   if (flag.options !== undefined) {
     fields.push(`options: ${JSON.stringify(flag.options)}`);
   }
-  if (flag.exhaustive) {
-    fields.push('exhaustive: true');
+  if (flag.additionalOptions === false) {
+    fields.push('additionalOptions: false');
   }
   if (flag.schema !== undefined) {
     fields.push(`schema: ${JSON.stringify(flag.schema)}`);
@@ -387,9 +387,9 @@ function esModule(
 
 /**
  * The module of a flags file for the browser: a stub for each flag, with
- * only its key. The other data of a flag (its description, defaultValue,
- * options, type, source and the name of the file) is private, and stays on
- * the server: the module has no comments with it, and imports nothing.
+ * only its key. The key is the only data of a flag which goes to the
+ * browser: all other data, and the name of the file, is private and stays
+ * on the server. The module has no comments with it, and imports nothing.
  */
 function browserModule(
   flags: readonly FlagsFileFlag[],
@@ -508,7 +508,7 @@ export function compileFlagsFile(
   // The types of values which the declaration file imports, e.g. `Json`
   const typeBindings = new Map<string, string>();
   for (const flag of document.flags) {
-    if (flag.exhaustive) {
+    if (flag.additionalOptions === false) {
       continue;
     }
     const valueType = VALUE_TYPES[flag.type];
