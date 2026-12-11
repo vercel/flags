@@ -5,7 +5,7 @@ import type {
   PagesRouterFlag,
   PrecomputedFlag,
 } from './flag-types';
-import { exhaustiveCheck, isOption } from './lib/exhaustive';
+import { isOption, optionsCheck } from './lib/additional-options';
 import { isFlagType } from './lib/flag-type';
 import { isFrameworkSignal } from './lib/framework';
 import type { JsonSchema } from './lib/json-schema';
@@ -72,7 +72,7 @@ export function flag<
     options: definition.options,
     config: definition.config,
     type: definition.type,
-    exhaustive: definition.exhaustive,
+    additionalOptions: definition.additionalOptions,
     schema: definition.schema,
     // A source module becomes its source
     source,
@@ -109,6 +109,16 @@ export function flag<
               secret,
             );
             if (value === undefined) return definition.defaultValue!;
+            // A code can be older than the flag, e.g. from before a change
+            // of its options: a value which is not valid any more gives the
+            // defaultValue, as from a provider
+            const problem = resolvedDefinition.validate?.(value);
+            if (problem) {
+              console.warn(
+                `flags: Flag "${definition.key}" is falling back to its defaultValue. ${problem}`,
+              );
+              return definition.defaultValue!;
+            }
             return value;
           }
         }
@@ -161,8 +171,8 @@ export function flag<
   api.type = definition.type;
   api.source = source;
   api.config = definition.config;
-  if (definition.exhaustive) {
-    api.exhaustive = true;
+  if (definition.additionalOptions === false) {
+    api.additionalOptions = false;
   }
   if (definition.schema) {
     api.schema = definition.schema;
@@ -172,21 +182,20 @@ export function flag<
 }
 
 /**
- * The check of the values of a flag, for `exhaustive` and `schema`:
+ * The check of the values of a flag, for `additionalOptions: false` and
+ * `schema`:
  * `undefined` for a flag without them.
  */
 function validatorOf<ValueType>(definition: {
   key: string;
-  exhaustive?: boolean;
+  additionalOptions?: boolean;
   schema?: JsonSchema;
   options?: GenerousOption<ValueType>[];
 }): ((value: unknown) => string | undefined) | undefined {
   const { key, schema } = definition;
   const checks: ((value: unknown) => string | undefined)[] = [];
-  if (definition.exhaustive) {
-    checks.push(
-      exhaustiveCheck(key, normalizeOptions(definition.options) ?? []),
-    );
+  if (definition.additionalOptions === false) {
+    checks.push(optionsCheck(key, normalizeOptions(definition.options) ?? []));
   }
   if (schema) {
     checks.push((value) => {
@@ -285,10 +294,10 @@ function checkSourceFlagType<ValueType, EntitiesType, InputType>(
   if (definition.schema !== undefined) {
     checkSchema(definition, type, options);
   }
-  if (definition.exhaustive) {
+  if (definition.additionalOptions === false) {
     if (options.length === 0) {
       throw new TypeError(
-        `flags: Flag "${definition.key}" is exhaustive, so it needs options: its value is always one of them.`,
+        `flags: Flag "${definition.key}" has additionalOptions: false, so it needs options: its value is always one of them.`,
       );
     }
     if (
@@ -296,7 +305,7 @@ function checkSourceFlagType<ValueType, EntitiesType, InputType>(
       !isOption(options, definition.defaultValue)
     ) {
       throw new TypeError(
-        `flags: Flag "${definition.key}" is exhaustive, so its defaultValue must be one of its options.`,
+        `flags: Flag "${definition.key}" has additionalOptions: false, so its defaultValue must be one of its options.`,
       );
     }
   }

@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
   type JsonSchema,
@@ -113,7 +114,77 @@ describe('validateWithSchema', () => {
   });
 });
 
+/** The errors of a type of TypeScript, from a program in memory */
+function typeErrors(type: string): string[] {
+  const fileName = '/type.ts';
+  const text = `export type T = ${type};`;
+  const options: ts.CompilerOptions = {
+    noEmit: true,
+    noLib: true,
+    types: [],
+    target: ts.ScriptTarget.ES2022,
+  };
+  const host = ts.createCompilerHost(options);
+  const getSourceFile = host.getSourceFile;
+  host.getSourceFile = (name, version, ...rest) =>
+    name === fileName
+      ? ts.createSourceFile(name, text, version)
+      : getSourceFile.call(host, name, version, ...rest);
+  host.fileExists = (name) => name === fileName;
+  const program = ts.createProgram([fileName], options, host);
+  const file = program.getSourceFile(fileName);
+  return [
+    ...program.getSyntacticDiagnostics(file),
+    ...program.getSemanticDiagnostics(file),
+  ]
+    .filter(
+      (diagnostic) =>
+        // Without a lib, the global types are missing
+        !ts
+          .flattenDiagnosticMessageText(diagnostic.messageText, '\n')
+          .startsWith('Cannot find global type'),
+    )
+    .map((diagnostic) =>
+      ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
+    );
+}
+
 describe('schemaToTypeScript', () => {
+  it('puts arrays and unions in an array type in parentheses', () => {
+    const cases: [JsonSchema, string][] = [
+      [
+        { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+        'readonly (readonly string[])[]',
+      ],
+      [
+        { type: 'array', items: { const: [1, 2] } },
+        'readonly (readonly [1, 2])[]',
+      ],
+      [
+        { type: 'array', items: { enum: [[1], null] } },
+        'readonly (readonly [1] | null)[]',
+      ],
+      [
+        {
+          type: 'array',
+          items: {
+            type: 'array',
+            items: { type: 'array', items: { type: ['string', 'null'] } },
+          },
+        },
+        'readonly (readonly (readonly (string | null)[])[])[]',
+      ],
+    ];
+    for (const [schema, type] of cases) {
+      expect(schemaToTypeScript(schema)).toBe(type);
+      expect(typeErrors(type)).toEqual([]);
+    }
+    // The check of the test finds the error of the bug
+    expect(typeErrors('readonly readonly string[][]')).toEqual([
+      "'readonly' type modifier is only permitted on array and tuple literal types.",
+    ]);
+  });
+
   it('gives the TypeScript type of the values', () => {
     expect(
       schemaToTypeScript({ type: 'array', items: { type: 'string' } }),

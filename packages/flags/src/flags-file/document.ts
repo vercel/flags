@@ -69,8 +69,8 @@ export const DiagnosticCode = {
   DefaultNotInOptions: 8,
   /** A flag without a source, in a file without `source` */
   NoSource: 9,
-  /** An exhaustive flag without options */
-  ExhaustiveWithoutOptions: 11,
+  /** A flag with `additionalOptions: false` without options */
+  OptionsRequired: 11,
   /** A schema which is not valid, or a value which does not fit it */
   InvalidSchema: 12,
 } as const;
@@ -111,10 +111,10 @@ export interface FlagsFileFlag {
   readonly defaultValue?: unknown;
   readonly options?: readonly FlagsFileOption[];
   /**
-   * Whether the value is always one of the options: the type of the flag is
-   * the union of their values, and the SDK checks each value.
+   * `false` if the value is always one of the options: the type of the flag
+   * is the union of their values, and the SDK checks each value.
    */
-  readonly exhaustive?: boolean;
+  readonly additionalOptions?: false;
   /**
    * The schema of the values of a `json` flag, a subset of JSON Schema. The
    * type of the flag comes from it, and the SDK checks each value.
@@ -141,7 +141,7 @@ const FLAG_FIELDS = [
   'type',
   'defaultValue',
   'options',
-  'exhaustive',
+  'additionalOptions',
   'schema',
 ];
 const OPTION_FIELDS = ['value', 'label'];
@@ -462,33 +462,34 @@ class Analyzer {
       valid = false;
     }
 
-    let exhaustive = false;
-    const exhaustiveField = fields.get('exhaustive');
-    if (exhaustiveField) {
-      if (exhaustiveField.value.kind === 'boolean') {
-        exhaustive = exhaustiveField.value.value;
+    // additionalOptions: false, as additionalProperties: false of JSON Schema
+    let onlyOptions = false;
+    const additionalOptionsField = fields.get('additionalOptions');
+    if (additionalOptionsField) {
+      if (additionalOptionsField.value.kind === 'boolean') {
+        onlyOptions = !additionalOptionsField.value.value;
       } else {
         valid = false;
         this.report(
           DiagnosticCode.InvalidValue,
-          '"exhaustive" must be true or false.',
-          exhaustiveField.value.span,
+          '"additionalOptions" must be true or false.',
+          additionalOptionsField.value.span,
         );
       }
     }
-    if (exhaustive && optionsField && options?.length === 0) {
+    if (onlyOptions && optionsField && options?.length === 0) {
       valid = false;
       this.report(
-        DiagnosticCode.ExhaustiveWithoutOptions,
-        `The flag "${key}" is exhaustive, so "options" must not be empty: its value is always one of them.`,
+        DiagnosticCode.OptionsRequired,
+        `The flag "${key}" has additionalOptions: false, so "options" must not be empty: its value is always one of them.`,
         optionsField.value.span,
       );
-    } else if (exhaustive && !optionsField && exhaustiveField) {
+    } else if (onlyOptions && !optionsField && additionalOptionsField) {
       valid = false;
       this.report(
-        DiagnosticCode.ExhaustiveWithoutOptions,
-        `The flag "${key}" is exhaustive, so it needs "options": its value is always one of them.`,
-        exhaustiveField.keySpan,
+        DiagnosticCode.OptionsRequired,
+        `The flag "${key}" has additionalOptions: false, so it needs "options": its value is always one of them.`,
+        additionalOptionsField.keySpan,
       );
     }
 
@@ -613,12 +614,13 @@ class Analyzer {
       options.length > 0 &&
       !seen.has(canonicalJson(defaultValue.value))
     ) {
-      // For an exhaustive flag, the type would not allow the defaultValue
-      if (exhaustive) {
+      // With additionalOptions: false, the type would not allow the
+      // defaultValue
+      if (onlyOptions) {
         valid = false;
         this.report(
           DiagnosticCode.DefaultNotInOptions,
-          `The flag "${key}" is exhaustive, so "defaultValue" must be one of its options.`,
+          `The flag "${key}" has additionalOptions: false, so "defaultValue" must be one of its options.`,
           defaultValue.span,
         );
       } else {
@@ -646,7 +648,7 @@ class Analyzer {
       ...(description !== undefined ? { description } : {}),
       ...(defaultValue ? { defaultValue: defaultValue.value } : {}),
       ...(options ? { options: options.map(({ option }) => option) } : {}),
-      ...(exhaustive ? { exhaustive } : {}),
+      ...(onlyOptions ? { additionalOptions: false as const } : {}),
       ...(schema ? { schema } : {}),
     };
   }
@@ -773,7 +775,7 @@ export function flagOptionsOf(flag: FlagsFileFlag): Record<string, unknown> {
     source: flag.source,
     type: flag.type,
     ...(flag.options ? { options: flag.options } : {}),
-    ...(flag.exhaustive ? { exhaustive: true } : {}),
+    ...(flag.additionalOptions === false ? { additionalOptions: false } : {}),
     ...(flag.schema ? { schema: flag.schema } : {}),
     ...(flag.description !== undefined
       ? { description: flag.description }
