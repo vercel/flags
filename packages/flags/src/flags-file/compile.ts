@@ -87,12 +87,11 @@ export interface CompileFlagsFileOptions {
   /**
    * Where the module runs: on the server (the default), or in the browser.
    *
-   * For the browser, each flag is a stub with only the data of the flag:
-   * `key`, `type`, `defaultValue`, `options` and `description`. The module
-   * imports nothing, also not its source modules or `flags`, so client code
-   * can import a flags file, e.g. for `showBanner.key`, without the code of
-   * the providers. A call of a stub throws: flags evaluate on the server.
-   * The types are the same as for the server.
+   * For the browser, each flag is a stub with only its key. The other data
+   * of a flag is private: the module has no comments with it, and imports
+   * nothing, also not its source modules or `flags`. So client code can
+   * import a flags file, e.g. for `showBanner.key`, without the code of the
+   * providers. A call of a stub throws: flags evaluate on the server.
    */
   readonly target?: 'server' | 'browser';
 }
@@ -386,54 +385,29 @@ function esModule(
   ].join('\n');
 }
 
-/** The data of one flag for its stub in the browser, as JavaScript */
-function stubData(flag: FlagsFileFlag): string {
-  const fields = [
-    `key: ${JSON.stringify(flag.key)}`,
-    `type: ${JSON.stringify(flag.type)}`,
-  ];
-  if (flag.description !== undefined) {
-    fields.push(`description: ${JSON.stringify(flag.description)}`);
-  }
-  if (flag.defaultValue !== undefined) {
-    fields.push(`defaultValue: ${JSON.stringify(flag.defaultValue)}`);
-  }
-  if (flag.options !== undefined) {
-    fields.push(`options: ${JSON.stringify(flag.options)}`);
-  }
-  if (flag.exhaustive) {
-    fields.push('exhaustive: true');
-  }
-  if (flag.schema !== undefined) {
-    fields.push(`schema: ${JSON.stringify(flag.schema)}`);
-  }
-  return `{ ${fields.join(', ')} }`;
-}
-
 /**
- * The module of a flags file for the browser: a stub for each flag, with its
- * data and without its source. It imports nothing, so the code of the
- * sources and of the SDK stays on the server.
+ * The module of a flags file for the browser: a stub for each flag, with
+ * only its key. The other data of a flag (its description, defaultValue,
+ * options, type, source and the name of the file) is private, and stays on
+ * the server: the module has no comments with it, and imports nothing.
  */
 function browserModule(
-  name: string,
   flags: readonly FlagsFileFlag[],
   stubBinding: string,
 ): string {
-  // A string literal, also for a name with quotes or line breaks
-  const file = JSON.stringify(name);
   return [
-    `// Compiled by the Flags SDK from ${commentText(name)}, for the browser`,
-    `function ${stubBinding}(data) {`,
+    '// Compiled by the Flags SDK for the browser',
+    `function ${stubBinding}(key) {`,
     '  const stub = () => {',
-    `    throw new Error('flags: The flag "' + data.key + '" of ' + ${file} + ' can not be evaluated in the browser. Evaluate it on the server, e.g. in a Server Component, and pass its value to the client. In the browser, a flag has only its data: key, type, defaultValue, options and description.');`,
+    `    throw new Error('flags: The flag "' + key + '" can not be evaluated in the browser. Evaluate it on the server, e.g. in a Server Component, and pass its value to the client. In the browser, a flag has only its key.');`,
     '  };',
-    '  return Object.assign(stub, data);',
+    '  stub.key = key;',
+    '  return stub;',
     '}',
     '',
     ...flags.map(
       (flag) =>
-        `${jsDocOf(flag)}export const ${flag.name} = /* @__PURE__ */ ${stubBinding}(${stubData(flag)});`,
+        `export const ${flag.name} = /* @__PURE__ */ ${stubBinding}(${JSON.stringify(flag.key)});`,
     ),
     '',
   ].join('\n');
@@ -557,7 +531,7 @@ export function compileFlagsFile(
   ];
   let code: string;
   if (options.target === 'browser') {
-    code = browserModule(name, document.flags, freeName('stub', taken));
+    code = browserModule(document.flags, freeName('stub', taken));
   } else if (options.format === 'commonjs') {
     code = commonJsModule(name, fileName, document.flags, bindings);
   } else {
