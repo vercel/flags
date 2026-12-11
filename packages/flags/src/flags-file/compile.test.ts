@@ -308,21 +308,21 @@ export const FlagOfSource = __flag({ key: "FlagOfSource", source: _source_0, typ
     });
   });
 
-  it('types an exhaustive flag as the union of its options', () => {
+  it('types a flag with additionalOptions: false as the union of its options', () => {
     const text = `source plain
 
 flag phase {
   type: "string"
   options: ["alpha", { value: "beta", label: "Beta" }]
   defaultValue: "alpha"
-  exhaustive: true
+  additionalOptions: false
 }
 
 flag tier {
   type: "json"
   options: [null, 10, { value: { name: "pro", seats: [1, 2] } }]
   defaultValue: null
-  exhaustive: true
+  additionalOptions: false
 }
 `;
     const dir = project({
@@ -367,7 +367,7 @@ export const wrong: FlagValue<typeof phase> = 'gamma';
     });
 
     expect(code).toContain(
-      'export const phase = flag({ key: "phase", source: source_0, type: "string", defaultValue: "alpha", options: [{"value":"alpha"},{"value":"beta","label":"Beta"}], exhaustive: true });',
+      'export const phase = flag({ key: "phase", source: source_0, type: "string", defaultValue: "alpha", options: [{"value":"alpha"},{"value":"beta","label":"Beta"}], additionalOptions: false });',
     );
     expect(declaration).toContain(`import type { FlagOfSource } from 'flags';`);
     expect(declaration).toContain(

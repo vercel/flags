@@ -182,7 +182,8 @@ async function applyResult<ValueType>(args: {
   }
 
   // An override which is not a valid value, e.g. not an option of an
-  // exhaustive flag, is ignored, so that the type of the flag holds
+  // flag with additionalOptions: false, is ignored, so that the type of the
+  // flag holds
   const overrideProblem = hasOverride(overrides, definition.key)
     ? definition.validate?.(overrides[definition.key])
     : undefined;
@@ -217,7 +218,8 @@ async function applyResult<ValueType>(args: {
 
   const decisionPromise = Promise.resolve(decisionResult)
     .then((value) => {
-      // A value which is not valid, e.g. not an option of an exhaustive
+      // A value which is not valid, e.g. not an option of a flag with
+      // additionalOptions: false,
       // flag, is a type mismatch: the flag returns its defaultValue
       const problem =
         value === undefined ? undefined : definition.validate?.(value);

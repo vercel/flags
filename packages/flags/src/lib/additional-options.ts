@@ -1,6 +1,6 @@
 /**
- * The check of a flag with `exhaustive: true`: its value is always one of
- * its options. A value of a provider, of `decide` or of an override which is
+ * The check of a flag with `additionalOptions: false`: its value is always
+ * one of its options. A value of a provider, of `decide` or of an override which is
  * not an option is a type mismatch, so the type of the flag (the union of
  * its options) is never wrong.
  */
@@ -18,7 +18,7 @@ export function isOption(
  * The check of the values of a flag: `undefined` for a value which is one
  * of the options, else the message of the problem.
  */
-export function exhaustiveCheck(
+export function optionsCheck(
   key: string,
   options: readonly { readonly value: unknown }[],
 ): (value: unknown) => string | undefined {
@@ -26,6 +26,6 @@ export function exhaustiveCheck(
     if (isOption(options, value)) {
       return undefined;
     }
-    return `The flag "${key}" is exhaustive, but ${JSON.stringify(value)} is not one of its options.`;
+    return `The flag "${key}" has additionalOptions: false, but ${JSON.stringify(value)} is not one of its options.`;
   };
 }

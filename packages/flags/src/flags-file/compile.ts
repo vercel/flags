@@ -334,8 +334,8 @@ function flagCall(
   if (flag.options !== undefined) {
     fields.push(`options: ${JSON.stringify(flag.options)}`);
   }
-  if (flag.exhaustive) {
-    fields.push('exhaustive: true');
+  if (flag.additionalOptions === false) {
+    fields.push('additionalOptions: false');
   }
   return `${flagBinding}({ ${fields.join(', ')} })`;
 }
@@ -504,7 +504,7 @@ export function compileFlagsFile(
   // The types of values which the declaration file imports, e.g. `Json`
   const typeBindings = new Map<string, string>();
   for (const flag of document.flags) {
-    if (flag.exhaustive) {
+    if (flag.additionalOptions === false) {
       continue;
     }
     const valueType = VALUE_TYPES[flag.type];
@@ -544,9 +544,9 @@ export function compileFlagsFile(
     '',
     ...document.flags.map((flag) => {
       const binding = sources.get(flag.source)?.binding as string;
-      // An exhaustive flag has the union of the values of its options
+      // With additionalOptions: false, the union of the values of its options
       const valueType =
-        flag.exhaustive && flag.options
+        flag.additionalOptions === false && flag.options
           ? flag.options.map(({ value }) => literalTypeOf(value)).join(' | ')
           : valueTypeOf(flag.type);
       return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${valueType}>;`;

@@ -76,9 +76,12 @@ type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
    */
   source: Source<EntitiesType, InputType>;
   /**
-   * `true` if the value of the flag is always one of its options.
+   * `false` if the value of the flag is always one of its options.
    */
-  exhaustive?: FlagDeclaration<ValueType, EntitiesType>['exhaustive'];
+  additionalOptions?: FlagDeclaration<
+    ValueType,
+    EntitiesType
+  >['additionalOptions'];
   /**
    * Flag-level configuration (e.g. `reportValue`).
    */
@@ -154,7 +157,8 @@ export type AnyFlag = Flag<any, any, any>;
 
 /**
  * The type of the value of a flag, e.g. for a flag of a flags file with
- * `exhaustive: true`. So code needs no own type for the values of a flag.
+ * `additionalOptions: false`. So code needs no own type for the values of a
+ * flag.
  *
  * @example
  * ```ts

@@ -521,45 +521,45 @@ source "late"
     ]);
   });
 
-  it('reads exhaustive flags, and checks their options and defaultValue', () => {
+  it('reads flags with additionalOptions: false, and checks their options and defaultValue', () => {
     const document = parseFlagsFile(`source self
 
 flag phase {
   type: "string"
   options: ["alpha", "beta"]
   defaultValue: "alpha"
-  exhaustive: true
+  additionalOptions: false
 }
 
 flag tier {
   type: "json"
   options: [null, { value: { name: "pro" } }]
   defaultValue: { name: "pro" }
-  exhaustive: true
+  additionalOptions: false
 }
 
 flag noOptions {
   type: "string"
-  exhaustive: true
+  additionalOptions: false
 }
 
 flag empty {
   type: "string"
   options: []
-  exhaustive: true
+  additionalOptions: false
 }
 
 flag outside {
   type: "string"
   options: ["a"]
   defaultValue: "b"
-  exhaustive: true
+  additionalOptions: false
 }
 
 flag notBoolean {
   type: "string"
   options: ["a"]
-  exhaustive: "yes"
+  additionalOptions: "no"
 }
 `);
     expect(document.flags.map(flagOptionsOf)).toEqual([
@@ -568,7 +568,7 @@ flag notBoolean {
         source: 'self',
         type: 'string',
         options: [{ value: 'alpha' }, { value: 'beta' }],
-        exhaustive: true,
+        additionalOptions: false,
         defaultValue: 'alpha',
       },
       {
@@ -576,7 +576,7 @@ flag notBoolean {
         source: 'self',
         type: 'json',
         options: [{ value: null }, { value: { name: 'pro' } }],
-        exhaustive: true,
+        additionalOptions: false,
         defaultValue: { name: 'pro' },
       },
     ]);
@@ -590,24 +590,24 @@ flag notBoolean {
       {
         severity: 'error',
         message:
-          'The flag "noOptions" is exhaustive, so it needs "options": its value is always one of them.',
-        code: DiagnosticCode.ExhaustiveWithoutOptions,
+          'The flag "noOptions" has additionalOptions: false, so it needs "options": its value is always one of them.',
+        code: DiagnosticCode.OptionsRequired,
       },
       {
         severity: 'error',
         message:
-          'The flag "empty" is exhaustive, so "options" must not be empty: its value is always one of them.',
-        code: DiagnosticCode.ExhaustiveWithoutOptions,
+          'The flag "empty" has additionalOptions: false, so "options" must not be empty: its value is always one of them.',
+        code: DiagnosticCode.OptionsRequired,
       },
       {
         severity: 'error',
         message:
-          'The flag "outside" is exhaustive, so "defaultValue" must be one of its options.',
+          'The flag "outside" has additionalOptions: false, so "defaultValue" must be one of its options.',
         code: DiagnosticCode.DefaultNotInOptions,
       },
       {
         severity: 'error',
-        message: '"exhaustive" must be true or false.',
+        message: '"additionalOptions" must be true or false.',
         code: DiagnosticCode.InvalidValue,
       },
     ]);
