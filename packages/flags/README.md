@@ -423,6 +423,26 @@ The format:
 
 The manifest has the flags of the flags files, with the file as the module of each declaration, e.g. `{ "module": "marketing.flags", "export": "showBanner" }`. A flags file and a flags module of the same name in one directory, e.g. `marketing.flags` and `marketing.flags.ts`, fail the build, because the import `./marketing.flags` would not be clear.
 
+### Flags files in client code
+
+Client code can import a flags file, e.g. a client component which needs the key of a flag:
+
+```tsx
+'use client';
+import { showBanner } from './marketing.flags';
+
+export function Banner() {
+  return <div data-flag={showBanner.key} />;
+}
+```
+
+In the browser, each flag of a flags file is a stub with only its `key`. The key is the only data of a flag which goes into the bundle of the browser: all other data of the flag, and the name of the file, is private and stays on the server, also as comments. The module of the browser imports nothing: not the source modules, and not the SDK. So the code of the providers never goes into the bundle of the browser. A call of a stub throws, because flags evaluate on the server: evaluate the flag in a Server Component, and pass its value to the client.
+
+- In client code, read only `key`. The types are the same as on the server, so TypeScript also shows the other fields, but in the browser they are `undefined`. During the server rendering of a client component they have their values, so a component which renders them gets a hydration error.
+- `withFlags` of `@flags-sdk/next` compiles the stubs for the `browser` condition of Turbopack, and `@flags-sdk/sveltekit` for the code which is not for SSR.
+- The server rendering of client components still loads the source modules. So a source module of a flags file which client code imports must not import `server-only`: the build fails. It does not need to, because the plugin never puts the source modules into the bundle of the browser.
+- Flags modules (`*.flags.ts`) do not get stubs.
+
 ### Flags files without a bundler
 
 The build plugins compile flags files only in the code which the bundler of the framework builds. A script which runs with `node` or `tsx`, e.g. a script which writes the precomputed codes before a build, needs the loader `flags/register` (Node.js 20.6 or newer):

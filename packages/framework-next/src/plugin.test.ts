@@ -125,12 +125,24 @@ describe('withFlags', () => {
       withFlags<NextConfig>({}, { dir: '/app' }),
     );
 
+    // Stubs in the browser, the modules with the sources on the server
     expect(config.turbopack?.rules?.['*.flags']).toEqual([
       {
+        condition: 'browser',
         loaders: [
           {
             loader: '@flags-sdk/next/flags-file-loader',
-            options: { projectDir: '/app' },
+            options: { projectDir: '/app', target: 'browser' },
+          },
+        ],
+        as: '*.js',
+      },
+      {
+        condition: { not: 'browser' },
+        loaders: [
+          {
+            loader: '@flags-sdk/next/flags-file-loader',
+            options: { projectDir: '/app', target: 'server' },
           },
         ],
         as: '*.js',

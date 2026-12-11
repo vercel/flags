@@ -1,7 +1,8 @@
 /**
  * The loader of `withFlags` for flags files (`*.flags`): it compiles a
  * flags file into a module with `flag()` and its source modules, and writes
- * its declaration file (`shop.flags.d.ts`) for TypeScript.
+ * its declaration file (`shop.flags.d.ts`) for TypeScript. For the browser,
+ * it compiles stubs with the data of the flags, without imports.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +14,7 @@ import {
 
 interface LoaderContext {
   readonly resourcePath: string;
-  getOptions(): { projectDir: string };
+  getOptions(): { projectDir: string; target?: 'server' | 'browser' };
   addDependency(file: string): void;
   addContextDependency?(directory: string): void;
   emitWarning?(warning: Error): void;
@@ -26,7 +27,7 @@ export default function flagsFileLoader(
   this: LoaderContext,
   source: string,
 ): string {
-  const { projectDir } = this.getOptions();
+  const { projectDir, target = 'server' } = this.getOptions();
   // A new or removed source module changes the module. The directories
   // are small, so a watch of them is cheap.
   for (const directory of SOURCE_DIRECTORIES) {
@@ -38,6 +39,7 @@ export default function flagsFileLoader(
   const result = compileFlagsFile(source, {
     fileName: this.resourcePath,
     projectDir,
+    target,
   });
   for (const file of result.sources) {
     this.addDependency(file);

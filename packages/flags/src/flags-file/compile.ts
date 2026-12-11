@@ -83,6 +83,16 @@ export interface CompileFlagsFileOptions {
    * e.g. for `require()` in Node.js.
    */
   readonly format?: 'module' | 'commonjs';
+  /**
+   * Where the module runs: on the server (the default), or in the browser.
+   *
+   * For the browser, each flag is a stub with only its key. The other data
+   * of a flag is private: the module has no comments with it, and imports
+   * nothing, also not its source modules or `flags`. So client code can
+   * import a flags file, e.g. for `showBanner.key`, without the code of the
+   * providers. A call of a stub throws: flags evaluate on the server.
+   */
+  readonly target?: 'server' | 'browser';
 }
 
 export interface CompiledFlagsFile {
@@ -351,6 +361,34 @@ function esModule(
 }
 
 /**
+ * The module of a flags file for the browser: a stub for each flag, with
+ * only its key. The key is the only data of a flag which goes to the
+ * browser: all other data, and the name of the file, is private and stays
+ * on the server. The module has no comments with it, and imports nothing.
+ */
+function browserModule(
+  flags: readonly FlagsFileFlag[],
+  stubBinding: string,
+): string {
+  return [
+    '// Compiled by the Flags SDK for the browser',
+    `function ${stubBinding}(key) {`,
+    '  const stub = () => {',
+    `    throw new Error('flags: The flag "' + key + '" can not be evaluated in the browser. Evaluate it on the server, e.g. in a Server Component, and pass its value to the client. In the browser, a flag has only its key.');`,
+    '  };',
+    '  stub.key = key;',
+    '  return stub;',
+    '}',
+    '',
+    ...flags.map(
+      (flag) =>
+        `export const ${flag.name} = /* @__PURE__ */ ${stubBinding}(${JSON.stringify(flag.key)});`,
+    ),
+    '',
+  ].join('\n');
+}
+
+/**
  * The module of a flags file as a CommonJS module, which looks like the ES
  * module to its importers:
  *
@@ -463,10 +501,14 @@ export function compileFlagsFile(
       importSpecifier(name, binding),
     ),
   ];
-  const code =
-    options.format === 'commonjs'
-      ? commonJsModule(name, fileName, document.flags, bindings)
-      : esModule(name, fileName, document.flags, bindings);
+  let code: string;
+  if (options.target === 'browser') {
+    code = browserModule(document.flags, freeName('stub', taken));
+  } else if (options.format === 'commonjs') {
+    code = commonJsModule(name, fileName, document.flags, bindings);
+  } else {
+    code = esModule(name, fileName, document.flags, bindings);
+  }
 
   const declaration = [
     `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,
