@@ -62,22 +62,22 @@ Use the precompute functionality of the Flags SDK to work around the limitations
 
 ### Prerequisites
 
-On Vercel with `flags` 4.5.0 or later, precompute works without a `FLAGS_SECRET`. The Flags SDK signs the precomputation result with a key that Vercel provides for each deployment, so a code is only valid inside the deployment that created it. In local development (`next dev`) or a local production build (`next build && next start`), it uses a fixed, public secret when there is none, after you run `vercel env pull`. Without a secret, it throws outside of Vercel.
+On Vercel with `flags` 4.5.0 or later, precompute works without a `FLAGS_SECRET`. The Flags SDK signs the precomputation result with a key that Vercel provides. With `flags` 4.7.0 or later, when Vercel provides `VERCEL_PROJECT_KEY` for the project, the key is derived from it, and a code is valid in every deployment of the project. Otherwise it is derived from `VERCEL_DEPLOYMENT_KEY`, and a code is only valid inside the deployment that created it. In local development (`next dev`) or a local production build (`next build && next start`), it uses a fixed, public secret when there is none, after you run `vercel env pull`. Without a secret, it throws outside of Vercel.
 
 You need a `FLAGS_SECRET` environment variable in these cases:
 
 - Apps outside of Vercel, for example on a custom host, and local development without `vercel env pull`
 - Prebuilt deployments (`vercel build` and `vercel deploy --prebuilt`)
-- Projects that do not expose the [system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables), because Vercel provides the key as one of them
-- When a code must be valid in another deployment or project
-- Monorepos with a build cache such as Turborepo or Nx, unless the key of the deployment is part of the hash of the build task (see below)
+- Projects that do not expose the [system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables), because Vercel provides the keys as system environment variables
+- When a code must be valid in another project, or in another deployment of a project without `VERCEL_PROJECT_KEY`
+- Monorepos with a build cache such as Turborepo or Nx, unless the keys that Vercel provides are part of the hash of the build task (see below)
 
 <Callout type="warn">
-  A prebuilt deployment is built outside of Vercel, so the build has no key of the deployment. Without a `FLAGS_SECRET`, `generatePermutations` throws during the build.
+  A prebuilt deployment is built outside of Vercel, so the build has no key from Vercel. Without a `FLAGS_SECRET`, `generatePermutations` throws during the build.
 </Callout>
 
 <Callout type="warn">
-  A build cache that restores the output of another deployment reuses its codes, and they are not valid in the new deployment. This affects Turborepo, which Vercel runs with Remote Cache, because `VERCEL_DEPLOYMENT_KEY` is not part of the hash of a task. Add it to the `env` of the build task, as shown below, or set a `FLAGS_PRECOMPUTE_SECRET`.
+  A build cache that restores the output of another deployment reuses its codes, and they are not valid in the new deployment when the key that Vercel provides is the deployment key. This affects Turborepo, which Vercel runs with Remote Cache, because `VERCEL_PROJECT_KEY` and `VERCEL_DEPLOYMENT_KEY` are not part of the hash of a task. Add both to the `env` of the build task, as shown below, or set a `FLAGS_PRECOMPUTE_SECRET`. Listing both is always correct, but the deployment key changes the hash in every deployment, so the task is never restored from the cache. Remove `VERCEL_DEPLOYMENT_KEY` from the list only when you use `flags` 4.7.0 or later and every build of the task has `VERCEL_PROJECT_KEY`: the hash then stays the same across deployments, so the cached output is reused and its codes stay valid.
 
   For the same reason, do not cache the result of `generatePermutations`, for example with `unstable_cache` or `"use cache"`.
 </Callout>
@@ -86,7 +86,7 @@ You need a `FLAGS_SECRET` environment variable in these cases:
 {
   "tasks": {
     "build": {
-      "env": ["VERCEL_DEPLOYMENT_KEY"]
+      "env": ["VERCEL_PROJECT_KEY", "VERCEL_DEPLOYMENT_KEY"]
     }
   }
 }
@@ -101,7 +101,7 @@ To use a secret for precompute only, set `FLAGS_PRECOMPUTE_SECRET` and no `FLAGS
 1. The `secret` you pass to the function
 2. `FLAGS_SECRET`
 3. `FLAGS_PRECOMPUTE_SECRET`
-4. The key that Vercel provides for the deployment
+4. The key that Vercel provides: derived from `VERCEL_PROJECT_KEY` when Vercel provides it for the project, otherwise from `VERCEL_DEPLOYMENT_KEY`
 5. The fixed, public secret, in local development after `vercel env pull`
 
 Generate a random value using the following command, and run it once per environment to produce distinct values:
