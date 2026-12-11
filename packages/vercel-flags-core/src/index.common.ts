@@ -16,6 +16,7 @@ export {
   type BundledDefinitions,
   type Datafile,
   type DatafileInput,
+  type EntitiesLoader,
   type EvaluationParams,
   type EvaluationResult,
   type experimental_EvaluationOptions,
