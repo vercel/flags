@@ -66,7 +66,7 @@ describe('TypedInMemoryProvider', () => {
       type: 'string',
       options: ['off', 'beta'],
       defaultValue: 'off',
-      exhaustive: true,
+      additionalOptions: false,
     });
     const teams = flag({
       key: 'teams',

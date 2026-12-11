@@ -8,5 +8,5 @@ flag checkoutLayout {
   type: "string"
   options: ["control", "express"]
   defaultValue: "control"
-  exhaustive: true
+  additionalOptions: false
 }

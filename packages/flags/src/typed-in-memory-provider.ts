@@ -28,9 +28,9 @@
  * ```
  */
 
+import type { ProviderContextOfResult, providerContext } from './flag-types';
 import type {
   EvaluationContext,
-  OpenFeatureContext,
   Provider,
   ProviderMetadata,
   ResolutionDetails,
@@ -52,11 +52,22 @@ type ValueOf<F> = F extends { defaultValue?: infer V }
   ? Exclude<V, undefined>
   : never;
 
-/** The evaluation context of a flag, as a provider receives it */
-type ContextOf<F> = F extends { readonly source: Source<infer E, any> }
-  ? unknown extends E
-    ? EvaluationContext
-    : OpenFeatureContext<Exclude<E, undefined>>
+/**
+ * The evaluation context of a flag, as the provider receives it. A flag of a
+ * flags file has it from its declaration file, also when the source can
+ * return `undefined`, which its other types do not show. Else it comes from
+ * the source of the flag.
+ */
+type ContextOf<F> = F extends {
+  readonly [providerContext]?: infer C;
+}
+  ? unknown extends C
+    ? ContextOfSource<F>
+    : Exclude<C, undefined>
+  : ContextOfSource<F>;
+
+type ContextOfSource<F> = F extends { readonly source: Source<infer E, any> }
+  ? ProviderContextOfResult<E>
   : EvaluationContext;
 
 /**

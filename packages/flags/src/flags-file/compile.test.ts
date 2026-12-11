@@ -466,7 +466,7 @@ flag phase {
   type: "string"
   options: ["off", "beta", "ga"]
   defaultValue: "off"
-  exhaustive: true
+  additionalOptions: false
 }
 
 flag allowedTeams {
@@ -538,6 +538,42 @@ export const wrongValue = new TypedInMemoryProvider<typeof codeFlags>({
     expect(typeErrors(dir, 'page.ts')).toEqual([]);
     expect(typeErrors(dir, 'wrong.ts')).toEqual([]);
     expect(typeErrors(dir, 'flags/sources/code.ts')).toEqual([]);
+  });
+
+  it('makes the context of a resolver optional when the source can return undefined', () => {
+    const text =
+      'source maybe\n\nflag beta {\n  key: "beta"\n  defaultValue: false\n}\n';
+    const dir = project({
+      // Without the cookie, the provider gets {}
+      'flags/sources/maybe.ts': `import { type GetEvaluationContextParams, TypedInMemoryProvider } from 'flags';
+import type * as maybeFlags from '../../maybe.flags';
+
+export const provider = new TypedInMemoryProvider<typeof maybeFlags>({
+  beta: (context) => context.id?.startsWith('beta-') ?? false,
+});
+
+export function getEvaluationContext({ request }: GetEvaluationContextParams) {
+  const id = request.cookies.get('id')?.value;
+  return id ? { id, plan: 'pro' } : undefined;
+}
+`,
+      'wrong.ts': `import { TypedInMemoryProvider } from 'flags';
+import type * as maybeFlags from './maybe.flags';
+
+export const provider = new TypedInMemoryProvider<typeof maybeFlags>({
+  // @ts-expect-error "id" is missing without the cookie
+  beta: (context) => context.id.startsWith('beta-'),
+});
+`,
+    });
+    const fileName = join(dir, 'maybe.flags');
+    const { declaration } = compileFlagsFile(text, {
+      fileName,
+      projectDir: dir,
+    });
+    writeFlagsFileDeclaration(fileName, declaration);
+    expect(typeErrors(dir, 'flags/sources/maybe.ts')).toEqual([]);
+    expect(typeErrors(dir, 'wrong.ts')).toEqual([]);
   });
 
   it('throws for a source without a source module', () => {
