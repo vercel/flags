@@ -178,32 +178,30 @@ export declare const limit: FlagOfSource<typeof source_0, Json>;
       target: 'browser',
     });
 
-    // No import: not of the sources, and not of the SDK
-    expect(result.code).not.toMatch(/\bimport\b|\brequire\(/);
-    expect(result.code).toContain(
-      'export const heroText = /* @__PURE__ */ stub({ key: "heroText", type: "string", options: [{"value":"a"},{"value":"b","label":"B"}] });',
-    );
-    // The same types as for the server
-    expect(result.declaration).toBe(
-      compileFlagsFile(SHOP_FLAGS, {
-        fileName: join(dir, 'app/shop.flags'),
-        projectDir: dir,
-      }).declaration,
-    );
+    // Only the keys: no other data of the flags, no comments, no file name,
+    // and no import of the sources or of the SDK
+    expect(result.code).toBe(`// Compiled by the Flags SDK for the browser
+function stub(key) {
+  const stub = () => {
+    throw new Error('flags: The flag "' + key + '" can not be evaluated in the browser. Evaluate it on the server, e.g. in a Server Component, and pass its value to the client. In the browser, a flag has only its key.');
+  };
+  stub.key = key;
+  return stub;
+}
+
+export const showBanner = /* @__PURE__ */ stub("show-banner");
+export const heroText = /* @__PURE__ */ stub("heroText");
+export const theme = /* @__PURE__ */ stub("theme");
+export const limit = /* @__PURE__ */ stub("limit");
+`);
 
     const file = join(dir, 'shop.browser.mjs');
     writeFileSync(file, result.code);
     const module = await import(file);
     expect(module.showBanner.key).toBe('show-banner');
-    expect(module.showBanner.type).toBe('boolean');
-    expect(module.showBanner.defaultValue).toBe(false);
-    expect(module.showBanner.description).toBe('Shows the banner');
-    expect(module.heroText.options).toEqual([
-      { value: 'a' },
-      { value: 'b', label: 'B' },
-    ]);
+    expect(Object.keys(module.showBanner)).toEqual(['key']);
     expect(() => module.showBanner()).toThrow(
-      'flags: The flag "show-banner" of app/shop.flags can not be evaluated in the browser.',
+      'flags: The flag "show-banner" can not be evaluated in the browser.',
     );
   });
 
@@ -217,9 +215,9 @@ export declare const limit: FlagOfSource<typeof source_0, Json>;
       target: 'browser',
     });
 
-    expect(code).toContain('function _stub(data) {');
+    expect(code).toContain('function _stub(key) {');
     expect(code).toContain(
-      'export const stub = /* @__PURE__ */ _stub({ key: "stub", type: "boolean" });',
+      'export const stub = /* @__PURE__ */ _stub("stub");',
     );
   });
 
