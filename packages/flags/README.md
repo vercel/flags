@@ -460,7 +460,7 @@ flag checkoutLayout {
   type: "string"
   options: ["control", "express"]
   defaultValue: "control"
-  exhaustive: true
+  additionalOptions: false
 }
 ```
 
@@ -480,9 +480,10 @@ export function getEvaluationContext({ request }: GetEvaluationContextParams) {
 ```
 
 - A resolver is the value of the flag, or a function of the evaluation context of the source which returns the value, also asynchronously.
-- With the type of the flags file, TypeScript requires a resolver for each flag of the file, by its key, checks the type of each value, e.g. `"control" | "express"` for an exhaustive flag, and types the evaluation context of each function. Use one flags file for the flags of a `TypedInMemoryProvider`.
+- With the type of the flags file, TypeScript requires a resolver for each flag of the file, by its key, checks the type of each value, e.g. `"control" | "express"` for a flag with `additionalOptions: false`, and types the evaluation context of each function. Use one flags file for the flags of a `TypedInMemoryProvider`.
+- When `getEvaluationContext` can return `undefined`, the provider gets `{}`, so each property of the context of a resolver is optional.
 - The source module and the declaration file of the flags file import the types of each other. This works: only the types are imported.
-- A flag without a resolver is `FLAG_NOT_FOUND`, and an error of a resolver is `GENERAL`: the flag returns its `defaultValue`. The SDK checks each value as for any provider, also `exhaustive` and `schema`.
+- A flag without a resolver is `FLAG_NOT_FOUND`, and an error of a resolver is `GENERAL`: the flag returns its `defaultValue`. The SDK checks each value as for any provider, also `additionalOptions: false` and `schema`.
 - `decide` in `flag()` still works, but prefer a `TypedInMemoryProvider` with a flags file.
 
 ### Flags files in client code
