@@ -7,30 +7,57 @@ import Link from 'next/link';
 
 Add feature flags and A/B tests to your application with the Flags SDK, a free, open-source library from the creators of Next.js.
 
-- Works with any flag provider or custom setup.
+[Vercel Flags](/providers/vercel) is the first-party flag provider for the Flags SDK. You manage flags in the Vercel dashboard or with the `vercel flags` CLI, and the `@flags-sdk/vercel` adapter evaluates them in your app. The Flags SDK also works with [other providers](/providers) or your own logic.
+
 - Compatible with App Router, Pages Router, and Middleware.
 
-<CopyPrompt text="Add Flags SDK to my existing Next.js app. Create a `flags.ts` file with a typed feature flag using `flags/next`, use the flag in an App Router page or Pages Router page based on my app structure, add the Flags Explorer discovery endpoint at `app/.well-known/vercel/flags/route.ts`, and run the relevant type checks or build when finished.">
-  Add Flags SDK to my existing Next.js app. Create a `flags.ts` file with a typed feature flag using `flags/next`, use the flag in an App Router page or Pages Router page based on my app structure, add the Flags Explorer discovery endpoint at `app/.well-known/vercel/flags/route.ts`, and run the relevant type checks or build when finished.
+<CopyPrompt text="Add Flags SDK with Vercel Flags to my existing Next.js app. Install `flags` and `@flags-sdk/vercel`, link the project with `vercel link`, create a boolean flag with `vercel flags create example-flag --kind boolean`, run `vercel env pull` so `.env.local` has the Vercel OIDC token, create a `flags.ts` file that declares the flag with `vercelAdapter` from `@flags-sdk/vercel`, use the flag in an App Router page or Pages Router page based on my app structure, add the Flags Explorer discovery endpoint at `app/.well-known/vercel/flags/route.ts` with `getProviderData` from `@flags-sdk/vercel`, and run the relevant type checks or build when finished.">
+  Add Flags SDK with Vercel Flags to my existing Next.js app. Install `flags` and `@flags-sdk/vercel`, link the project with `vercel link`, create a boolean flag with `vercel flags create example-flag --kind boolean`, run `vercel env pull` so `.env.local` has the Vercel OIDC token, create a `flags.ts` file that declares the flag with `vercelAdapter` from `@flags-sdk/vercel`, use the flag in an App Router page or Pages Router page based on my app structure, add the Flags Explorer discovery endpoint at `app/.well-known/vercel/flags/route.ts` with `getProviderData` from `@flags-sdk/vercel`, and run the relevant type checks or build when finished.
 </CopyPrompt>
 
 ## Installation
 
-Install the Flags SDK using your preferred package manager:
+Install the Flags SDK and the Vercel Flags adapter using your preferred package manager:
 
 ```sh title="Terminal"
-npm install flags
+npm install flags @flags-sdk/vercel
 ```
 
-If you use an AI coding assistant, we recommend installing the Flags SDK agent skill:
+If you use an AI coding assistant, install the agent skills: `flags-sdk` for the code, and `vercel-flags` for planning flags, the `vercel flags` CLI, rollouts, and experiments:
 
 ```sh title="Terminal"
-npx skills add vercel/flags --skill flags-sdk
+npx skills add vercel/flags --skill flags-sdk --skill vercel-flags
 ```
+
+## Creating a flag in Vercel
+
+Link your project to Vercel, create a boolean flag, and pull the environment variables to `.env.local`:
+
+```sh title="Terminal"
+vercel link
+vercel flags create example-flag --kind boolean
+vercel env pull
+```
+
+Vercel Flags authenticates with the Vercel OpenID Connect (OIDC) token of your project. Deployments receive this token automatically, and `vercel env pull` writes it to `.env.local` for local development. You can also create flags in the [Vercel dashboard](https://vercel.com/d?to=%2F%5Bteam%5D%2F%5Bproject%5D%2Fflags%3Fcreate%3D1&title=Go+to+Vercel+Flags).
 
 ## Declaring a feature flag
 
 Create a `flags.ts` file in your project and declare a feature flag there:
+
+```tsx title="flags.ts#next"
+import { flag } from 'flags/next';
+import { vercelAdapter } from '@flags-sdk/vercel';
+
+export const exampleFlag = flag<boolean>({
+  key: 'example-flag',
+  adapter: vercelAdapter,
+});
+```
+
+This produces an `exampleFlag` function. The `vercelAdapter` evaluates the flag with the configuration of the current Vercel environment.
+
+To use the Flags SDK without a provider, replace `adapter` with a `decide` function that returns the value:
 
 ```tsx title="flags.ts#next"
 import { flag } from 'flags/next';
@@ -42,8 +69,6 @@ export const exampleFlag = flag({
   },
 });
 ```
-
-This produces an `exampleFlag` function.
 
 ## App Router
 
@@ -88,6 +113,29 @@ Run `next dev` and open your browser to see the _"Flag is on"_ or _"Flag is off"
 The [Flags Explorer](https://vercel.com/docs/flags/flags-explorer) is a feature of the [Vercel Toolbar](https://vercel.com/docs/workflow-collaboration/vercel-toolbar) which allows overriding feature flags for your session only, without affecting your team members. The Flags SDK will automatically respect overrides set by the Flags Explorer.
 
 This is useful when working with feature flags, as you can try out different states without actually changing the feature flag configuration in the flag provider.
+
+To show your flags in Flags Explorer, create a flags discovery endpoint:
+
+```ts title="app/.well-known/vercel/flags/route.ts#next"
+import { createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData } from '@flags-sdk/vercel';
+import * as flags from '../../../../flags';
+
+export const GET = createFlagsDiscoveryEndpoint(async () => {
+  return await getProviderData(flags);
+});
+```
+
+If you use `decide` instead of the Vercel adapter, use `getProviderData` from `flags/next`. It lists every flag declared in `flags.ts`:
+
+```ts title="app/.well-known/vercel/flags/route.ts#next"
+import { createFlagsDiscoveryEndpoint, getProviderData } from 'flags/next';
+import * as flags from '../../../../flags';
+
+export const GET = createFlagsDiscoveryEndpoint(async () => {
+  return getProviderData(flags);
+});
+```
 
 <video
   width="800"

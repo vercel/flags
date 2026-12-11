@@ -60,7 +60,7 @@ const providers: Provider[] = [
     name: 'LaunchDarkly',
     href: '/providers/launchdarkly',
     logo: LaunchDarklyLogo,
-    badges: ['Adapter', 'Global Config', 'Flags Explorer'],
+    badges: ['Adapter', 'Global Config', 'Flags Explorer', 'Marketplace'],
     glowColor: '#7084ff',
   },
   {
@@ -76,7 +76,7 @@ const providers: Provider[] = [
     name: 'PostHog',
     href: '/providers/posthog',
     logo: PostHogLogo,
-    badges: ['Adapter', 'Flags Explorer'],
+    badges: ['Adapter', 'Flags Explorer', 'Marketplace'],
     glowColor: '#f54e07',
   },
   {
@@ -124,17 +124,31 @@ const providers: Provider[] = [
 ];
 
 type ProvidersList = (typeof providers)[number]['key'];
-const featuredProviders: ProvidersList[] = ['vercel', 'statsig', 'growthbook'];
+type ProviderGroup = 'featured' | 'marketplace' | 'additional';
 
-export function ProviderList({ featured }: { featured?: boolean }) {
+const featuredProviders: ProvidersList[] = ['vercel'];
+const marketplaceProviders: ProvidersList[] = [
+  'statsig',
+  'growthbook',
+  'launchdarkly',
+  'posthog',
+];
+
+function getProviderGroup(key: ProvidersList): ProviderGroup {
+  if (featuredProviders.includes(key)) {
+    return 'featured';
+  }
+  if (marketplaceProviders.includes(key)) {
+    return 'marketplace';
+  }
+  return 'additional';
+}
+
+export function ProviderList({ group }: { group: ProviderGroup }) {
   return (
     <ul className="grid w-full list-none grid-cols-1 gap-3 p-0 md:grid-cols-[repeat(auto-fit,_minmax(300px,1fr))]">
       {providers
-        .filter((provider) =>
-          featured
-            ? featuredProviders.includes(provider.key)
-            : !featuredProviders.includes(provider.key),
-        )
+        .filter((provider) => getProviderGroup(provider.key) === group)
         .map((provider) => (
           <li
             className="m-0"
