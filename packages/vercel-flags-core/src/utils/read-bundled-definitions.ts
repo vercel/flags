@@ -1,11 +1,21 @@
-// The @vercel/flags-definitions module is created at build time by Vercel CLI
-// in node_modules/. This is a fallback mechanism used so the app can always
-// fall back to a bundled version of the definitions, even if the flags network
-// is degraded or unavailable.
+// Bundled definitions are a fallback so the app can always use a build-time
+// version of the definitions, even if the flags network is degraded or
+// unavailable. The Vercel runtime provides the datafiles embedded in the
+// function through `getBundledDefinitions` on the flags context. During a
+// build, Vercel CLI provides the same datafiles in the directory named by
+// `VERCEL_SNAPSHOTS_DIR`. Otherwise the @vercel/flags-definitions module that
+// Vercel CLI creates in node_modules/ at build time is used.
 //
 
 import type { Auth, BundledDefinitionsLookup } from '../controller/auth';
 import type { BundledDefinitions, BundledDefinitionsResult } from '../types';
+
+type GetBundledDefinitions = (key: string) => BundledDefinitions | null;
+
+const FLAGS_CONTEXT_SYMBOL = Symbol.for('@vercel/flags-context');
+const SNAPSHOT_KEY_REGEX = /^(prj_[A-Za-z0-9]+|[a-f0-9]{64})$/;
+
+type NodeFs = { readFileSync(path: string, encoding: 'utf8'): string };
 
 /** In-memory cache of SDK key to its hashed value, so we don't re-hash repeatedly. */
 const sdkKeyHashCache = new Map<string, Promise<string>>();
@@ -32,19 +42,91 @@ function hashSdkKey(sdkKey: string): Promise<string> {
   return promise;
 }
 
+/** Returns the lookup for embedded datafiles provided by the runtime, if any. */
+function getRuntimeBundledDefinitions(): GetBundledDefinitions | undefined {
+  try {
+    const context = (
+      globalThis as typeof globalThis & {
+        [key: symbol]: { getBundledDefinitions?: unknown } | undefined;
+      }
+    )[FLAGS_CONTEXT_SYMBOL];
+
+    return typeof context?.getBundledDefinitions === 'function'
+      ? (context.getBundledDefinitions as GetBundledDefinitions)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Returns `node:fs` without importing it, so bundles for other runtimes are unaffected. */
+function getNodeFs(): NodeFs | undefined {
+  try {
+    const getBuiltinModule = (
+      process as { getBuiltinModule?: (id: string) => unknown }
+    ).getBuiltinModule;
+    return typeof getBuiltinModule === 'function'
+      ? (getBuiltinModule('node:fs') as NodeFs)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Returns a lookup for the datafile snapshots Vercel CLI prepares for the build, if any. */
+function getBuildSnapshotDefinitions(): GetBundledDefinitions | undefined {
+  const dir =
+    typeof process !== 'undefined'
+      ? process.env?.VERCEL_SNAPSHOTS_DIR
+      : undefined;
+  if (!dir) return undefined;
+
+  const fs = getNodeFs();
+  if (!fs) return undefined;
+
+  return (key) => {
+    if (!SNAPSHOT_KEY_REGEX.test(key)) return null;
+    try {
+      const parsed: unknown = JSON.parse(
+        fs.readFileSync(`${dir}/vercel-flags/${key}.json`, 'utf8'),
+      );
+      return typeof parsed === 'object' &&
+        parsed !== null &&
+        !Array.isArray(parsed)
+        ? (parsed as BundledDefinitions)
+        : null;
+    } catch {
+      return null;
+    }
+  };
+}
+
 /**
  * Reads the local definitions that get bundled at build time.
  */
 export async function readBundledDefinitions(
   auth: Auth,
 ): Promise<BundledDefinitionsResult> {
-  let get: (sdkKey: string) => BundledDefinitions | null;
+  let lookupPromise: Promise<BundledDefinitionsLookup> | undefined;
+  const resolveLookup = () =>
+    (lookupPromise ??= auth.resolveBundledDefinitionsLookup());
+
+  for (const localGet of [
+    getRuntimeBundledDefinitions(),
+    getBuildSnapshotDefinitions(),
+  ]) {
+    if (!localGet) continue;
+    const result = await findBundledDefinitions(localGet, resolveLookup);
+    if (result.state !== 'missing-entry') return result;
+  }
+
+  let get: GetBundledDefinitions;
   try {
     const module = await import(
       /* turbopackOptional: true */
       '@vercel/flags-definitions'
     );
-    get = module.get as (sdkKey: string) => BundledDefinitions | null;
+    get = module.get as GetBundledDefinitions;
   } catch (error) {
     // If the module doesn't exist, the prepare script didn't run
     if (
@@ -63,9 +145,16 @@ export async function readBundledDefinitions(
     return { definitions: null, state: 'missing-file' };
   }
 
+  return findBundledDefinitions(get, resolveLookup);
+}
+
+async function findBundledDefinitions(
+  get: GetBundledDefinitions,
+  resolveLookup: () => Promise<BundledDefinitionsLookup>,
+): Promise<BundledDefinitionsResult> {
   let lookup: BundledDefinitionsLookup;
   try {
-    lookup = await auth.resolveBundledDefinitionsLookup();
+    lookup = await resolveLookup();
   } catch (error) {
     return { definitions: null, state: 'unexpected-error', error };
   }
