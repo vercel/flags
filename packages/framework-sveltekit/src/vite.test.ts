@@ -104,7 +104,7 @@ describe('flags()', () => {
 
     expect(result.code).not.toContain('import');
     expect(result.code).toContain(
-      'export const banner = /* @__PURE__ */ stub({ key: "banner", type: "boolean" });',
+      'export const banner = /* @__PURE__ */ stub("banner");',
     );
   });
 

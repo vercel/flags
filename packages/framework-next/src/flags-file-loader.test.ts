@@ -78,7 +78,7 @@ describe('flagsFileLoader', () => {
 
     expect(code).not.toContain('import');
     expect(code).toContain(
-      'export const banner = /* @__PURE__ */ stub({ key: "banner", type: "boolean" });',
+      'export const banner = /* @__PURE__ */ stub("banner");',
     );
     // A change of the source module can change the errors of the file
     expect(dependencies).toEqual([join(dir, 'flags/sources/shop.ts')]);
