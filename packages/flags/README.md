@@ -437,7 +437,7 @@ export function Banner() {
 }
 ```
 
-In the browser, each flag of a flags file is a stub with only its `key`. The other data of a flag (`description`, `defaultValue`, `options`, `exhaustive`, `type`, its source and the name of the file) is private: it is not in the bundle of the browser, also not as a comment. The module of the browser imports nothing: not the source modules, and not the SDK. So the code of the providers never goes into the bundle of the browser. A call of a stub throws, because flags evaluate on the server: evaluate the flag in a Server Component, and pass its value to the client.
+In the browser, each flag of a flags file is a stub with only its `key`. The key is the only data of a flag which goes into the bundle of the browser: all other data of the flag, and the name of the file, is private and stays on the server, also as comments. The module of the browser imports nothing: not the source modules, and not the SDK. So the code of the providers never goes into the bundle of the browser. A call of a stub throws, because flags evaluate on the server: evaluate the flag in a Server Component, and pass its value to the client.
 
 - In client code, read only `key`. The types are the same as on the server, so TypeScript also shows the other fields, but in the browser they are `undefined`. During the server rendering of a client component they have their values, so a component which renders them gets a hydration error.
 - `withFlags` of `@flags-sdk/next` compiles the stubs for the `browser` condition of Turbopack, and `@flags-sdk/sveltekit` for the code which is not for SSR.

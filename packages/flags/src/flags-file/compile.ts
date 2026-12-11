@@ -383,9 +383,9 @@ function esModule(
 
 /**
  * The module of a flags file for the browser: a stub for each flag, with
- * only its key. The other data of a flag (its description, defaultValue,
- * options, type, source and the name of the file) is private, and stays on
- * the server: the module has no comments with it, and imports nothing.
+ * only its key. The key is the only data of a flag which goes to the
+ * browser: all other data, and the name of the file, is private and stays
+ * on the server. The module has no comments with it, and imports nothing.
  */
 function browserModule(
   flags: readonly FlagsFileFlag[],
