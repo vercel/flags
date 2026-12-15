@@ -8,6 +8,7 @@ export {
   type KeyedFlagDefinitionType,
 } from './flag';
 export type {
+  AnyFlag,
   AppRouterFlag,
   Flag,
   FlagCallOptions,
@@ -77,6 +78,7 @@ export {
   type InMemoryResolver,
   type InMemoryResolvers,
   TypedInMemoryProvider,
+  type TypedInMemoryProviderOptions,
 } from './typed-in-memory-provider';
 export type {
   ApiData,
