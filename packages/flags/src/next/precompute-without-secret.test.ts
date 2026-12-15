@@ -13,6 +13,7 @@ const group = [flagA];
 beforeEach(() => {
   vi.stubEnv('FLAGS_SECRET', '');
   vi.stubEnv('FLAGS_PRECOMPUTE_SECRET', '');
+  vi.stubEnv('VERCEL_PROJECT_KEY', '');
 });
 
 afterEach(() => {
@@ -44,6 +45,29 @@ describe('precompute without FLAGS_SECRET', () => {
     await expect(deserialize(group, code)).rejects.toThrow();
   });
 
+  it('signs a code with the project key which is valid in every deployment', async () => {
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-a');
+    const code = await serialize(group, [true]);
+
+    vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-b');
+    await expect(serialize(group, [true])).resolves.toBe(code);
+    await expect(generatePermutations(group)).resolves.toContain(code);
+    await expect(deserialize(group, code)).resolves.toEqual({ a: true });
+  });
+
+  it('prefers the project key over the deployment key', async () => {
+    vi.stubEnv('VERCEL_DEPLOYMENT_KEY', 'key-of-deployment-a');
+    const withDeploymentKey = await serialize(group, [true]);
+
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    const withProjectKey = await serialize(group, [true]);
+    expect(withProjectKey).not.toBe(withDeploymentKey);
+
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-b');
+    await expect(serialize(group, [true])).resolves.not.toBe(withProjectKey);
+  });
+
   it('prefers a passed secret, FLAGS_SECRET, then FLAGS_PRECOMPUTE_SECRET', async () => {
     const passed = 'a'.repeat(43);
     const precomputeSecret = 'b'.repeat(43);
@@ -73,8 +97,28 @@ describe('precompute without FLAGS_SECRET', () => {
     expect(await serialize(group, [true], passed)).not.toBe(withFlagsSecret);
   });
 
+  it('prefers a secret of the user over the project key', async () => {
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    const withProjectKey = await serialize(group, [true]);
+
+    const precomputeSecret = 'b'.repeat(43);
+    vi.stubEnv('FLAGS_PRECOMPUTE_SECRET', precomputeSecret);
+    const withPrecomputeSecret = await serialize(group, [true]);
+    expect(withPrecomputeSecret).not.toBe(withProjectKey);
+    expect(withPrecomputeSecret).toBe(
+      await serialize(group, [true], precomputeSecret),
+    );
+
+    const flagsSecret = 'c'.repeat(43);
+    vi.stubEnv('FLAGS_SECRET', flagsSecret);
+    expect(await serialize(group, [true])).toBe(
+      await serialize(group, [true], flagsSecret),
+    );
+  });
+
   it('throws outside of Vercel without the OIDC token of vercel env pull', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', '');
+    vi.stubEnv('VERCEL_PROJECT_KEY', '');
     vi.stubEnv('VERCEL', '');
     vi.stubEnv('VERCEL_OIDC_TOKEN', '');
 
@@ -85,6 +129,7 @@ describe('precompute without FLAGS_SECRET', () => {
 
   it('signs and reads codes with a public secret in local development', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', '');
+    vi.stubEnv('VERCEL_PROJECT_KEY', '');
     vi.stubEnv('VERCEL', '');
     // The OIDC token of `vercel env pull`, which is only decoded
     vi.stubEnv(
@@ -102,6 +147,7 @@ describe('precompute without FLAGS_SECRET', () => {
 
   it('throws on Vercel when there is no key of the deployment either', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_KEY', '');
+    vi.stubEnv('VERCEL_PROJECT_KEY', '');
     vi.stubEnv('VERCEL', '1');
 
     await expect(serialize(group, [true])).rejects.toThrow('missing secret');

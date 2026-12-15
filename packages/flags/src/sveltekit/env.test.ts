@@ -36,6 +36,7 @@ beforeEach(() => {
   vi.stubEnv('VERCEL_TARGET_ENV', '');
   vi.stubEnv('VERCEL_ENV', '');
   vi.stubEnv('VERCEL_OIDC_TOKEN', '');
+  vi.stubEnv('VERCEL_PROJECT_KEY', '');
   vi.spyOn(process, 'cwd').mockReturnValue('/nonexistent');
 });
 
@@ -192,6 +193,20 @@ describe('SvelteKit precompute with variables which are only in $env', () => {
     const code = await precomputeWith({});
     await expect(
       precomputeWith({}, { VERCEL_DEPLOYMENT_KEY: 'key-of-deployment-b' }),
+    ).resolves.toBe(code);
+  });
+
+  it('signs with the project key of process.env, not of the dynamic environment', async () => {
+    vi.stubEnv('VERCEL_DEPLOYMENT_KEY', '');
+    // Like the deployment key, it only exists on Vercel, in `process.env`
+    await expect(
+      precomputeWith({}, { VERCEL_PROJECT_KEY: 'key-of-project-a' }),
+    ).rejects.toThrow();
+
+    vi.stubEnv('VERCEL_PROJECT_KEY', 'key-of-project-a');
+    const code = await precomputeWith({});
+    await expect(
+      precomputeWith({}, { VERCEL_PROJECT_KEY: 'key-of-project-b' }),
     ).resolves.toBe(code);
   });
 });
