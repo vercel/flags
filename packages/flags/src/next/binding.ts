@@ -16,15 +16,27 @@ let headersModule: typeof import('next/headers') | undefined;
  */
 let rethrowOfNext: ((error: unknown) => void) | undefined;
 
+/**
+ * `io` of `next/cache`, which Next.js has since 16.3.0. It is loaded with
+ * `next/headers`, so only in the App Router, and is not known before then.
+ */
+let ioOfNext: (() => Promise<void>) | undefined;
+
 async function loadHeadersModule(): Promise<typeof import('next/headers')> {
   if (!headersModulePromise) {
-    // Both together, so unstable_rethrow is known before the first request
-    // is read
+    // All together, so unstable_rethrow and io are known before the first
+    // request is read
     headersModulePromise = Promise.all([
       import('next/headers'),
       import('next/navigation'),
-    ]).then(([headersOfNext, navigation]) => {
+      import('next/cache'),
+    ]).then(([headersOfNext, navigation, cache]) => {
       rethrowOfNext = navigation.unstable_rethrow;
+      // Next.js before 16.3.0 has no io
+      const io: unknown = cache.io;
+      if (typeof io === 'function') {
+        ioOfNext = io as () => Promise<void>;
+      }
       return headersOfNext;
     });
   }
@@ -105,6 +117,28 @@ export function isNextSignal(error: unknown): boolean {
     return false;
   } catch {
     return true;
+  }
+}
+
+/**
+ * Call and await it before a synchronous read of the clock or of randomness
+ * which follows the request data, e.g. `Date.now()` after `cookies()`.
+ *
+ * With Cache Components, Next.js prerenders a page also at runtime, for a
+ * prefetch, and `cookies()` resolves there. A read of the clock after it
+ * aborts that prerender. `io()` of Next.js suspends the prerender instead,
+ * so only the code after it is left out. In a real request it resolves
+ * immediately.
+ *
+ * It does nothing before the request was read from `next/headers`, and in
+ * Next.js before 16.3.0. Only a render of the App Router can be such a
+ * prerender, and it reads the request from `next/headers` first.
+ *
+ * @internal
+ */
+export async function beforeSyncIO(): Promise<void> {
+  if (ioOfNext) {
+    await ioOfNext();
   }
 }
 

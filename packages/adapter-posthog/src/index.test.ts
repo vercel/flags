@@ -205,6 +205,63 @@ describe('postHogAdapter', () => {
         expect(value).toEqual({ fallback: true });
       });
 
+      it.each([
+        false,
+        0,
+        '',
+      ])('keeps a falsy payload (%j) instead of falling back', async (payload) => {
+        snapshotMock.getFlagPayload.mockReturnValue(payload);
+
+        const value = await postHogAdapter.payload().decide({
+          key: 'falsy',
+          headers,
+          cookies,
+          entities,
+          defaultValue: { fallback: true },
+        });
+
+        expect(value).toBe(payload);
+      });
+
+      it('treats a null payload as absent', async () => {
+        snapshotMock.getFlagPayload.mockReturnValue(null);
+
+        const value = await postHogAdapter.payload().decide({
+          key: 'null',
+          headers,
+          cookies,
+          entities,
+          defaultValue: { fallback: true },
+        });
+
+        expect(value).toEqual({ fallback: true });
+      });
+
+      it('includes falsy payloads in bulkDecide', async () => {
+        const payloads: Record<string, unknown> = {
+          off: false,
+          zero: 0,
+          empty: '',
+        };
+        snapshotMock.getFlagPayload.mockImplementation(
+          (key: string) => payloads[key],
+        );
+
+        const result = await postHogAdapter.payload().bulkDecide!({
+          flags: [
+            { key: 'off' },
+            { key: 'zero' },
+            { key: 'empty' },
+            { key: 'missing' },
+          ],
+          entities,
+          headers,
+          cookies,
+        });
+
+        expect(result).toEqual({ off: false, zero: 0, empty: '' });
+      });
+
       it('bulkDecides payloads in a single evaluateFlags call', async () => {
         snapshotMock.getFlagPayload.mockImplementation((key: string) =>
           key === 'a' ? { a: 1 } : undefined,

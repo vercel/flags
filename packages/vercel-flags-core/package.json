@@ -1,6 +1,6 @@
 {
   "name": "@vercel/flags-core",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "description": "A server-side client for Vercel Flags",
   "keywords": [
     "vercel",
@@ -74,7 +74,7 @@
   },
   "dependencies": {
     "@vercel/functions": "^3.4.3",
-    "@vercel/oidc": "3.5.0",
+    "@vercel/oidc": "5.0.2",
     "dequal": "2.0.3",
     "jose": "^5.10.0",
     "js-xxhash": "4.0.0"

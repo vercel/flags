@@ -1,5 +1,11 @@
 # @vercel/flags
 
+## 4.6.1
+
+### Patch Changes
+
+- [#663](https://github.com/vercel/flags/pull/663) [`b17d23c`](https://github.com/vercel/flags/commit/b17d23ce55dcc573fd2926aa57857a461e7c968a) Thanks [@kassens](https://github.com/kassens)! - Stop a flag with an override cookie from aborting runtime prefetches in Next.js. With Cache Components and Partial Prefetching, the `vercel-flag-overrides` cookie is readable during the runtime prerender of a prefetch, and the check of the token against the clock aborted that prerender. `flags/next` now awaits `io()` of `next/cache` (Next.js 16.3.0 and later) before the check, so only the content which depends on the flag is left out of the prefetch.
+
 ## 4.6.0
 
 ### Minor Changes
