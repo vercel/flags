@@ -89,7 +89,7 @@ Destructive flag and resource operations (`archive`, `delete`/`rm`, variant or r
 
 ## Flags Explorer
 
-Flags Explorer is the Vercel Toolbar panel that lists the app's flags and lets you override them per browser through a cookie signed with `FLAGS_SECRET` ([Flags Explorer](https://vercel.com/docs/flags/flags-explorer)). The app exposes its flags through a discovery endpoint; the Flags SDK generates it (`flags-sdk` skill). `vercel flags override <key>=<value> --environment <target>` produces the same cookie token from the terminal, signed by Vercel.
+Flags Explorer is the Vercel Toolbar panel that lists the app's flags and lets you override them per browser through a cookie signed with `FLAGS_SECRET` or by Vercel ([Flags Explorer](https://vercel.com/docs/flags/flags-explorer)). The app exposes its flags through a discovery endpoint; the Flags SDK generates it (`flags-sdk` skill). `vercel flags override` produces a token for the same cookie from the terminal; see [Overrides](references/cli.md#how-the-cli-maps-to-the-app).
 
 ## Other frameworks
 
