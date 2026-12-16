@@ -1,5 +1,16 @@
 # @flags-sdk/next
 
+## 0.1.0-standard.5
+
+### Minor Changes
+
+- [#721](https://github.com/vercel/flags/pull/721) [`3494e6a`](https://github.com/vercel/flags/commit/3494e6a3e81ccc1b33e9243dc86b2ad72ebf7bc3) Thanks [@dferber90](https://github.com/dferber90)! - Client code can import flags files. In the browser, each flag of a flags file is a stub with only its `key`, e.g. for `useFlag(showBanner.key)` in a client component. The key is the only data of a flag which goes into the bundle of the browser: all other data of the flag, and the name of the file, is private and stays on the server, also as comments. The module of the browser imports nothing, so the code of the sources and of the SDK stays on the server. A call of a stub throws with a clear message. `compileFlagsFile` of `flags/tooling` has the new option `target: 'server' | 'browser'`; `withFlags` uses it for the `browser` condition of Turbopack, and the Vite plugin of SvelteKit for the code which is not for SSR. A source module of a flags file which client code imports must not import `server-only`, because the server rendering of client components loads it.
+
+### Patch Changes
+
+- Updated dependencies [[`f9afba7`](https://github.com/vercel/flags/commit/f9afba76609adea35535a5c2bcee420f2adf567c), [`3494e6a`](https://github.com/vercel/flags/commit/3494e6a3e81ccc1b33e9243dc86b2ad72ebf7bc3), [`8cff3bd`](https://github.com/vercel/flags/commit/8cff3bd59f167bfaf79191eb3390c30462d911f4), [`1c2c687`](https://github.com/vercel/flags/commit/1c2c687a6d03e43df5011df958658b5fe7cb61d9), [`14d1250`](https://github.com/vercel/flags/commit/14d12507cca8965fb72de6f2759fdde080a97dc9), [`301c9e0`](https://github.com/vercel/flags/commit/301c9e0418e7b8b5a6fab2c7e1908811e7c399d0)]:
+  - flags@5.0.0-standard.5
+
 ## 0.1.0-standard.4
 
 ### Patch Changes
