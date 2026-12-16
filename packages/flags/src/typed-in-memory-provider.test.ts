@@ -123,4 +123,41 @@ describe('TypedInMemoryProvider', () => {
       provider.resolveBooleanEvaluation('toString', false, {}),
     ).resolves.toMatchObject({ errorCode: 'FLAG_NOT_FOUND' });
   });
+
+  it('takes the settings of the Flags SDK, e.g. reportValue: false', async () => {
+    const symbol = Symbol.for('@vercel/request-context');
+    const previous = Reflect.get(globalThis, symbol);
+    const reported: string[] = [];
+    Reflect.set(globalThis, symbol, {
+      get: () => ({
+        flags: { reportValue: (key: string) => reported.push(key) },
+      }),
+    });
+    try {
+      const quiet = new TypedInMemoryProvider<any>(
+        { 'top-up': true },
+        { config: { reportValue: false } },
+      );
+      const loud = new TypedInMemoryProvider<any>({ 'top-up': true });
+      expect(quiet.config).toEqual({ reportValue: false });
+      expect(loud.config).toBeUndefined();
+
+      const quietFlag = flag({
+        key: 'top-up',
+        source: defineSource({ provider: quiet }),
+        defaultValue: false,
+      });
+      const loudFlag = flag({
+        key: 'top-up',
+        source: defineSource({ provider: loud }),
+        defaultValue: false,
+      });
+      await expect(inRequest(() => quietFlag())).resolves.toBe(true);
+      expect(reported).toEqual([]);
+      await expect(inRequest(() => loudFlag())).resolves.toBe(true);
+      expect(reported).toEqual(['top-up']);
+    } finally {
+      Reflect.set(globalThis, symbol, previous);
+    }
+  });
 });

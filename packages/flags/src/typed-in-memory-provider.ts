@@ -94,6 +94,17 @@ export type InMemoryResolvers<M> = {
   >;
 };
 
+/** The options of a TypedInMemoryProvider */
+export interface TypedInMemoryProviderOptions {
+  /**
+   * Settings of the Flags SDK for all flags of the provider, as for any
+   * provider: `reportValue: false` turns off the report of each value to the
+   * Vercel request context, e.g. when the resolvers report the values
+   * themselves.
+   */
+  readonly config?: Provider['config'];
+}
+
 /**
  * An OpenFeature provider which decides each flag with a resolver of the
  * application: a value, or a function of the evaluation context. Give it the
@@ -105,15 +116,25 @@ export type InMemoryResolvers<M> = {
  *
  * A flag without a resolver is `FLAG_NOT_FOUND`, and an error of a resolver
  * is `GENERAL`: the flag returns its `defaultValue`.
+ *
+ * The second argument has the settings of the Flags SDK for the provider,
+ * e.g. `{ config: { reportValue: false } }`.
  */
 export class TypedInMemoryProvider<M = Record<string, never>>
   implements Provider
 {
   readonly metadata: ProviderMetadata = { name: 'typed-in-memory' };
+  readonly config?: Provider['config'];
   readonly #resolvers: Readonly<Record<string, unknown>>;
 
-  constructor(resolvers: InMemoryResolvers<M>) {
+  constructor(
+    resolvers: InMemoryResolvers<M>,
+    options: TypedInMemoryProviderOptions = {},
+  ) {
     this.#resolvers = { ...(resolvers as Record<string, unknown>) };
+    if (options.config) {
+      this.config = { ...options.config };
+    }
   }
 
   async #resolve<T>(

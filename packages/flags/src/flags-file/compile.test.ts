@@ -576,6 +576,48 @@ export const provider = new TypedInMemoryProvider<typeof maybeFlags>({
     expect(typeErrors(dir, 'wrong.ts')).toEqual([]);
   });
 
+  it('gives each flag its own type with its literal key', () => {
+    const text =
+      'source plain\n\nflag qaTester {\n  key: "qa-tester"\n}\n\nflag beta\n\nflag heroText {\n  type: "string"\n}\n';
+    const dir = project({
+      'flags/sources/plain.ts': PLAIN_SOURCE,
+      'page.ts': `import type { AnyFlag, Flag } from 'flags';
+import { beta, heroText, qaTester } from './app.flags';
+
+// A constant with the key of a flag
+export const key: (typeof qaTester)['key'] = 'qa-tester';
+// @ts-expect-error not the key of qaTester
+export const wrongKey: (typeof qaTester)['key'] = 'beta';
+
+// A parameter with the type of one flag accepts only that flag
+export function onlyQaTester(f: typeof qaTester): string {
+  return f.key;
+}
+onlyQaTester(qaTester);
+// @ts-expect-error another flag has another type
+onlyQaTester(beta);
+
+// Flag<…> and AnyFlag accept other flags too
+export function anyBoolean(f: Flag<boolean>): string {
+  return f.key;
+}
+export function any(f: AnyFlag): string {
+  return f.key;
+}
+anyBoolean(qaTester);
+anyBoolean(beta);
+any(heroText);
+`,
+    });
+    const fileName = join(dir, 'app.flags');
+    const { declaration } = compileFlagsFile(text, {
+      fileName,
+      projectDir: dir,
+    });
+    writeFlagsFileDeclaration(fileName, declaration);
+    expect(typeErrors(dir, 'page.ts')).toEqual([]);
+  });
+
   it('throws for a source without a source module', () => {
     const dir = project({ 'shop.flags': 'source shop\n\nflag a\n' });
 

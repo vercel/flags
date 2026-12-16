@@ -341,6 +341,15 @@ The origin:
 
 Where a file is not practical, e.g. in a library or a test, `defineSource({ provider, getEvaluationContext, origin })` creates a source in code. It works in the same way, but has no name in the manifest. A flags module exports only flags, so it can not export a source.
 
+### What goes into the evaluation context
+
+The evaluation context is the input of the decision. The SDK uses it as the key of the cache of a request, and it shows up where flags are debugged, e.g. in the logs of a provider. So:
+
+- Put only the values which the decision needs into it, as plain data: e.g. a user ID, a team ID, a plan, a country, a locale, or a boolean for a request from a test server.
+- Do not put credentials into it, e.g. an `authorization` header, a session token or a signed cookie. Read them in `getEvaluationContext`, e.g. to call an API or to verify a JWT, and return only the results, e.g. the ID of the user and whether the user is an employee.
+- A side effect after the decision, e.g. the report of an exposure, belongs to the provider, e.g. to a resolver of a `TypedInMemoryProvider`, not to `getEvaluationContext`. It runs in the request, so the functions of the framework for the request still work there, e.g. `cookies()` of `next/headers`.
+- The SDK calls `getEvaluationContext` one time for each request and source, also when the page evaluates only one flag of the source. When some flags need an expensive value, e.g. the result of an API call, and others do not, give them separate sources: e.g. a source for the flags of teams, which calls the API of teams, and a source for the flags of users, which does not.
+
 ### Input
 
 A call can give an input to the source, e.g. data which only the page has, like a route parameter. `getEvaluationContext` receives it next to the request, and its type sets the input of the flags of the source:
@@ -484,6 +493,7 @@ export function getEvaluationContext({ request }: GetEvaluationContextParams) {
 - When `getEvaluationContext` can return `undefined`, the provider gets `{}`, so each property of the context of a resolver is optional.
 - The source module and the declaration file of the flags file import the types of each other. This works: only the types are imported.
 - A flag without a resolver is `FLAG_NOT_FOUND`, and an error of a resolver is `GENERAL`: the flag returns its `defaultValue`. The SDK checks each value as for any provider, also `additionalOptions: false` and `schema`.
+- The second argument has the settings of the Flags SDK, as for any provider, e.g. `new TypedInMemoryProvider<typeof codeFlags>({ … }, { config: { reportValue: false } })` when the resolvers report the values themselves. The settings apply to all flags of the provider: for flags with other settings, use another source.
 - `decide` in `flag()` still works, but prefer a `TypedInMemoryProvider` with a flags file.
 
 ### Flags files in client code
@@ -533,6 +543,8 @@ import type { checkoutLayout } from './checkout.flags';
 // "control" | "express", for a flag with additionalOptions: false
 type CheckoutLayout = FlagValue<typeof checkoutLayout>;
 ```
+
+The declaration file gives the key of each flag as a literal type, e.g. `"checkout-layout"`. So code can type a constant with the key of a flag, e.g. `const key: (typeof checkoutLayout)['key'] = 'checkout-layout'`, and `TypedInMemoryProvider` can check its resolvers. But each flag also has its own type: a parameter with the type `typeof checkoutLayout` accepts only that flag. For a parameter which accepts other flags too, use `Flag<"control" | "express">`, `Flag<boolean>` or `AnyFlag` of `flags`.
 
 Commit the declaration files. Then the type check works in a new clone, in CI and for agents, without a dev server or a build. A change of a flags file shows the change of its types in the same diff.
 
