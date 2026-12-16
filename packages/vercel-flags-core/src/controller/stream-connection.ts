@@ -23,6 +23,7 @@ const MAX_RETRY_DELAY_MS = 60_000;
 export const PING_MS = 30_000;
 export const PING_TIMEOUT_MS = PING_MS * 3;
 const PING_TIMEOUT = new Error('stream: ping timeout');
+const RECONNECT_REQUESTED = new Error('stream: reconnect requested');
 
 function backoff(retryCount: number): number {
   if (retryCount === 1) return 0;
@@ -65,6 +66,12 @@ export type StreamConfig = {
   resolveToken: () => Promise<string>;
   /** Sent as X-Vercel-Flags-Project-Id when reading another project's flags */
   sourceProjectId?: string;
+  /**
+   * Called with a function that ends the current connection and reconnects
+   * immediately, or with undefined while no connection is open. Not an error:
+   * it is no disconnect and does not count as a retry.
+   */
+  onReconnectControl?: (reconnect: (() => void) | undefined) => void;
 };
 
 /**
@@ -130,6 +137,10 @@ export async function connectStream(
       abortController.signal.addEventListener('abort', onMainAbort, {
         once: true,
       });
+
+      config.onReconnectControl?.(() =>
+        connectionAbort.abort(RECONNECT_REQUESTED),
+      );
 
       let pingTimeoutId: ReturnType<typeof setTimeout> | undefined;
       const resetPingTimeout = (): void => {
@@ -285,6 +296,18 @@ export async function connectStream(
         // Stream ended normally (server closed connection) - reconnect
         clearTimeout(pingTimeoutId);
         abortController.signal.removeEventListener('abort', onMainAbort);
+        config.onReconnectControl?.(undefined);
+        if (
+          !abortController.signal.aborted &&
+          connectionAbort.signal.reason === RECONNECT_REQUESTED
+        ) {
+          debug(config.clientName, 'stream.reconnect', () => ({
+            retryCount,
+            delayMs: 0,
+            reason: 'reconnect-requested',
+          }));
+          continue;
+        }
         if (!abortController.signal.aborted) {
           // A suspended runtime can resume with an overdue heartbeat timer.
           // Renew the transport internally, without triggering source fallback.
@@ -309,8 +332,12 @@ export async function connectStream(
       } catch (error) {
         clearTimeout(pingTimeoutId);
         abortController.signal.removeEventListener('abort', onMainAbort);
+        config.onReconnectControl?.(undefined);
         if (abortController.signal.aborted) {
           break;
+        }
+        if (connectionAbort.signal.reason === RECONNECT_REQUESTED) {
+          continue;
         }
         // A heartbeat timeout renews the transport; it is not service failure evidence.
         if (connectionAbort.signal.reason !== PING_TIMEOUT) {

@@ -35,6 +35,8 @@ if (result.created) {
 3. Generates an optimized JavaScript module with deduplication and lazy parsing
 4. Writes the module to `node_modules/@vercel/flags-definitions/`
 
+The module maps keys to datafiles. SDK key entries are keyed by the SHA-256 hash of the key (a key belongs to one environment). Entries fetched with the OIDC token, for the project itself or for connected projects, are keyed by `<projectId>:<environment>`, where `environment` is the `environment` of the fetched datafile (`production`, `preview` or `development`). A datafile without an `environment` is skipped.
+
 At runtime, `@vercel/flags-core` imports this module as a fallback when streaming or polling is unavailable.
 
 ### Snapshots
@@ -49,7 +51,7 @@ await prepareFlagsDefinitions({
 });
 ```
 
-Files are named `<key>.json`, where the key is the project ID or the SHA-256 hash of the SDK key, matching the keys of the generated module. Build tools can embed these files into the deployment's functions without depending on `node_modules`.
+Files are named `<key>.json`, where the key is the project ID or the SHA-256 hash of the SDK key. Snapshot file names do not contain the environment: the keys of the generated module for project entries are `<projectId>:<environment>`, but `:` is not allowed in snapshot file names, so those files keep the bare project ID as their name. Their content is unchanged. Build tools can embed these files into the deployment's functions without depending on `node_modules`.
 
 The datafiles contain your flag configuration, so `snapshotsDir` must be a directory owned by the build that other users cannot read or modify, including its parent directories. A directory inside the project, like `.vercel/output/snapshots/vercel-flags`, meets this. Files are created with mode `0600`, but on Windows they inherit the directory's access control list.
 

@@ -71,10 +71,25 @@ export async function readBundledDefinitions(
   }
 
   if (lookup.type === 'project-id') {
-    const entry = get(lookup.projectId);
-    return entry
-      ? { definitions: entry, state: 'ok' }
-      : { definitions: null, state: 'missing-entry' };
+    const { projectId, environment } = lookup;
+    // Revisions are per project, so an entry only serves its own project and
+    // environment, whatever key it was found under.
+    const matches = (entry: BundledDefinitions | null) =>
+      entry?.projectId === projectId && entry.environment === environment;
+
+    const entry = get(`${projectId}:${environment}`);
+    if (entry && matches(entry)) return { definitions: entry, state: 'ok' };
+
+    // Bundles from older CLI versions are keyed by project id alone, for
+    // whichever environment they were built.
+    if (!entry) {
+      const legacyEntry = get(projectId);
+      if (legacyEntry && matches(legacyEntry)) {
+        return { definitions: legacyEntry, state: 'ok' };
+      }
+    }
+
+    return { definitions: null, state: 'missing-entry' };
   }
 
   // Try plain sdk key first for bundles created by older CLI versions.

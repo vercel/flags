@@ -148,11 +148,13 @@ export class DatafileCache {
 
   /**
    * Accepts a newer source response, or keeps the stored data when the version
-   * guard rejects it. Every successful response proves the source is reachable,
+   * guard rejects it. A response for another project or environment than the
+   * stored entry always replaces it, since versions are only comparable within
+   * one identity. Every successful response proves the source is reachable,
    * so it renews cache age and clears the failure either way.
    */
   updateFromSource(incoming: DatafileInput, origin: DataOrigin): void {
-    if (this.isNewerData(incoming)) {
+    if (this.differsInIdentity(incoming) || this.isNewerData(incoming)) {
       this.data = tagData({ ...incoming, fetchedAt: Date.now() }, origin);
       this.confirm(origin);
       debug(this.clientName, 'cache.update.accepted', this.debugState);
@@ -165,6 +167,20 @@ export class DatafileCache {
       incomingRevision: incoming.revision,
       incomingConfigUpdatedAt: parseConfigUpdatedAt(incoming.configUpdatedAt),
     }));
+  }
+
+  /**
+   * Whether a message names another project or environment than the stored
+   * entry. A mere revision difference with the same identity is not one.
+   */
+  differsInIdentity(
+    incoming: Pick<Confirmation, 'projectId' | 'environment'>,
+  ): boolean {
+    return (
+      this.data !== undefined &&
+      (this.data.projectId !== incoming.projectId ||
+        this.data.environment !== incoming.environment)
+    );
   }
 
   /** Confirms a same-version message without replacing stored data. */
@@ -232,7 +248,7 @@ export class DatafileCache {
     }
   }
 
-  /** Preserves existing acceptance, including missing or unparseable versions. */
+  /** Preserves existing acceptance, including missing or unparseable versions. Only meaningful within one identity. */
   private isNewerData(incoming: DatafileInput): boolean {
     if (!this.data) return true;
 

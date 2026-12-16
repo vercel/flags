@@ -74,7 +74,13 @@ export function getProjectIdFromOidcToken(oidcToken: string) {
 }
 
 type DefinitionsEntry = {
+  /** Key of the entry in the generated module's map. */
   key: string;
+  /**
+   * File name (without extension) in `snapshotsDir`. Defaults to `key`. Set
+   * when `key` is not a valid file name, like `<projectId>:<environment>`.
+   */
+  snapshotKey?: string;
   definitions: BundledDefinitions;
 };
 
@@ -231,15 +237,17 @@ async function fetchDatafile(
 /**
  * Generates a JS module with deduplicated, lazily-parsed definitions.
  *
- * The map keys are SHA-256 hashes of the SDK keys so that raw keys
- * are not embedded in the output.
+ * The map keys of SDK key entries are SHA-256 hashes of the SDK keys so that
+ * raw keys are not embedded in the output. The map keys of OIDC entries are
+ * `<project_id>:<environment>`, since a project has one datafile per
+ * environment.
  *
  * Output format:
  * ```js
  * const memo = (fn) => { let cached; return () => (cached ??= fn()); };
  * const _d0 = memo(() => JSON.parse('...'));
  * const _d1 = memo(() => JSON.parse('...'));
- * const map = { "<sha256_hash>": _d0, "project_id": _d1 };
+ * const map = { "<sha256_hash>": _d0, "project_id:production": _d1 };
  * export function get(key) { return map[key]?.() ?? null; }
  * ```
  */
@@ -361,6 +369,32 @@ async function fetchSourceProjectDatafile(
 }
 
 /**
+ * Keys a project's datafile by `<projectId>:<environment>`, using the
+ * `environment` of the datafile (production, preview or development), so a
+ * bundle built for one environment is never read for another. Returns
+ * undefined when the datafile names no environment.
+ */
+function projectEntry(
+  projectId: string,
+  definitions: BundledDefinitions,
+  output: Output | undefined,
+): DefinitionsEntry | undefined {
+  const environment = definitions.environment;
+  if (typeof environment !== 'string' || !environment) {
+    output?.debug(
+      `vercel-flags: skipping project ${projectId}, the datafile has no environment`,
+    );
+    return undefined;
+  }
+  return {
+    key: `${projectId}:${environment}`,
+    // the key regex of snapshots does not allow ":"
+    snapshotKey: projectId,
+    definitions,
+  };
+}
+
+/**
  * Collect all possible flag entries the need embedding from the environment
  * and from the project's connections.
  */
@@ -442,7 +476,7 @@ export async function prepareFlagsDefinitions(options: {
   output?: Output;
   /**
    * When set, each datafile is also written to `<snapshotsDir>/<key>.json`,
-   * keyed by project ID or SDK key hash like the generated module, so build
+   * named by project ID or SDK key hash, so build
    * tools can embed it into the deployment's functions.
    *
    * The datafiles are authenticated. Use a directory owned by the build that
@@ -483,7 +517,9 @@ export async function prepareFlagsDefinitions(options: {
           userAgentSuffix,
           output,
         );
-        return definitions ? { key: entry.projectId, definitions } : undefined;
+        return definitions
+          ? projectEntry(entry.projectId, definitions, output)
+          : undefined;
       }
 
       const definitions = await fetchDatafile(
@@ -501,10 +537,7 @@ export async function prepareFlagsDefinitions(options: {
         const projectId = getProjectIdFromOidcToken(entry.key);
 
         if (projectId) {
-          return {
-            key: projectId,
-            definitions,
-          };
+          return projectEntry(projectId, definitions, output);
         }
       }
 
@@ -582,9 +615,13 @@ async function writeSnapshots(
 
   await Promise.all(
     entries
-      .filter((entry) => SNAPSHOT_KEY_REGEX.test(entry.key))
+      .map((entry) => ({
+        snapshotKey: entry.snapshotKey ?? entry.key,
+        definitions: entry.definitions,
+      }))
+      .filter((entry) => SNAPSHOT_KEY_REGEX.test(entry.snapshotKey))
       .map(async (entry) => {
-        const snapshotPath = join(snapshotsDir, `${entry.key}.json`);
+        const snapshotPath = join(snapshotsDir, `${entry.snapshotKey}.json`);
         await writeFileAtomically(
           snapshotPath,
           JSON.stringify(entry.definitions),

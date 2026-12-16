@@ -360,8 +360,8 @@ describe('prepareFlagsDefinitions', () => {
           json: () =>
             Promise.resolve(
               source
-                ? { flag_b: { value: 'from-source' } }
-                : { flag_a: { value: true } },
+                ? { environment: 'preview', flag_b: { value: 'from-source' } }
+                : { environment: 'production', flag_a: { value: true } },
             ),
         });
       },
@@ -406,12 +406,12 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
-      const _d1 = memo(() => JSON.parse("{\\"flag_b\\":{\\"value\\":\\"from-source\\"}}"));
+      const _d0 = memo(() => JSON.parse("{\\"environment\\":\\"production\\",\\"flag_a\\":{\\"value\\":true}}"));
+      const _d1 = memo(() => JSON.parse("{\\"environment\\":\\"preview\\",\\"flag_b\\":{\\"value\\":\\"from-source\\"}}"));
 
       const map = {
-        "prj_consumer": _d0,
-        "prj_source": _d1,
+        "prj_consumer:production": _d0,
+        "prj_source:preview": _d1,
       };
 
       export function get(key) {
@@ -429,7 +429,11 @@ describe('prepareFlagsDefinitions', () => {
       }
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ flag_a: { value: true } }),
+        json: () =>
+          Promise.resolve({
+            environment: 'production',
+            flag_a: { value: true },
+          }),
       });
     });
 
@@ -454,7 +458,7 @@ describe('prepareFlagsDefinitions', () => {
             statusText: 'Unauthorized',
           });
         }
-        return okJson({ flag_a: { value: true } })();
+        return okJson({ environment: 'production', flag_a: { value: true } })();
       },
       [{ sourceProjectId: 'prj_source' }],
     );
@@ -472,12 +476,14 @@ describe('prepareFlagsDefinitions', () => {
       `${cwd}/node_modules/@vercel/flags-definitions/index.js`,
       'utf8',
     );
-    expect(definitionsJs).toContain('"prj_consumer": _d0');
+    expect(definitionsJs).toContain('"prj_consumer:production": _d0');
     expect(definitionsJs).not.toContain('prj_source');
   });
 
   it('stores OIDC definitions under the token project_id', async () => {
-    const mockFetch = mockFetchWithSources(okJson({ flag_a: { value: true } }));
+    const mockFetch = mockFetchWithSources(
+      okJson({ environment: 'production', flag_a: { value: true } }),
+    );
 
     const cwd = '/tmp/test-oidc-definitions';
     const result = await prepareFlagsDefinitions({
@@ -500,10 +506,10 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
+      const _d0 = memo(() => JSON.parse("{\\"environment\\":\\"production\\",\\"flag_a\\":{\\"value\\":true}}"));
 
       const map = {
-        "prj_oidc_test": _d0,
+        "prj_oidc_test:production": _d0,
       };
 
       export function get(key) {
@@ -515,7 +521,9 @@ describe('prepareFlagsDefinitions', () => {
   });
 
   it('stores OIDC definitions alongside SDK Keys', async () => {
-    const mockFetch = mockFetchWithSources(okJson({ flag_a: { value: true } }));
+    const mockFetch = mockFetchWithSources(
+      okJson({ environment: 'production', flag_a: { value: true } }),
+    );
 
     const cwd = '/tmp/test-oidc-sdk-key-mix';
     const result = await prepareFlagsDefinitions({
@@ -537,11 +545,11 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
+      const _d0 = memo(() => JSON.parse("{\\"environment\\":\\"production\\",\\"flag_a\\":{\\"value\\":true}}"));
 
       const map = {
         "faab116281fa4201059a73f3ca8b7cad7fce9e1132988008784883fa2c78d64a": _d0,
-        "prj_oidc_test": _d0,
+        "prj_oidc_test:production": _d0,
       };
 
       export function get(key) {
@@ -550,6 +558,75 @@ describe('prepareFlagsDefinitions', () => {
 
       export const version = "1.0.1";"
     `);
+  });
+
+  it('keys connected project entries by project id and environment, without bare project keys', async () => {
+    const mockFetch = mockFetchWithSources(
+      (_url, init) => {
+        const source = (init?.headers as Record<string, string> | undefined)?.[
+          'x-vercel-flags-project-id'
+        ];
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              environment: source ? 'development' : 'preview',
+              flag: { value: true },
+            }),
+        });
+      },
+      [{ sourceProjectId: 'prj_source' }],
+    );
+    const cwd = '/tmp/test-keys-environment';
+    await prepareFlagsDefinitions({
+      cwd,
+      env: {
+        VERCEL_OIDC_TOKEN: createOidcToken('prj_consumer'),
+        FLAGS: 'vf_server_test_key_123',
+      },
+      fetch: mockFetch,
+    });
+
+    const definitionsJs = await readFile(
+      `${cwd}/node_modules/@vercel/flags-definitions/index.js`,
+      'utf8',
+    );
+    const keys = Array.from(
+      definitionsJs.matchAll(/^ {2}("[^"]+"): _d\d+,$/gm),
+      (match) => JSON.parse(match[1] as string),
+    ).sort();
+    expect(keys).toEqual(
+      [
+        hashSdkKey('vf_server_test_key_123'),
+        'prj_consumer:preview',
+        'prj_source:development',
+      ].sort(),
+    );
+  });
+
+  it('skips OIDC entries whose datafile has no string environment', async () => {
+    const debug = vi.fn();
+    const cwd = '/tmp/test-skip-no-environment';
+    const result = await prepareFlagsDefinitions({
+      cwd,
+      env: {
+        VERCEL_OIDC_TOKEN: createOidcToken('prj_oidc_test'),
+        FLAGS: 'vf_server_test_key_123',
+      },
+      fetch: mockFetchWithSources(okJson({ flag_a: { value: true } })),
+      output: { debug, time: (_label, promise) => promise },
+    });
+
+    expect(result).toEqual({ created: true, entryCount: 2 });
+    const definitionsJs = await readFile(
+      `${cwd}/node_modules/@vercel/flags-definitions/index.js`,
+      'utf8',
+    );
+    expect(definitionsJs).not.toContain('prj_oidc_test');
+    expect(definitionsJs).toContain(hashSdkKey('vf_server_test_key_123'));
+    expect(debug).toHaveBeenCalledWith(
+      expect.stringContaining('skipping project prj_oidc_test'),
+    );
   });
 
   describe('snapshotsDir', () => {
@@ -568,7 +645,7 @@ describe('prepareFlagsDefinitions', () => {
 
     it('writes each datafile keyed by project ID and SDK key hash', async () => {
       const mockFetch = mockFetchWithSources(
-        okJson({ flag_a: { value: true } }),
+        okJson({ environment: 'production', flag_a: { value: true } }),
       );
 
       const result = await prepareFlagsDefinitions({
@@ -583,7 +660,11 @@ describe('prepareFlagsDefinitions', () => {
 
       expect(result).toEqual({ created: true, entryCount: 2 });
 
-      const expected = { flag_a: { value: true } };
+      const expected = { environment: 'production', flag_a: { value: true } };
+      // file names keep the bare project id, the module key has the environment
+      await expect(readdir(snapshotsDir)).resolves.toEqual(
+        expect.arrayContaining(['prj_oidc_test.json']),
+      );
       await expect(
         readFile(join(snapshotsDir, 'prj_oidc_test.json'), 'utf8').then(
           JSON.parse,
@@ -611,7 +692,9 @@ describe('prepareFlagsDefinitions', () => {
         prepareFlagsDefinitions({
           cwd,
           env: { VERCEL_OIDC_TOKEN: createOidcToken('prj_oidc_test') },
-          fetch: mockFetchWithSources(okJson({ flag_a: { value: true } })),
+          fetch: mockFetchWithSources(
+            okJson({ environment: 'production', flag_a: { value: true } }),
+          ),
           snapshotsDir,
         });
 
@@ -638,7 +721,9 @@ describe('prepareFlagsDefinitions', () => {
       await prepareFlagsDefinitions({
         cwd: '/tmp/test-snapshots-symlink',
         env: { VERCEL_OIDC_TOKEN: createOidcToken('prj_oidc_test') },
-        fetch: mockFetchWithSources(okJson({ flag_a: { value: true } })),
+        fetch: mockFetchWithSources(
+          okJson({ environment: 'production', flag_a: { value: true } }),
+        ),
         snapshotsDir,
       });
 
@@ -647,7 +732,10 @@ describe('prepareFlagsDefinitions', () => {
       expect((await lstat(snapshotPath)).isSymbolicLink()).toBe(false);
       await expect(
         readFile(snapshotPath, 'utf8').then(JSON.parse),
-      ).resolves.toEqual({ flag_a: { value: true } });
+      ).resolves.toEqual({
+        environment: 'production',
+        flag_a: { value: true },
+      });
       await expect(readdir(snapshotsDir)).resolves.toEqual([
         'prj_oidc_test.json',
       ]);
@@ -664,7 +752,9 @@ describe('prepareFlagsDefinitions', () => {
           VERCEL_OIDC_TOKEN: createOidcToken('prj_oidc_test'),
           FLAGS: 'vf_server_test_key_123',
         },
-        fetch: mockFetchWithSources(okJson({ flag_a: { value: true } })),
+        fetch: mockFetchWithSources(
+          okJson({ environment: 'production', flag_a: { value: true } }),
+        ),
         snapshotsDir,
       });
 
@@ -684,7 +774,9 @@ describe('prepareFlagsDefinitions', () => {
       await prepareFlagsDefinitions({
         cwd: '/tmp/test-snapshots-symlink-dir',
         env: { VERCEL_OIDC_TOKEN: createOidcToken('prj_oidc_test') },
-        fetch: mockFetchWithSources(okJson({ flag_a: { value: true } })),
+        fetch: mockFetchWithSources(
+          okJson({ environment: 'production', flag_a: { value: true } }),
+        ),
         snapshotsDir,
       });
 
@@ -707,7 +799,7 @@ describe('prepareFlagsDefinitions', () => {
 
     it('does not write snapshots when the option is not set', async () => {
       const mockFetch = mockFetchWithSources(
-        okJson({ flag_a: { value: true } }),
+        okJson({ environment: 'production', flag_a: { value: true } }),
       );
 
       await prepareFlagsDefinitions({
@@ -729,7 +821,11 @@ describe('prepareFlagsDefinitions', () => {
       .mockResolvedValueOnce({ ok: false, status: 503, statusText: 'busy' })
       .mockResolvedValueOnce({
         ok: true,
-        json: () => Promise.resolve({ flag_a: { value: true } }),
+        json: () =>
+          Promise.resolve({
+            environment: 'production',
+            flag_a: { value: true },
+          }),
       });
 
     const result = await prepareFlagsDefinitions({
@@ -787,8 +883,8 @@ describe('prepareFlagsDefinitions', () => {
         json: () =>
           Promise.resolve(
             isSdkKey
-              ? { flag_a: { value: true } }
-              : { flag_b: { value: true } },
+              ? { environment: 'production', flag_a: { value: true } }
+              : { environment: 'development', flag_b: { value: true } },
           ),
       });
     });
@@ -813,12 +909,12 @@ describe('prepareFlagsDefinitions', () => {
     expect(definitionsJs).toMatchInlineSnapshot(`
       "const memo = (fn) => { let cached; return () => (cached ??= fn()); };
 
-      const _d0 = memo(() => JSON.parse("{\\"flag_a\\":{\\"value\\":true}}"));
-      const _d1 = memo(() => JSON.parse("{\\"flag_b\\":{\\"value\\":true}}"));
+      const _d0 = memo(() => JSON.parse("{\\"environment\\":\\"production\\",\\"flag_a\\":{\\"value\\":true}}"));
+      const _d1 = memo(() => JSON.parse("{\\"environment\\":\\"development\\",\\"flag_b\\":{\\"value\\":true}}"));
 
       const map = {
         "faab116281fa4201059a73f3ca8b7cad7fce9e1132988008784883fa2c78d64a": _d0,
-        "prj_oidc_test": _d1,
+        "prj_oidc_test:development": _d1,
       };
 
       export function get(key) {
