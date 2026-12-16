@@ -129,7 +129,8 @@ describe('readBundledDefinitions', () => {
 
     async function read(
       entries: Record<string, unknown>,
-      environment = 'production',
+      // null: the process cannot tell its environment
+      environment: string | null = 'production',
     ) {
       const get = vi.fn((key: string) => entries[key] ?? null);
       vi.doMock('@vercel/flags-definitions', () => ({ get }));
@@ -140,7 +141,7 @@ describe('readBundledDefinitions', () => {
           Promise.resolve({
             type: 'project-id',
             projectId: 'prj_test',
-            environment,
+            environment: environment ?? undefined,
           }),
       };
       const { readBundledDefinitions } = await import(
@@ -181,6 +182,17 @@ describe('readBundledDefinitions', () => {
         'development',
       );
       expect(result).toEqual({ definitions: null, state: 'missing-entry' });
+    });
+
+    it('reads the project entry of any environment when the environment is unknown', async () => {
+      const definitions = bundled({ environment: 'preview' });
+      const { result, get } = await read(
+        { prj_test: definitions, 'prj_test:preview': definitions },
+        null,
+      );
+      expect(result).toEqual({ definitions, state: 'ok' });
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(get).toHaveBeenCalledWith('prj_test');
     });
 
     it('rejects a legacy entry of another project', async () => {

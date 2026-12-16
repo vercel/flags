@@ -74,10 +74,13 @@ export async function readBundledDefinitions(
     const { projectId, environment } = lookup;
     // Revisions are per project, so an entry only serves its own project and
     // environment, whatever key it was found under.
+    // The environment is not checked when this process cannot tell its own.
     const matches = (entry: BundledDefinitions | null) =>
-      entry?.projectId === projectId && entry.environment === environment;
+      entry?.projectId === projectId &&
+      (environment === undefined || entry.environment === environment);
 
-    const entry = get(`${projectId}:${environment}`);
+    const entry =
+      environment === undefined ? null : get(`${projectId}:${environment}`);
     if (entry && matches(entry)) return { definitions: entry, state: 'ok' };
 
     // Bundles from older CLI versions are keyed by project id alone, for

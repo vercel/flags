@@ -410,7 +410,9 @@ describe('prepareFlagsDefinitions', () => {
       const _d1 = memo(() => JSON.parse("{\\"environment\\":\\"preview\\",\\"flag_b\\":{\\"value\\":\\"from-source\\"}}"));
 
       const map = {
+        "prj_consumer": _d0,
         "prj_consumer:production": _d0,
+        "prj_source": _d1,
         "prj_source:preview": _d1,
       };
 
@@ -509,6 +511,7 @@ describe('prepareFlagsDefinitions', () => {
       const _d0 = memo(() => JSON.parse("{\\"environment\\":\\"production\\",\\"flag_a\\":{\\"value\\":true}}"));
 
       const map = {
+        "prj_oidc_test": _d0,
         "prj_oidc_test:production": _d0,
       };
 
@@ -549,6 +552,7 @@ describe('prepareFlagsDefinitions', () => {
 
       const map = {
         "faab116281fa4201059a73f3ca8b7cad7fce9e1132988008784883fa2c78d64a": _d0,
+        "prj_oidc_test": _d0,
         "prj_oidc_test:production": _d0,
       };
 
@@ -560,7 +564,7 @@ describe('prepareFlagsDefinitions', () => {
     `);
   });
 
-  it('keys connected project entries by project id and environment, without bare project keys', async () => {
+  it('keys project entries by project id and environment, and by the bare project id for older SDKs', async () => {
     const mockFetch = mockFetchWithSources(
       (_url, init) => {
         const source = (init?.headers as Record<string, string> | undefined)?.[
@@ -598,13 +602,19 @@ describe('prepareFlagsDefinitions', () => {
     expect(keys).toEqual(
       [
         hashSdkKey('vf_server_test_key_123'),
+        'prj_consumer',
         'prj_consumer:preview',
+        'prj_source',
         'prj_source:development',
       ].sort(),
     );
+    // both keys of a project share one definitions constant
+    expect(definitionsJs).toMatch(
+      /"prj_consumer": (_d\d+),\n {2}"prj_consumer:preview": \1,/,
+    );
   });
 
-  it('skips OIDC entries whose datafile has no string environment', async () => {
+  it('writes only the bare project key when the datafile has no string environment', async () => {
     const debug = vi.fn();
     const cwd = '/tmp/test-skip-no-environment';
     const result = await prepareFlagsDefinitions({
@@ -622,10 +632,11 @@ describe('prepareFlagsDefinitions', () => {
       `${cwd}/node_modules/@vercel/flags-definitions/index.js`,
       'utf8',
     );
-    expect(definitionsJs).not.toContain('prj_oidc_test');
+    expect(definitionsJs).toContain('"prj_oidc_test": _d0');
+    expect(definitionsJs).not.toContain('prj_oidc_test:');
     expect(definitionsJs).toContain(hashSdkKey('vf_server_test_key_123'));
     expect(debug).toHaveBeenCalledWith(
-      expect.stringContaining('skipping project prj_oidc_test'),
+      expect.stringContaining('prj_oidc_test has no environment'),
     );
   });
 
@@ -914,6 +925,7 @@ describe('prepareFlagsDefinitions', () => {
 
       const map = {
         "faab116281fa4201059a73f3ca8b7cad7fce9e1132988008784883fa2c78d64a": _d0,
+        "prj_oidc_test": _d1,
         "prj_oidc_test:development": _d1,
       };
 

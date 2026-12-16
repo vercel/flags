@@ -74,13 +74,7 @@ export function getProjectIdFromOidcToken(oidcToken: string) {
 }
 
 type DefinitionsEntry = {
-  /** Key of the entry in the generated module's map. */
   key: string;
-  /**
-   * File name (without extension) in `snapshotsDir`. Defaults to `key`. Set
-   * when `key` is not a valid file name, like `<projectId>:<environment>`.
-   */
-  snapshotKey?: string;
   definitions: BundledDefinitions;
 };
 
@@ -238,16 +232,16 @@ async function fetchDatafile(
  * Generates a JS module with deduplicated, lazily-parsed definitions.
  *
  * The map keys of SDK key entries are SHA-256 hashes of the SDK keys so that
- * raw keys are not embedded in the output. The map keys of OIDC entries are
- * `<project_id>:<environment>`, since a project has one datafile per
- * environment.
+ * raw keys are not embedded in the output. OIDC entries have two keys,
+ * `<project_id>:<environment>` (a project has one datafile per environment)
+ * and the bare `<project_id>` for older SDK versions.
  *
  * Output format:
  * ```js
  * const memo = (fn) => { let cached; return () => (cached ??= fn()); };
  * const _d0 = memo(() => JSON.parse('...'));
  * const _d1 = memo(() => JSON.parse('...'));
- * const map = { "<sha256_hash>": _d0, "project_id:production": _d1 };
+ * const map = { "<sha256_hash>": _d0, "project_id": _d1, "project_id:production": _d1 };
  * export function get(key) { return map[key]?.() ?? null; }
  * ```
  */
@@ -370,28 +364,26 @@ async function fetchSourceProjectDatafile(
 
 /**
  * Keys a project's datafile by `<projectId>:<environment>`, using the
- * `environment` of the datafile (production, preview or development), so a
- * bundle built for one environment is never read for another. Returns
- * undefined when the datafile names no environment.
+ * `environment` of the datafile (production, preview or development), so the
+ * SDK never reads a bundle built for another environment. The bare project ID
+ * is kept as a second key for SDK versions that look up by project ID alone,
+ * and as the snapshot file name (":" is not allowed there).
  */
-function projectEntry(
+function projectEntries(
   projectId: string,
   definitions: BundledDefinitions,
   output: Output | undefined,
-): DefinitionsEntry | undefined {
+): DefinitionsEntry[] {
+  const entries: DefinitionsEntry[] = [{ key: projectId, definitions }];
   const environment = definitions.environment;
-  if (typeof environment !== 'string' || !environment) {
+  if (typeof environment === 'string' && environment) {
+    entries.push({ key: `${projectId}:${environment}`, definitions });
+  } else {
     output?.debug(
-      `vercel-flags: skipping project ${projectId}, the datafile has no environment`,
+      `vercel-flags: the datafile of project ${projectId} has no environment, writing the project key only`,
     );
-    return undefined;
   }
-  return {
-    key: `${projectId}:${environment}`,
-    // the key regex of snapshots does not allow ":"
-    snapshotKey: projectId,
-    definitions,
-  };
+  return entries;
 }
 
 /**
@@ -518,7 +510,7 @@ export async function prepareFlagsDefinitions(options: {
           output,
         );
         return definitions
-          ? projectEntry(entry.projectId, definitions, output)
+          ? projectEntries(entry.projectId, definitions, output)
           : undefined;
       }
 
@@ -537,7 +529,7 @@ export async function prepareFlagsDefinitions(options: {
         const projectId = getProjectIdFromOidcToken(entry.key);
 
         if (projectId) {
-          return projectEntry(projectId, definitions, output);
+          return projectEntries(projectId, definitions, output);
         }
       }
 
@@ -550,7 +542,7 @@ export async function prepareFlagsDefinitions(options: {
     }),
   );
 
-  const validEntries = resolvedEntries.filter((entry) => !!entry);
+  const validEntries = resolvedEntries.flat().filter((entry) => !!entry);
 
   const definitionsJs = generateDefinitionsModule(validEntries, output);
 
@@ -615,13 +607,9 @@ async function writeSnapshots(
 
   await Promise.all(
     entries
-      .map((entry) => ({
-        snapshotKey: entry.snapshotKey ?? entry.key,
-        definitions: entry.definitions,
-      }))
-      .filter((entry) => SNAPSHOT_KEY_REGEX.test(entry.snapshotKey))
+      .filter((entry) => SNAPSHOT_KEY_REGEX.test(entry.key))
       .map(async (entry) => {
-        const snapshotPath = join(snapshotsDir, `${entry.snapshotKey}.json`);
+        const snapshotPath = join(snapshotsDir, `${entry.key}.json`);
         await writeFileAtomically(
           snapshotPath,
           JSON.stringify(entry.definitions),

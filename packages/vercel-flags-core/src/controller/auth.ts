@@ -6,7 +6,15 @@ import {
 
 export type BundledDefinitionsLookup =
   | { type: 'sdk-key'; sdkKey: string }
-  | { type: 'project-id'; projectId: string; environment: string };
+  | {
+      type: 'project-id';
+      projectId: string;
+      /**
+       * Unknown when neither `VERCEL_ENV` nor the OIDC token names it. The
+       * bundle is then read by project id alone, as older versions did.
+       */
+      environment: string | undefined;
+    };
 
 /**
  * Names the project whose flags are read when it is not the project the OIDC
@@ -110,15 +118,16 @@ function isKnownEnvironment(value: unknown): value is string {
 /**
  * Reads the `environment` claim of an OIDC token, normalized like the flags
  * service does: anything other than production, preview or development
- * (for example a custom environment) is `preview`.
+ * (for example a custom environment) is `preview`. Returns undefined for a
+ * token without the claim.
  */
-export function getEnvironmentFromOidcToken(oidcToken: string): string {
+export function getEnvironmentFromOidcToken(
+  oidcToken: string,
+): string | undefined {
   const payload = parseOidcTokenPayload(oidcToken);
 
   if (typeof payload.environment !== 'string' || !payload.environment) {
-    throw new Error(
-      '@vercel/flags-core: Missing environment claim in OIDC token',
-    );
+    return undefined;
   }
 
   return isKnownEnvironment(payload.environment)
@@ -219,15 +228,28 @@ export class Authentication implements Auth {
   }
 
   public async resolveBundledDefinitionsLookup(): Promise<BundledDefinitionsLookup> {
-    if (this.sdkKey) {
-      return { type: 'sdk-key', sdkKey: this.sdkKey };
+    const lookup = this.getStaticBundledDefinitionsLookup();
+    if (lookup) {
+      return lookup;
     }
 
-    // The token is the source of truth for the environment.
-    const oidcToken = await this.resolveToken();
+    // VERCEL_ENV does not name the environment, so only the token can.
+    const projectId =
+      this.sourceProjectId || process.env.VERCEL_PROJECT_ID || undefined;
+    let oidcToken: string;
+    try {
+      oidcToken = await this.resolveToken();
+    } catch (error) {
+      // The project is known without a token, and the bundle is the fallback
+      // for exactly this case, so read it without checking the environment.
+      if (projectId) {
+        return { type: 'project-id', projectId, environment: undefined };
+      }
+      throw error;
+    }
     return {
       type: 'project-id',
-      projectId: this.sourceProjectId ?? getProjectIdFromOidcToken(oidcToken),
+      projectId: projectId ?? getProjectIdFromOidcToken(oidcToken),
       environment: getEnvironmentFromOidcToken(oidcToken),
     };
   }

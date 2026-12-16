@@ -64,12 +64,17 @@ describe('getEnvironmentFromOidcToken', () => {
     ).toBe(expected);
   });
 
-  it.each([undefined, '', 1, null])('throws for the claim %s', (claim) => {
-    expect(() =>
+  it.each([
+    undefined,
+    '',
+    1,
+    null,
+  ])('returns undefined for the claim %s', (claim) => {
+    expect(
       getEnvironmentFromOidcToken(
         oidcToken({ project_id: 'prj_1', environment: claim }),
       ),
-    ).toThrow('Missing environment claim in OIDC token');
+    ).toBeUndefined();
   });
 });
 
@@ -131,9 +136,23 @@ describe('Authentication bundled definitions lookup', () => {
   });
 
   describe('resolved', () => {
-    it('takes project and environment from the token, not from VERCEL_ENV', async () => {
+    it('uses VERCEL_ENV and VERCEL_PROJECT_ID without resolving a token', async () => {
       vi.stubEnv('VERCEL_ENV', 'production');
       vi.stubEnv('VERCEL_PROJECT_ID', 'prj_env');
+      vi.mocked(getVercelOidcToken).mockClear();
+      await expect(
+        new Authentication(undefined).resolveBundledDefinitionsLookup(),
+      ).resolves.toEqual({
+        type: 'project-id',
+        projectId: 'prj_env',
+        environment: 'production',
+      });
+      expect(getVercelOidcToken).not.toHaveBeenCalled();
+    });
+
+    it('takes project and environment from the token without VERCEL_ENV', async () => {
+      vi.stubEnv('VERCEL_ENV', '');
+      vi.stubEnv('VERCEL_PROJECT_ID', '');
       vi.mocked(getVercelOidcToken).mockResolvedValueOnce(
         oidcToken({ project_id: 'prj_token', environment: 'development' }),
       );
@@ -147,6 +166,7 @@ describe('Authentication bundled definitions lookup', () => {
     });
 
     it('normalizes a custom environment to preview', async () => {
+      vi.stubEnv('VERCEL_ENV', '');
       vi.mocked(getVercelOidcToken).mockResolvedValueOnce(
         oidcToken({ project_id: 'prj_token', environment: 'staging' }),
       );
@@ -156,6 +176,7 @@ describe('Authentication bundled definitions lookup', () => {
     });
 
     it('uses the source project with the environment of the token', async () => {
+      vi.stubEnv('VERCEL_ENV', '');
       vi.mocked(getVercelOidcToken).mockResolvedValueOnce(
         oidcToken({ project_id: 'prj_token', environment: 'production' }),
       );
@@ -170,13 +191,41 @@ describe('Authentication bundled definitions lookup', () => {
       });
     });
 
-    it('throws when the environment claim is missing', async () => {
+    it('leaves the environment unknown when the token has no claim', async () => {
+      vi.stubEnv('VERCEL_ENV', '');
+      vi.stubEnv('VERCEL_PROJECT_ID', '');
       vi.mocked(getVercelOidcToken).mockResolvedValueOnce(
         oidcToken({ project_id: 'prj_token' }),
       );
       await expect(
         new Authentication(undefined).resolveBundledDefinitionsLookup(),
-      ).rejects.toThrow('Missing environment claim');
+      ).resolves.toEqual({
+        type: 'project-id',
+        projectId: 'prj_token',
+        environment: undefined,
+      });
+    });
+
+    it('falls back to the known project when no token is available', async () => {
+      vi.stubEnv('VERCEL_ENV', '');
+      vi.stubEnv('VERCEL_PROJECT_ID', 'prj_env');
+      vi.mocked(getVercelOidcToken).mockRejectedValueOnce(new Error('offline'));
+      await expect(
+        new Authentication(undefined).resolveBundledDefinitionsLookup(),
+      ).resolves.toEqual({
+        type: 'project-id',
+        projectId: 'prj_env',
+        environment: undefined,
+      });
+    });
+
+    it('rejects when neither a project nor a token is available', async () => {
+      vi.stubEnv('VERCEL_ENV', '');
+      vi.stubEnv('VERCEL_PROJECT_ID', '');
+      vi.mocked(getVercelOidcToken).mockRejectedValueOnce(new Error('offline'));
+      await expect(
+        new Authentication(undefined).resolveBundledDefinitionsLookup(),
+      ).rejects.toThrow('Failed to get OIDC token');
     });
 
     it('returns the sdk key lookup without resolving a token', async () => {

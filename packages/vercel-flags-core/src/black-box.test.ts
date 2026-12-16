@@ -703,12 +703,8 @@ describe('Controller (black-box)', () => {
       cleanupCtx();
     });
 
-    it('should look up bundled definitions by the source project id and the environment of the OIDC token', async () => {
-      const encode = (value: unknown) =>
-        Buffer.from(JSON.stringify(value)).toString('base64url');
-      getVercelOidcTokenMock.mockResolvedValue(
-        `${encode({ alg: 'none' })}.${encode({ project_id: 'prj_own', environment: 'preview' })}.sig`,
-      );
+    it('should look up bundled definitions by the source project id without an OIDC token', async () => {
+      getVercelOidcTokenMock.mockRejectedValue(new Error('no oidc token'));
       vi.mocked(readBundledDefinitions).mockResolvedValue({
         state: 'ok',
         definitions: makeBundled({ projectId: 'prj_source' }),
@@ -730,7 +726,8 @@ describe('Controller (black-box)', () => {
       await expect(auth.resolveBundledDefinitionsLookup()).resolves.toEqual({
         type: 'project-id',
         projectId: 'prj_source',
-        environment: 'preview',
+        // VERCEL_ENV of this suite
+        environment: 'production',
       });
 
       await client.shutdown();

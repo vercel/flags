@@ -111,7 +111,11 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
           fetch: this.options.fetch,
           revision: () => (this.revisionWithheld ? undefined : this.revision()),
           onReconnectControl: (reconnect) => {
-            this.reconnect = reconnect;
+            // A stopped connection ends asynchronously and must not clear the
+            // control of the connection that replaced it.
+            if (this.abortController === abortController) {
+              this.reconnect = reconnect;
+            }
           },
         },
         {

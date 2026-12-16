@@ -243,6 +243,8 @@ export async function connectStream(
 
             for (const line of lines) {
               if (line === '') continue;
+              // Nothing after a requested reconnect may confirm the cached data.
+              if (connectionAbort.signal.aborted) break;
 
               let message: StreamMessage;
               try {
