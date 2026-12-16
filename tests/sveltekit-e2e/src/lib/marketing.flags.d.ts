@@ -7,4 +7,4 @@ import type * as source_0 from "../flags/sources/visitor";
  * @key section-visitor
  * @defaultValue "unknown"
  */
-export declare const sectionVisitor: FlagOfSource<typeof source_0, string>;
+export declare const sectionVisitor: FlagOfSource<typeof source_0, string, "section-visitor">;

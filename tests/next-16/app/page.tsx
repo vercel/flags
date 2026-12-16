@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { checkoutLayout } from '../code.flags';
 import {
   cookieFlag,
   exampleFlag,
@@ -13,6 +14,7 @@ async function Home() {
   const cookie = await cookieFlag();
   const visitor = await visitorFlag({ input: { section: 'home' } });
   const section = await sectionVisitor({ input: { section: 'marketing' } });
+  const layout = await checkoutLayout();
   return (
     <div>
       <h1>Example App Router Flag Value: {example ? 'true' : 'false'}</h1>
@@ -20,6 +22,7 @@ async function Home() {
       <p>Cookie: {cookie}</p>
       <p>Visitor: {visitor}</p>
       <p>Section: {section}</p>
+      <p>Checkout layout: {layout}</p>
     </div>
   );
 }

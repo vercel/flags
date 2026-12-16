@@ -442,6 +442,50 @@ The format:
 
 The manifest has the flags of the flags files, with the file as the module of each declaration, e.g. `{ "module": "marketing.flags", "export": "showBanner" }`. A flags file and a flags module of the same name in one directory, e.g. `marketing.flags` and `marketing.flags.ts`, fail the build, because the import `./marketing.flags` would not be clear.
 
+### Flags which code decides
+
+A flag whose value the code of the application decides, e.g. "only for Vercel employees", also belongs in a flags file. Its source has a `TypedInMemoryProvider`, whose resolvers decide the flags of the file. So the flags file stays the one list of all flags, and the logic stays in TypeScript:
+
+```js
+// code.flags
+source code
+
+flag qaTester {
+  key: "qa-tester"
+  defaultValue: false
+}
+
+flag checkoutLayout {
+  key: "checkout-layout"
+  type: "string"
+  options: ["control", "express"]
+  defaultValue: "control"
+  additionalOptions: false
+}
+```
+
+```ts
+// flags/sources/code.ts
+import { type GetEvaluationContextParams, TypedInMemoryProvider } from 'flags';
+import type * as codeFlags from '../../code.flags';
+
+export const provider = new TypedInMemoryProvider<typeof codeFlags>({
+  'qa-tester': (context) => context.email?.endsWith('@vercel.com') ?? false,
+  'checkout-layout': 'express',
+});
+
+export function getEvaluationContext({ request }: GetEvaluationContextParams) {
+  return { email: request.cookies.get('email')?.value };
+}
+```
+
+- A resolver is the value of the flag, or a function of the evaluation context of the source which returns the value, also asynchronously.
+- With the type of the flags file, TypeScript requires a resolver for each flag of the file, by its key, checks the type of each value, e.g. `"control" | "express"` for a flag with `additionalOptions: false`, and types the evaluation context of each function. Use one flags file for the flags of a `TypedInMemoryProvider`.
+- When `getEvaluationContext` can return `undefined`, the provider gets `{}`, so each property of the context of a resolver is optional.
+- The source module and the declaration file of the flags file import the types of each other. This works: only the types are imported.
+- A flag without a resolver is `FLAG_NOT_FOUND`, and an error of a resolver is `GENERAL`: the flag returns its `defaultValue`. The SDK checks each value as for any provider, also `additionalOptions: false` and `schema`.
+- `decide` in `flag()` still works, but prefer a `TypedInMemoryProvider` with a flags file.
+
 ### Flags files in client code
 
 Client code can import a flags file, e.g. a client component which needs the key of a flag:

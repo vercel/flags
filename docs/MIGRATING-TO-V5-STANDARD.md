@@ -366,12 +366,14 @@ A flags file (`*.flags`) declares flags as data. The build plugins compile it in
 
 ### 4.1 Which flags to convert
 
-Convert a flag only if all of these are true:
+Convert a flag if all of these are true:
 
 - it has a source (phase 2);
-- it has no `decide`, no `identify`, no `adapter`;
-- it has no `origin` and no `config` (a flags file has no fields for them);
+- it has no `identify`, no `adapter`;
+- it has no `origin` and no `config` (a flags file has no fields for them). An `origin` which only contains the key of the flag can move to the source module: `export const origin = (key: string) => \`https://…/${key}\``;
 - its other fields are plain data: `key`, `description`, `defaultValue`, `options`.
+
+A flag with `decide` can be converted too: declare it in a flags file whose source has a `TypedInMemoryProvider`, and move the body of `decide` into a resolver of the provider (see 4.2b). Then the flags files list all flags.
 
 Leave the other flags in TypeScript. Both kinds can be used side by side.
 
@@ -407,6 +409,30 @@ Rules:
 - A `json` flag with a narrower TypeScript type (e.g. `flag<string[]>`, `flag<number | null>` or an object type) gets a `schema`, so that the declaration file has the same type, e.g. `schema: { type: "array", items: { type: "string" } }` or `schema: { type: ["number", "null"] }`. Use only `type`, `enum`, `const`, `items`, `properties`, `required`, `additionalProperties`, `anyOf` and `description`. The SDK checks each value with the schema: check that the values of the provider fit it, because a value which does not fit now returns the `defaultValue`.
 - Types of the values which the application exports next to its flags (e.g. `export type CheckoutLayout = 'control' | 'express'`) can become `type CheckoutLayout = FlagValue<typeof checkoutLayout>` with `FlagValue` of `flags`. A flags file exports only flags.
 - An option whose value is an object must be `{ value: … }`, e.g. `{ value: { color: "red" } }`. Other values can be options directly, e.g. `options: [null, 10, 20]` for a `json` flag.
+
+### 4.2b Flags with `decide`
+
+Put the flags whose value code decides into their own flags file, with their own source, e.g. `code.flags` with `source code`:
+
+```ts
+// flags/sources/code.ts
+import { type GetEvaluationContextParams, TypedInMemoryProvider } from 'flags';
+import type * as codeFlags from '../../code.flags';
+
+export const provider = new TypedInMemoryProvider<typeof codeFlags>({
+  // The body of the former decide, with the evaluation context
+  'qa-tester': (context) => context.email?.endsWith('@vercel.com') ?? false,
+});
+
+export function getEvaluationContext({ request }: GetEvaluationContextParams) {
+  return { email: request.cookies.get('email')?.value };
+}
+```
+
+- The resolvers are keyed by the key of the flag, not by its export name.
+- A resolver gets the evaluation context of the source, not `headers` and `cookies`. Move what `decide` read from the request into `getEvaluationContext`.
+- Run `npx flags typegen` after you write the flags file: the types of the resolvers come from its declaration file. A type error in the provider means a missing resolver, a wrong key or a wrong type of value.
+- Use one flags file for the flags of a `TypedInMemoryProvider`: TypeScript requires a resolver for each flag of the file.
 
 ### 4.3 Replace the declarations and the imports
 

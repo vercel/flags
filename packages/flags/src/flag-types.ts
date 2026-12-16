@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import type { EvaluationContext, OpenFeatureContext } from './provider-types';
 import type { GetEvaluationContextParams, Source } from './source';
 import type { FlagDeclaration, FlagOption, JsonValue } from './types';
 
@@ -180,16 +181,61 @@ export type FlagValue<F> = F extends { defaultValue?: infer V }
 /**
  * The flag of a source module with a type of values, as
  * `flag({ key, source })` gives it: with the evaluation context and the
- * input of the source. The declaration files of flags files use it.
+ * input of the source. The declaration files of flags files use it, with
+ * the key of each flag as a literal type.
  *
  * @example
  * ```ts
  * import type * as shop from './flags/sources/shop';
  *
- * export declare const showBanner: FlagOfSource<typeof shop, boolean>;
+ * export declare const showBanner: FlagOfSource<typeof shop, boolean, "show-banner">;
  * ```
  */
-export type FlagOfSource<S, ValueType extends JsonValue> = S extends {
+export type FlagOfSource<
+  S,
+  ValueType extends JsonValue,
+  Key extends string = string,
+> = string extends Key
+  ? FlagOfSourceModule<S, ValueType>
+  : FlagOfSourceModule<S, ValueType> & {
+      /**
+       * The key of the flag, as a literal type, e.g. for the resolvers of
+       * TypedInMemoryProvider
+       */
+      readonly key: Key;
+      /** Only a type, for the resolvers of TypedInMemoryProvider */
+      readonly [providerContext]?: ProviderContextOf<S>;
+    };
+
+/**
+ * The key of a property which only exists in types: the evaluation context
+ * which the provider of the source of a flag receives. `TypedInMemoryProvider`
+ * types the context of its resolvers with it.
+ *
+ * @internal
+ */
+export declare const providerContext: unique symbol;
+
+/**
+ * The evaluation context which the provider of a source module receives:
+ * the result of `getEvaluationContext` without `undefined` values. When
+ * `getEvaluationContext` can return `undefined`, the provider gets `{}`, so
+ * each property is optional.
+ */
+type ProviderContextOf<S> = S extends {
+  readonly getEvaluationContext: (...args: any[]) => infer Result;
+}
+  ? ProviderContextOfResult<Awaited<Result>>
+  : EvaluationContext;
+
+/** @internal */
+export type ProviderContextOfResult<C> = unknown extends C
+  ? EvaluationContext
+  : undefined extends C
+    ? Partial<OpenFeatureContext<Exclude<C, undefined>>>
+    : OpenFeatureContext<C>;
+
+type FlagOfSourceModule<S, ValueType extends JsonValue> = S extends {
   readonly getEvaluationContext: (...args: any[]) => infer Result;
 }
   ? Flag<
