@@ -2,8 +2,9 @@ import { getVercelOidcToken } from '@vercel/oidc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Authentication,
-  getEnvironmentFromOidcToken,
+  getEnvironment,
   OidcTokenError,
+  parseOidcTokenPayload,
 } from './auth';
 
 vi.mock('@vercel/oidc', () => ({ getVercelOidcToken: vi.fn() }));
@@ -49,7 +50,7 @@ function oidcToken(claims: Record<string, unknown>): string {
   return `${encode({ alg: 'none' })}.${encode(claims)}.signature`;
 }
 
-describe('getEnvironmentFromOidcToken', () => {
+describe('getEnvironment', () => {
   it.each([
     ['production', 'production'],
     ['preview', 'preview'],
@@ -58,8 +59,10 @@ describe('getEnvironmentFromOidcToken', () => {
     ['Production', 'preview'],
   ])('maps the claim %s to %s', (claim, expected) => {
     expect(
-      getEnvironmentFromOidcToken(
-        oidcToken({ project_id: 'prj_1', environment: claim }),
+      getEnvironment(
+        parseOidcTokenPayload(
+          oidcToken({ project_id: 'prj_1', environment: claim }),
+        ),
       ),
     ).toBe(expected);
   });
@@ -71,8 +74,10 @@ describe('getEnvironmentFromOidcToken', () => {
     null,
   ])('returns undefined for the claim %s', (claim) => {
     expect(
-      getEnvironmentFromOidcToken(
-        oidcToken({ project_id: 'prj_1', environment: claim }),
+      getEnvironment(
+        parseOidcTokenPayload(
+          oidcToken({ project_id: 'prj_1', environment: claim }),
+        ),
       ),
     ).toBeUndefined();
   });
