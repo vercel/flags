@@ -4,6 +4,8 @@ import {
   decryptFlagValues,
   encryptOverrides,
   flag,
+  precompute,
+  serialize,
 } from 'flags';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as svelteKit from '$app/server';
@@ -55,6 +57,22 @@ afterEach(() => {
 });
 
 describe('createHandle', () => {
+  it('uses the hook secret for precomputation unless the caller supplies one', async () => {
+    const other = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    vi.stubEnv('FLAGS_SECRET', other);
+    const group = [summerSale] as const;
+    const hookCode = await serialize(group, [true], secret);
+    const otherCode = await serialize(group, [false]);
+
+    await render('https://shop.example/', async () => {
+      await expect(summerSale(hookCode, group)).resolves.toBe(true);
+      await expect(summerSale(otherCode, group)).rejects.toThrow();
+      await expect(summerSale(otherCode, group, other)).resolves.toBe(false);
+      const code = await precompute(group);
+      await expect(summerSale(code, group, secret)).resolves.toBe(true);
+    });
+  });
+
   it('puts the values of the flags of the page into the HTML', async () => {
     const response = await render('https://shop.example/', async () => {
       await summerSale();

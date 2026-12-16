@@ -1,4 +1,5 @@
 import { base64url } from 'jose';
+import { runtime } from '../runtime';
 import { isOnVercel, isVercelDevelopment, readEnv } from './vercel-platform';
 
 // Binds the derived key to precompute, so that it is not the key of another
@@ -96,7 +97,10 @@ export async function precomputeSecretOrThrow(
 ): Promise<string> {
   // A secret of the user always wins, so build and runtime agree
   const userSecret =
-    secret || readEnv('FLAGS_SECRET') || readEnv('FLAGS_PRECOMPUTE_SECRET');
+    secret ||
+    runtime.precomputeSecret ||
+    readEnv('FLAGS_SECRET') ||
+    readEnv('FLAGS_PRECOMPUTE_SECRET');
   if (userSecret) return userSecret;
 
   // On Vercel: the key of the project or deployment, same for build and runtime
