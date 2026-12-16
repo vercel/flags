@@ -39,7 +39,7 @@ export class RequestScope {
   readonly #contexts = new Map<object, Map<string, Promise<unknown>>>();
 
   /**
-   * The secret for the overrides of this request, e.g. of
+   * The secret for overrides and precomputation, e.g. of
    * `createHandle({ secret })` of SvelteKit. It comes before `FLAGS_SECRET`.
    * Without it, the SDK reads `FLAGS_SECRET`. A state never changes its
    * secret: each secret of a request has its own state, so that no value of
@@ -49,6 +49,10 @@ export class RequestScope {
    * e.g. `console.log(scope)` or `JSON.stringify(scope)`.
    */
   readonly #secret: string | undefined;
+
+  get precomputeSecret(): string | undefined {
+    return this.#secret;
+  }
 
   constructor(key: object, request: FlagsRequest, secret?: string) {
     this.key = key;
@@ -139,7 +143,7 @@ function readOverrides(
  */
 export interface OnInvokeOptions {
   /**
-   * The secret of the application for the override cookies of this request,
+   * The secret for overrides and precomputation of this request,
    * e.g. the `secret` of `createHandle` of SvelteKit. It comes before
    * `FLAGS_SECRET`: a cookie for another key is not accepted.
    */
@@ -164,6 +168,12 @@ export interface OnInvokeOptions {
  */
 class RuntimeImpl {
   readonly #storage = new AsyncLocalStorage<RequestScope>();
+
+  /** Read only the active hook. Static precomputation needs no request. */
+  get precomputeSecret(): string | undefined {
+    return this.#storage.getStore()?.precomputeSecret;
+  }
+
   /**
    * The state of each request, by its headers, and then by the secret for
    * its overrides ('' for FLAGS_SECRET).
