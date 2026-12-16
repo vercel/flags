@@ -19,7 +19,7 @@ function project(files: Record<string, string>) {
   return dir;
 }
 
-function run(projectDir: string, file: string) {
+function run(projectDir: string, file: string, target?: 'server' | 'browser') {
   const dependencies: string[] = [];
   const contextDependencies: string[] = [];
   const warnings: Error[] = [];
@@ -27,7 +27,7 @@ function run(projectDir: string, file: string) {
   const code = flagsFileLoader.call(
     {
       resourcePath,
-      getOptions: () => ({ projectDir }),
+      getOptions: () => ({ projectDir, target }),
       addDependency: (path: string) => dependencies.push(path),
       addContextDependency: (path: string) => contextDependencies.push(path),
       emitWarning: (warning: Error) => warnings.push(warning),
@@ -65,6 +65,23 @@ describe('flagsFileLoader', () => {
     expect(readFileSync(join(dir, 'app/shop.flags.d.ts'), 'utf8')).toContain(
       'export declare const banner: FlagOfSource<typeof source_0, boolean>;',
     );
+  });
+
+  it('compiles stubs without imports for the browser', () => {
+    const dir = project({
+      'flags/sources/shop.ts':
+        'export const provider = { metadata: { name: "test" }, resolveBooleanEvaluation: () => ({ value: true }) };',
+      'app/shop.flags': 'source shop\n\nflag banner\n',
+    });
+
+    const { code, dependencies } = run(dir, 'app/shop.flags', 'browser');
+
+    expect(code).not.toContain('import');
+    expect(code).toContain(
+      'export const banner = /* @__PURE__ */ stub("banner");',
+    );
+    // A change of the source module can change the errors of the file
+    expect(dependencies).toEqual([join(dir, 'flags/sources/shop.ts')]);
   });
 
   it('throws the errors of the file', () => {

@@ -70,6 +70,7 @@ describe('flags()', () => {
       { addWatchFile, warn: vi.fn() },
       readFileSync(fileName, 'utf8'),
       `${fileName}?v=1`,
+      { ssr: true },
     ) as { code: string };
 
     expect(result.code).toContain(
@@ -83,6 +84,28 @@ describe('flags()', () => {
     expect(
       hook(plugin, 'transform').call({}, 'export {};', join(root, 'a.ts')),
     ).toBeNull();
+  });
+
+  it('compiles a flags file into stubs without imports for the browser', () => {
+    const root = project({
+      'src/flags/sources/shop.ts':
+        'export const provider = { metadata: { name: "test" }, resolveBooleanEvaluation: () => ({ value: true }) };',
+      'src/lib/shop.flags': 'source shop\n\nflag banner\n',
+    });
+    const plugin = flags();
+    hook(plugin, 'configResolved')({ root, command: 'serve' });
+    const fileName = join(root, 'src/lib/shop.flags');
+
+    const result = hook(plugin, 'transform').call(
+      { addWatchFile: vi.fn(), warn: vi.fn() },
+      readFileSync(fileName, 'utf8'),
+      fileName,
+    ) as { code: string };
+
+    expect(result.code).not.toContain('import');
+    expect(result.code).toContain(
+      'export const banner = /* @__PURE__ */ stub("banner");',
+    );
   });
 
   it('writes the declaration files of the flags files in the server build', () => {

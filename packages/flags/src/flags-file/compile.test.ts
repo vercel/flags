@@ -166,6 +166,61 @@ export declare const limit: FlagOfSource<typeof source_0, Json>;
 `);
   });
 
+  it('compiles a flags file into stubs without imports for the browser', async () => {
+    const dir = project({
+      'flags/sources/shop.ts': SHOP_SOURCE,
+      'src/flags/sources/plain.ts': PLAIN_SOURCE,
+    });
+
+    const result = compileFlagsFile(SHOP_FLAGS, {
+      fileName: join(dir, 'app/shop.flags'),
+      projectDir: dir,
+      target: 'browser',
+    });
+
+    // Only the keys: no other data of the flags, no comments, no file name,
+    // and no import of the sources or of the SDK
+    expect(result.code).toBe(`// Compiled by the Flags SDK for the browser
+function stub(key) {
+  const stub = () => {
+    throw new Error('flags: The flag "' + key + '" can not be evaluated in the browser. Evaluate it on the server, e.g. in a Server Component, and pass its value to the client. In the browser, a flag has only its key.');
+  };
+  stub.key = key;
+  return stub;
+}
+
+export const showBanner = /* @__PURE__ */ stub("show-banner");
+export const heroText = /* @__PURE__ */ stub("heroText");
+export const theme = /* @__PURE__ */ stub("theme");
+export const limit = /* @__PURE__ */ stub("limit");
+`);
+
+    const file = join(dir, 'shop.browser.mjs');
+    writeFileSync(file, result.code);
+    const module = await import(file);
+    expect(module.showBanner.key).toBe('show-banner');
+    expect(Object.keys(module.showBanner)).toEqual(['key']);
+    expect(() => module.showBanner()).toThrow(
+      'flags: The flag "show-banner" can not be evaluated in the browser.',
+    );
+  });
+
+  it('gives the stub of the browser a free name', () => {
+    const text = 'source shop\n\nflag stub\n';
+    const dir = project({ 'flags/sources/shop.ts': SHOP_SOURCE });
+
+    const { code } = compileFlagsFile(text, {
+      fileName: join(dir, 'shop.flags'),
+      projectDir: dir,
+      target: 'browser',
+    });
+
+    expect(code).toContain('function _stub(key) {');
+    expect(code).toContain(
+      'export const stub = /* @__PURE__ */ _stub("stub");',
+    );
+  });
+
   it('compiles a flags file into a CommonJS module like the ES module', () => {
     const text =
       'source shop\n\nflag zeta\n\nflag alpha {\n  description: "A"\n}\n\nflag Beta\n';
