@@ -613,6 +613,71 @@ flag notBoolean {
     ]);
   });
 
+  it('reads the schema of a json flag, and checks it and the values', () => {
+    const document = parseFlagsFile(`source self
+
+flag teamIds {
+  type: "json"
+  schema: { type: "array", items: { type: "string" } }
+  defaultValue: ["vercelians"]
+}
+
+flag notJson {
+  type: "string"
+  schema: { type: "string" }
+}
+
+flag unknownKeyword {
+  type: "json"
+  schema: { type: "string", pattern: "^a" }
+}
+
+flag wrongDefault {
+  type: "json"
+  schema: { enum: ["base", null] }
+  defaultValue: "premium"
+  options: ["base", 1]
+}
+`);
+    expect(document.flags.map(flagOptionsOf)).toEqual([
+      {
+        key: 'teamIds',
+        source: 'self',
+        type: 'json',
+        schema: { type: 'array', items: { type: 'string' } },
+        defaultValue: ['vercelians'],
+      },
+    ]);
+    expect(
+      document.diagnostics.map(({ message, code }) => ({ message, code })),
+    ).toEqual([
+      {
+        message:
+          'The flag "notJson" has a schema, so its type must be "json": a schema is for objects, arrays, null and values of different types. Set type: "json".',
+        code: DiagnosticCode.InvalidSchema,
+      },
+      {
+        message:
+          'The schema has the keyword "pattern", which the Flags SDK does not support. Use "type", "enum", "const", "items", "properties", "required", "additionalProperties", "anyOf", "description".',
+        code: DiagnosticCode.InvalidSchema,
+      },
+      {
+        message:
+          '"defaultValue" of "wrongDefault" does not fit its schema: the value must be one of ["base",null], but it is "premium".',
+        code: DiagnosticCode.InvalidSchema,
+      },
+      {
+        message:
+          'An option of "wrongDefault" does not fit its schema: the value must be one of ["base",null], but it is 1.',
+        code: DiagnosticCode.InvalidSchema,
+      },
+      {
+        message: '"defaultValue" is not one of the options of "wrongDefault".',
+        code: DiagnosticCode.DefaultNotInOptions,
+      },
+    ]);
+  });
+
   it('compares objects as options with keys in any order', () => {
     const document = parseFlagsFile(
       'source self\nflag theme {\n  type: "json"\n  options: [{ value: { a: 1, b: 2 } }]\n  defaultValue: { b: 2, a: 1 }\n}\n',

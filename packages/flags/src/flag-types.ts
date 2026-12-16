@@ -83,6 +83,10 @@ type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
     EntitiesType
   >['additionalOptions'];
   /**
+   * The schema of the values of a `json` flag, if it has one.
+   */
+  schema?: FlagDeclaration<ValueType, EntitiesType>['schema'];
+  /**
    * Flag-level configuration (e.g. `reportValue`).
    */
   config?: FlagDeclaration<ValueType, EntitiesType>['config'];

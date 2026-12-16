@@ -32,6 +32,7 @@ export {
 export { signOverrides } from './lib/flag-overrides-platform';
 export type { FlagType, Json } from './lib/flag-type';
 export type { FrameworkBinding, FrameworkRequest } from './lib/framework';
+export type { JsonSchema, JsonSchemaType } from './lib/json-schema';
 export { setLoggerProvider } from './lib/logging';
 export { mergeProviderData } from './lib/merge-provider-data';
 export { reportValue } from './lib/report-value';
