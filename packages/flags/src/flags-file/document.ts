@@ -19,6 +19,7 @@ import {
   isPlainObject,
   typeOfValue,
 } from '../lib/flag-type';
+import { canonicalJson } from '../lib/json-equal';
 import {
   FlagsSyntaxError,
   type ObjectEntry,
@@ -63,6 +64,8 @@ export const DiagnosticCode = {
   DefaultNotInOptions: 8,
   /** A flag without a source, in a file without `source` */
   NoSource: 9,
+  /** A flag with `additionalOptions: false` without options */
+  OptionsRequired: 11,
 } as const;
 
 export interface FlagsFileOption {
@@ -100,6 +103,11 @@ export interface FlagsFileFlag {
   readonly description?: string;
   readonly defaultValue?: unknown;
   readonly options?: readonly FlagsFileOption[];
+  /**
+   * `false` if the value is always one of the options: the type of the flag
+   * is the union of their values, and the SDK checks each value.
+   */
+  readonly additionalOptions?: false;
 }
 
 export interface FlagsFileDocument {
@@ -121,6 +129,7 @@ const FLAG_FIELDS = [
   'type',
   'defaultValue',
   'options',
+  'additionalOptions',
 ];
 const OPTION_FIELDS = ['value', 'label'];
 // As for the names of the source modules, flags/sources/<name>.ts
@@ -440,6 +449,37 @@ class Analyzer {
       valid = false;
     }
 
+    // additionalOptions: false, as additionalProperties: false of JSON Schema
+    let onlyOptions = false;
+    const additionalOptionsField = fields.get('additionalOptions');
+    if (additionalOptionsField) {
+      if (additionalOptionsField.value.kind === 'boolean') {
+        onlyOptions = !additionalOptionsField.value.value;
+      } else {
+        valid = false;
+        this.report(
+          DiagnosticCode.InvalidValue,
+          '"additionalOptions" must be true or false.',
+          additionalOptionsField.value.span,
+        );
+      }
+    }
+    if (onlyOptions && optionsField && options?.length === 0) {
+      valid = false;
+      this.report(
+        DiagnosticCode.OptionsRequired,
+        `The flag "${key}" has additionalOptions: false, so "options" must not be empty: its value is always one of them.`,
+        optionsField.value.span,
+      );
+    } else if (onlyOptions && !optionsField && additionalOptionsField) {
+      valid = false;
+      this.report(
+        DiagnosticCode.OptionsRequired,
+        `The flag "${key}" has additionalOptions: false, so it needs "options": its value is always one of them.`,
+        additionalOptionsField.keySpan,
+      );
+    }
+
     if (!source && !defaultSource) {
       valid = false;
       this.report(
@@ -492,7 +532,7 @@ class Analyzer {
         );
         continue;
       }
-      const id = JSON.stringify(option.value);
+      const id = canonicalJson(option.value);
       if (seen.has(id)) {
         valid = false;
         this.report(
@@ -507,16 +547,25 @@ class Analyzer {
       defaultValue &&
       options &&
       options.length > 0 &&
-      // Objects and arrays are not compared: their JSON can differ in order
-      (typeof defaultValue.value !== 'object' || defaultValue.value === null) &&
-      !seen.has(JSON.stringify(defaultValue.value))
+      !seen.has(canonicalJson(defaultValue.value))
     ) {
-      this.report(
-        DiagnosticCode.DefaultNotInOptions,
-        `"defaultValue" is not one of the options of "${key}".`,
-        defaultValue.span,
-        'warning',
-      );
+      // With additionalOptions: false, the type would not allow the
+      // defaultValue
+      if (onlyOptions) {
+        valid = false;
+        this.report(
+          DiagnosticCode.DefaultNotInOptions,
+          `The flag "${key}" has additionalOptions: false, so "defaultValue" must be one of its options.`,
+          defaultValue.span,
+        );
+      } else {
+        this.report(
+          DiagnosticCode.DefaultNotInOptions,
+          `"defaultValue" is not one of the options of "${key}".`,
+          defaultValue.span,
+          'warning',
+        );
+      }
     }
 
     if (!valid) {
@@ -534,6 +583,7 @@ class Analyzer {
       ...(description !== undefined ? { description } : {}),
       ...(defaultValue ? { defaultValue: defaultValue.value } : {}),
       ...(options ? { options: options.map(({ option }) => option) } : {}),
+      ...(onlyOptions ? { additionalOptions: false as const } : {}),
     };
   }
 }
@@ -659,6 +709,7 @@ export function flagOptionsOf(flag: FlagsFileFlag): Record<string, unknown> {
     source: flag.source,
     type: flag.type,
     ...(flag.options ? { options: flag.options } : {}),
+    ...(flag.additionalOptions === false ? { additionalOptions: false } : {}),
     ...(flag.description !== undefined
       ? { description: flag.description }
       : {}),

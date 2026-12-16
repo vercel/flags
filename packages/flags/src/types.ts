@@ -156,9 +156,15 @@ export type ResolvedFlagDeclaration<ValueType, EntitiesType> = Pick<
   | 'options'
   | 'config'
   | 'type'
+  | 'additionalOptions'
 > & {
   decide?: Decide<ValueType, EntitiesType>;
   source: Source<EntitiesType, any>;
+  /**
+   * Checks a value of the flag: `undefined` if it is valid, else the
+   * message of the problem, e.g. for a flag with `additionalOptions: false`.
+   */
+  validate?: (value: unknown) => string | undefined;
 };
 
 /**
@@ -201,6 +207,17 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
    * @example `["EUR", "USD"]`
    */
   options?: GenerousOption<ValueType>[];
+  /**
+   * Whether the flag can have values which are not in its `options`: `true`
+   * without it. With `false`, as `additionalProperties: false` in JSON
+   * Schema, the value of the flag is always one of its `options`. A value of
+   * the provider, of `decide` or of an override which is not an option is a
+   * type mismatch: the flag returns its `defaultValue`, and ignores the
+   * override. `options` must not be empty, and `defaultValue` must be one of
+   * them. In flags files, the type of the flag is then the union of the
+   * values of its options, e.g. `"control" | "express"`.
+   */
+  additionalOptions?: boolean;
   /**
    * Configuration options that can be passed to the flag.
    */

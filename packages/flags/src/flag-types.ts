@@ -76,6 +76,13 @@ type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
    */
   source: Source<EntitiesType, InputType>;
   /**
+   * `false` if the value of the flag is always one of its options.
+   */
+  additionalOptions?: FlagDeclaration<
+    ValueType,
+    EntitiesType
+  >['additionalOptions'];
+  /**
    * Flag-level configuration (e.g. `reportValue`).
    */
   config?: FlagDeclaration<ValueType, EntitiesType>['config'];
@@ -147,6 +154,24 @@ export type Flag<
  * Any flag, whatever its value, entities and input.
  */
 export type AnyFlag = Flag<any, any, any>;
+
+/**
+ * The type of the value of a flag, e.g. for a flag of a flags file with
+ * `additionalOptions: false`. So code needs no own type for the values of a
+ * flag.
+ *
+ * @example
+ * ```ts
+ * import type { FlagValue } from 'flags';
+ * import type { checkoutLayout } from './checkout.flags';
+ *
+ * type CheckoutLayout = FlagValue<typeof checkoutLayout>;
+ * // "control" | "express"
+ * ```
+ */
+export type FlagValue<F> = F extends { defaultValue?: infer V }
+  ? Exclude<V, undefined>
+  : never;
 
 /**
  * The flag of a source module with a type of values, as

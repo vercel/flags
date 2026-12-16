@@ -521,6 +521,105 @@ source "late"
     ]);
   });
 
+  it('reads flags with additionalOptions: false, and checks their options and defaultValue', () => {
+    const document = parseFlagsFile(`source self
+
+flag phase {
+  type: "string"
+  options: ["alpha", "beta"]
+  defaultValue: "alpha"
+  additionalOptions: false
+}
+
+flag tier {
+  type: "json"
+  options: [null, { value: { name: "pro" } }]
+  defaultValue: { name: "pro" }
+  additionalOptions: false
+}
+
+flag noOptions {
+  type: "string"
+  additionalOptions: false
+}
+
+flag empty {
+  type: "string"
+  options: []
+  additionalOptions: false
+}
+
+flag outside {
+  type: "string"
+  options: ["a"]
+  defaultValue: "b"
+  additionalOptions: false
+}
+
+flag notBoolean {
+  type: "string"
+  options: ["a"]
+  additionalOptions: "no"
+}
+`);
+    expect(document.flags.map(flagOptionsOf)).toEqual([
+      {
+        key: 'phase',
+        source: 'self',
+        type: 'string',
+        options: [{ value: 'alpha' }, { value: 'beta' }],
+        additionalOptions: false,
+        defaultValue: 'alpha',
+      },
+      {
+        key: 'tier',
+        source: 'self',
+        type: 'json',
+        options: [{ value: null }, { value: { name: 'pro' } }],
+        additionalOptions: false,
+        defaultValue: { name: 'pro' },
+      },
+    ]);
+    expect(
+      document.diagnostics.map(({ severity, message, code }) => ({
+        severity,
+        message,
+        code,
+      })),
+    ).toEqual([
+      {
+        severity: 'error',
+        message:
+          'The flag "noOptions" has additionalOptions: false, so it needs "options": its value is always one of them.',
+        code: DiagnosticCode.OptionsRequired,
+      },
+      {
+        severity: 'error',
+        message:
+          'The flag "empty" has additionalOptions: false, so "options" must not be empty: its value is always one of them.',
+        code: DiagnosticCode.OptionsRequired,
+      },
+      {
+        severity: 'error',
+        message:
+          'The flag "outside" has additionalOptions: false, so "defaultValue" must be one of its options.',
+        code: DiagnosticCode.DefaultNotInOptions,
+      },
+      {
+        severity: 'error',
+        message: '"additionalOptions" must be true or false.',
+        code: DiagnosticCode.InvalidValue,
+      },
+    ]);
+  });
+
+  it('compares objects as options with keys in any order', () => {
+    const document = parseFlagsFile(
+      'source self\nflag theme {\n  type: "json"\n  options: [{ value: { a: 1, b: 2 } }]\n  defaultValue: { b: 2, a: 1 }\n}\n',
+    );
+    expect(document.diagnostics).toEqual([]);
+  });
+
   it('gives a syntax error a position', () => {
     const text = 'flag a {\n  defaultValue: tru,\n}\n';
     const [diagnostic] = parseFlagsFile(text).diagnostics;
