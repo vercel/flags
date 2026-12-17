@@ -29,6 +29,7 @@ export type FlagRequest = PagesRouterRequest | Request;
  * The options of a call of a flag, e.g. `flag({ input: { slug } })`.
  */
 export interface FlagCallOptions<InputType> {
+  evaluationContext?: unknown;
   /**
    * The input for `getEvaluationContext` of the source of the flag.
    */
@@ -47,8 +48,16 @@ export type FlagDetails<T> = ResolutionDetails<T> & {
   flagMetadata: NonNullable<ResolutionDetails<T>['flagMetadata']>;
 };
 
-export type FlagDetailsOptions<I> = FlagCallOptions<I> &
-  (undefined extends I ? unknown : { input: I });
+export type FlagDetailsOptions<I, E = unknown> = Omit<
+  FlagCallOptions<I>,
+  'input' | 'evaluationContext'
+> &
+  (
+    | ({ evaluationContext?: never } & (undefined extends I
+        ? { input?: I }
+        : { input: I }))
+    | { evaluationContext: E; input?: never }
+  );
 
 /**
  * Metadata on a feature flag function
@@ -61,8 +70,8 @@ type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
   /** Evaluate on the server and return the value and its resolution details. */
   details(
     ...args: undefined extends InputType
-      ? [options?: FlagDetailsOptions<InputType> | FlagRequest]
-      : [options: FlagDetailsOptions<InputType>]
+      ? [options?: FlagDetailsOptions<InputType, EntitiesType> | FlagRequest]
+      : [options: FlagDetailsOptions<InputType, EntitiesType>]
   ): Promise<FlagDetails<ValueType>>;
   /**
    * An optional defaultValue which will be used when the flag's `decide` function returns undefined or throws an error. Catches async errors too.
@@ -115,7 +124,7 @@ type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
 
 export type AppRouterFlag<ValueType, EntitiesType, InputType = undefined> = {
   (): Promise<ValueType>;
-  (options: FlagCallOptions<InputType>): Promise<ValueType>;
+  (options: FlagDetailsOptions<InputType, EntitiesType>): Promise<ValueType>;
 } & FlagMeta<ValueType, EntitiesType, InputType>;
 
 export type PagesRouterFlag<ValueType, EntitiesType, InputType = undefined> = {
@@ -137,7 +146,7 @@ export type PrecomputedFlag<ValueType, EntitiesType, InputType = undefined> = {
  * `flag({ input: { slug } })`. It can not be precomputed.
  */
 export type FlagWithInput<ValueType, EntitiesType, InputType> = ((
-  options: FlagCallOptions<InputType> & { input: InputType },
+  options: FlagDetailsOptions<InputType, EntitiesType>,
 ) => Promise<ValueType>) &
   FlagMeta<ValueType, EntitiesType, InputType>;
 
