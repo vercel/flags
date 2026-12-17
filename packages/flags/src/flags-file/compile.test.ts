@@ -973,7 +973,9 @@ it('runs a local resolver with the selected context', async () => {
     'flags/contexts/team.ts': '',
   });
   const { code } = compileFlagsFile(
-    `flag banner {resolver:"banner", context:"team"}`,
+    `context team
+flag banner {resolver:"banner", key:"banner-key"}
+flag other {resolver:"banner"}`,
     {
       projectDir,
       fileName: join(projectDir, 'test.flags'),
@@ -990,16 +992,21 @@ it('runs a local resolver with the selected context', async () => {
       return { getEvaluationContext: () => ({ enabled: true }) };
     }
     return {
-      resolve: ({ entities }: { entities: { enabled: boolean } }) =>
-        entities.enabled,
+      resolve: ({
+        key,
+        entities,
+      }: {
+        key: string;
+        entities: { enabled: boolean };
+      }) => entities.enabled && key === 'banner-key',
     };
   };
   new Function('exports', 'require', code)(exports, load);
   expect(
     await runtime.onInvoke(new Request('https://example.com'), () =>
-      exports.banner!(),
+      Promise.all([exports.banner!(), exports.other!()]),
     ),
-  ).toBe(true);
+  ).toEqual([true, false]);
 });
 it('reads provider details on demand and returns the public value', async () => {
   const projectDir = project({
