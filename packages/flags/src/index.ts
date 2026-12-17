@@ -12,6 +12,8 @@ export type {
   AppRouterFlag,
   Flag,
   FlagCallOptions,
+  FlagDetails,
+  FlagDetailsOptions,
   FlagOfSource,
   FlagRequest,
   FlagValue,

@@ -129,6 +129,42 @@ import { evaluate } from 'flags';
 const [banner, checkout] = await evaluate([showBanner, newCheckout]);
 ```
 
+### Read evaluation details
+
+Call `.details()` on a server flag to get its value and OpenFeature details.
+This works for TypeScript flags and flags imported from `.flags` files.
+
+```ts
+const result = await banner.details();
+if (result.flagMetadata['vercel.assignmentReason'] === 'experiment') {
+  return result.value;
+}
+return null;
+```
+
+The result includes `flagKey`, `value`, `flagMetadata` and, when available,
+`reason`, `variant`, `errorCode` and `errorMessage`. Both call forms pass `providerOptions`
+to the provider unchanged. The Vercel provider includes the assignment reason
+in `flagMetadata` whenever the result includes an experiment. A custom `decide` supplies only a value.
+Errors return the default with reason `ERROR`, or throw if the flag has no default.
+
+Use the same request and input as a normal call. A Toolbar override returns
+reason `OVERRIDE`. Pass `ignoreOverrides: true` to skip SDK overrides for one call.
+
+```ts
+await banner({ ignoreOverrides: true });
+await banner.details({ ignoreOverrides: true });
+await evaluate([banner, layout], { ignoreOverrides: true });
+```
+
+This leaves the displayed value alone. It
+does not disable the provider's own targeting rules or exposure logging.
+
+Call `.details()` first if you need both the value and the details. A normal
+read can reuse that value. A value-only read discards metadata, so
+a later detailed read can evaluate the provider again. Reads that skip
+overrides have a separate request cache. Precomputed codes contain values only.
+
 ### Passing the request
 
 Where the framework gives no current request, pass it yourself. This works without a build plugin:

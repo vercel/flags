@@ -80,11 +80,12 @@ export function flag<
     validate: validatorOf(definition),
   };
 
-  // The decide function of the flag, or else the provider of the source
-  const decide: Decide<ValueType, EntitiesType> =
-    definition.decide ??
-    providerDecide<ValueType, EntitiesType>(source, definition);
-  const run = getRun<ValueType, EntitiesType>(resolvedDefinition, decide);
+  const { run, details } = getRun<ValueType, EntitiesType>(
+    resolvedDefinition,
+    (capture) =>
+      definition.decide ??
+      providerDecide<ValueType, EntitiesType>(source, definition, capture),
+  );
   const origin = getOrigin(resolvedDefinition);
   const options = normalizeOptions<ValueType>(definition.options);
 
@@ -141,8 +142,9 @@ export function flag<
 
         // the options of the call, e.g. flag({ input })
         if (args[0] && typeof args[0] === 'object') {
-          const { input, request } = args[0] as FlagCallOptions<InputType>;
-          return run({ request, input });
+          const { input, request, ignoreOverrides } =
+            args[0] as FlagCallOptions<InputType>;
+          return run({ request, input, ignoreOverrides });
         }
 
         // the flag is being used in app router
@@ -164,6 +166,7 @@ export function flag<
     },
   ) as Flag<ValueType, EntitiesType, InputType>;
 
+  api.details = details;
   api.key = definition.key;
   api.defaultValue = definition.defaultValue;
   api.origin = origin;
@@ -365,10 +368,14 @@ function providerDecide<ValueType, EntitiesType>(
     defaultValue?: unknown;
     providerOptions?: Readonly<Record<string, unknown>>;
   },
+  capture?: (
+    details: import('./provider-types').ResolutionDetails<unknown>,
+  ) => void,
 ): Decide<ValueType, EntitiesType> {
   const type = sourceFlagTypeOf(definition);
   return ({ entities }) =>
     resolveWithProvider({
+      capture,
       provider: source.provider,
       providerOptions: definition.providerOptions,
       flagKey: definition.key,

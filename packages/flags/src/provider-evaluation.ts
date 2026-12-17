@@ -143,6 +143,7 @@ export function initializeProvider(
  * @internal
  */
 export async function resolveWithProvider(options: {
+  readonly capture?: (details: ResolutionDetails<unknown>) => void;
   readonly provider: Provider;
   readonly providerOptions?: Readonly<Record<string, unknown>>;
   readonly flagKey: string;
@@ -173,15 +174,14 @@ export async function resolveWithProvider(options: {
     options.defaultValue === undefined
       ? PLACEHOLDERS[type]
       : options.defaultValue;
+  const { providerOptions } = options;
   const details = await method.call(
     provider,
     flagKey,
     defaultValue,
     context,
     logger,
-    ...(options.providerOptions
-      ? ([options.providerOptions] as const)
-      : ([] as const)),
+    ...(providerOptions ? ([providerOptions] as const) : ([] as const)),
   );
   if (details.errorCode) {
     throw new FlagEvaluationError(
@@ -197,5 +197,6 @@ export async function resolveWithProvider(options: {
       `The provider returned ${JSON.stringify(details.value)}, but the flag has the type ${type}.`,
     );
   }
+  options.capture?.(details);
   return details.value;
 }

@@ -2,6 +2,8 @@ import { FlagEvaluationError } from './errors';
 import type {
   AnyFlag,
   FlagCallOptions,
+  FlagDetails,
+  FlagDetailsOptions,
   FlagRequest,
   FlagWithInput,
 } from './flag-types';
@@ -13,8 +15,8 @@ import {
   initializeProvider,
   toOpenFeatureContext,
 } from './provider-evaluation';
-import type { Provider } from './provider-types';
-import { type RequestScope, runtime } from './runtime';
+import type { Provider, ResolutionDetails } from './provider-types';
+import { RequestScope, runtime } from './runtime';
 import { type AnySource, evaluationContextOf, type Source } from './source';
 import type { Decide, ResolvedFlagDeclaration } from './types';
 
@@ -175,12 +177,14 @@ async function applyResult<ValueType>(args: {
   entitiesKey: string;
   entities?: unknown;
   overrides: Record<string, unknown> | null;
+  ignoreOverrides?: boolean;
+  capture?: (result: Partial<ResolutionDetails<unknown>>) => void;
   produce: () => ValueType | PromiseLike<ValueType>;
 }): Promise<ValueType> {
   const { definition, scope, entitiesKey, entities, overrides, produce } = args;
 
   const cachedValue = scope.value(definition.key, entitiesKey);
-  if (cachedValue !== undefined) {
+  if (cachedValue !== undefined && !args.capture) {
     setSpanAttribute('method', 'cached');
     return (await cachedValue) as ValueType;
   }
@@ -196,6 +200,10 @@ async function applyResult<ValueType>(args: {
   }
 
   if (hasOverride(overrides, definition.key) && !overrideProblem) {
+    args.capture?.({ reason: 'OVERRIDE' });
+    if (cachedValue !== undefined) {
+      return (await cachedValue) as ValueType;
+    }
     setSpanAttribute('method', 'override');
     const decision = overrides[definition.key] as ValueType;
     scope.setValue(definition.key, entitiesKey, Promise.resolve(decision));
@@ -234,7 +242,14 @@ async function applyResult<ValueType>(args: {
     })
     .then<ValueType, ValueType>(
       (value) => {
-        if (value !== undefined) return value;
+        if (value !== undefined) {
+          return value;
+        }
+        args.capture?.({
+          reason: 'ERROR',
+          errorCode: 'TYPE_MISMATCH',
+          errorMessage: 'Missing value',
+        });
         if (definition.defaultValue !== undefined) {
           setSpanAttribute('method', 'fallback');
           return definition.defaultValue;
@@ -246,6 +261,12 @@ async function applyResult<ValueType>(args: {
       (error: Error) => {
         if (isFrameworkSignal(error)) throw error;
 
+        args.capture?.({
+          reason: 'ERROR',
+          errorCode:
+            error instanceof FlagEvaluationError ? error.code : 'GENERAL',
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
         // try to recover if defaultValue is set
         if (definition.defaultValue !== undefined) {
           setSpanAttribute('method', 'fallback');
@@ -269,11 +290,16 @@ async function applyResult<ValueType>(args: {
       },
     );
 
+  // A detailed read after a value-only read needs metadata. Preserve
+  // the first value and avoid a second SDK report.
+  if (cachedValue !== undefined) {
+    return decisionPromise;
+  }
   scope.setValue(definition.key, entitiesKey, decisionPromise);
 
   const decision = await decisionPromise;
 
-  if (shouldReportValue(definition)) {
+  if (!args.ignoreOverrides && shouldReportValue(definition)) {
     // Overrides return before this point and report with `reason: "override"`.
     reportValue(definition.key, decision);
   }
@@ -281,58 +307,107 @@ async function applyResult<ValueType>(args: {
   return decision;
 }
 
-type Run<ValueType> = (options: {
-  /**
-   * For use outside App Router only, e.g. Pages Router or routing middleware
-   */
-  request?: FlagRequest;
-  /**
-   * The input of the call for `getEvaluationContext` of the source
-   */
-  input?: unknown;
-}) => Promise<ValueType>;
+// Direct reads share the original evaluation context, but must never replace
+// the displayed values in getEvaluatedFlagValues or a later Toolbar read.
+const directScopes = new WeakMap<RequestScope, RequestScope>();
+function directScope(scope: RequestScope): RequestScope {
+  let direct = directScopes.get(scope);
+  if (!direct) {
+    direct = new RequestScope(scope.key, scope.request);
+    directScopes.set(scope, direct);
+  }
+  return direct;
+}
 
-/**
- * Builds the runtime function used by a single flag. Handles Pages Router,
- * App Router, and reuse of pre-read data when called from inside `evaluate()`.
- */
-export function getRun<ValueType, EntitiesType>(
-  definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
-  decide: Decide<ValueType, EntitiesType>,
-): Run<ValueType> {
-  // use cache to guarantee flags only decide once per request
-  return async function run(options): Promise<ValueType> {
-    // The passed request, e.g. in the Pages Router, or else the request of
-    // the runtime: of evaluate(), of onInvoke, or of the framework
-    const scope = await scopeOf(options.request);
-    const overrides = await scope.overrides();
+type Capture = (details: Partial<ResolutionDetails<unknown>>) => void;
 
-    // The evaluation context of the source
-    const { entities, entitiesKey, contextError } =
-      await resolveEntities<EntitiesType>(
-        definition.source,
+/** Both call forms use the same request, targeting and decision pipeline. */
+export function getRun<V, E>(
+  definition: ResolvedFlagDeclaration<V, E>,
+  createDecide: (capture?: Capture) => Decide<V, E>,
+) {
+  const decide = createDecide();
+  let cache:
+    | WeakMap<RequestScope, Map<string, Promise<FlagDetails<V>>>>
+    | undefined;
+
+  async function run(options: FlagCallOptions<unknown>): Promise<V>;
+  async function run(
+    options: FlagCallOptions<unknown>,
+    detailed: true,
+  ): Promise<FlagDetails<V>>;
+  async function run(
+    options: FlagCallOptions<unknown>,
+    detailed = false,
+  ): Promise<V | FlagDetails<V>> {
+    const requestScope = await scopeOf(options.request);
+    const scope = options.ignoreOverrides
+      ? directScope(requestScope)
+      : requestScope;
+    const overrides = options.ignoreOverrides ? null : await scope.overrides();
+    const { entities, entitiesKey, contextError } = await resolveEntities<E>(
+      definition.source,
+      requestScope,
+      options.input,
+    );
+
+    function evaluate(capture?: Capture) {
+      return applyResult({
+        definition,
         scope,
-        options.input,
-      );
+        entitiesKey,
+        entities,
+        overrides,
+        capture,
+        ignoreOverrides: options.ignoreOverrides,
+        produce: () => {
+          if (contextError) {
+            throw contextError.error;
+          }
+          const resolve = capture ? createDecide(capture) : decide;
+          return resolve({
+            headers: requestScope.request.headers,
+            cookies: requestScope.request.cookies,
+            entities,
+          });
+        },
+      });
+    }
 
-    return applyResult({
-      definition,
-      scope,
-      entitiesKey,
-      entities,
-      overrides,
-      produce: () => {
-        if (contextError) {
-          throw contextError.error;
-        }
-        return decide({
-          headers: scope.request.headers,
-          cookies: scope.request.cookies,
-          entities,
-        });
-      },
-    });
-  };
+    if (!detailed) {
+      return evaluate();
+    }
+    // Only detailed reads retain provider metadata.
+    cache ??= new WeakMap();
+    let entries = cache.get(scope);
+    if (!entries) {
+      entries = new Map();
+      cache.set(scope, entries);
+    }
+    const hit = entries.get(entitiesKey);
+    if (hit) {
+      return hit;
+    }
+    let resolution: Partial<ResolutionDetails<unknown>> = {};
+    const pending = evaluate((result) => {
+      resolution = result;
+    }).then((value) => ({
+      flagKey: definition.key,
+      value,
+      reason: resolution.reason,
+      variant: resolution.variant,
+      errorCode: resolution.errorCode,
+      errorMessage: resolution.errorMessage,
+      flagMetadata: resolution.flagMetadata ?? {},
+    }));
+    entries.set(entitiesKey, pending);
+    return pending;
+  }
+
+  function details(options?: FlagRequest | FlagDetailsOptions<unknown>) {
+    return run(optionsOf(options), true);
+  }
+  return { run, details };
 }
 
 // Distributive value extraction. `Flag` is itself a union
@@ -449,7 +524,7 @@ const tracedEvaluate = trace(evaluateImpl, {
 
 async function evaluateImpl(
   flags: Record<string, AnyFlag> | readonly AnyFlag[],
-  { request, input }: FlagCallOptions<unknown>,
+  { request, input, ignoreOverrides }: FlagCallOptions<unknown>,
 ): Promise<any> {
   // Skip the `next/headers` read when there's nothing to evaluate. This also
   // lets `precompute([])` return `__no_flags__` outside a request scope (e.g.
@@ -464,13 +539,18 @@ async function evaluateImpl(
   // Read the request and the overrides one time for all flags. The flags
   // which run below without a request use the same state.
   const scope = await scopeOf(request);
-  await scope.overrides();
+  if (!ignoreOverrides) {
+    await scope.overrides();
+  }
 
   return runtime.runInScope(scope, async () => {
     const entries = Object.entries(flags);
     const values = await Promise.all(
       entries.map(([, flagFn]) =>
-        (flagFn as FlagWithInput<unknown, unknown, unknown>)({ input }),
+        (flagFn as FlagWithInput<unknown, unknown, unknown>)({
+          input,
+          ignoreOverrides,
+        }),
       ),
     );
     const result: any = Array.isArray(flags) ? new Array(entries.length) : {};
