@@ -1,5 +1,12 @@
 # @flags-sdk/next
 
+## 0.1.0-standard.7
+
+### Patch Changes
+
+- Updated dependencies [[`dd0be12`](https://github.com/vercel/flags/commit/dd0be1247f7dbb054e07e70107bc5871c1d8c4c5)]:
+  - flags@5.0.0-standard.7
+
 ## 0.1.0-standard.6
 
 ### Patch Changes

@@ -1,7 +1,7 @@
 {
   "name": "@flags-sdk/sveltekit",
   "description": "The SvelteKit integration of the Flags SDK",
-  "version": "0.1.0-standard.6",
+  "version": "0.1.0-standard.7",
   "keywords": [
     "sveltekit",
     "svelte",
