@@ -86,6 +86,33 @@ describe('createVercelAdapter', () => {
     resetDefaultVercelAdapter();
   });
 
+  it('separates deferred evaluations and skips override reports', async () => {
+    const evaluate = vi.fn().mockResolvedValue({ value: 'test' });
+    const bulkEvaluate = vi.fn().mockResolvedValue({ a: { value: 'test' } });
+    const factory = createVercelAdapter({
+      evaluate,
+      bulkEvaluate,
+      experimental_reportOverride: vi.fn(),
+      origin: flagsClient.origin,
+    } as unknown as FlagsClient);
+    const options = { experimental_exposureLogging: false };
+    const adapter = factory(options);
+    expect(adapter.adapterId).not.toBe(factory().adapterId);
+    expect(adapter.adapterId).toBe(factory(options).adapterId);
+    expect(adapter.experimental_reportOverride).toBeUndefined();
+    const entities = { team: { id: 't' } };
+    const request = {
+      entities,
+      headers: undefined as never,
+      cookies: undefined as never,
+    };
+    await adapter.decide({ ...request, key: 'a' });
+    expect(evaluate).toHaveBeenCalledWith('a', undefined, entities, options);
+    const flags = [{ key: 'a' }];
+    await adapter.bulkDecide!({ ...request, flags });
+    expect(bulkEvaluate).toHaveBeenCalledWith(flags, entities, options);
+  });
+
   it('returns a full definition', () => {
     const adapter = createVercelAdapter(flagsClient);
 

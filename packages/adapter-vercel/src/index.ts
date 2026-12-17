@@ -1,5 +1,6 @@
 import {
   createClient,
+  type experimental_EvaluationOptions,
   type FlagsClient,
   flagsClient,
   Reason,
@@ -61,22 +62,44 @@ export function createVercelAdapter(
 ) {
   const flagsClient = resolveFlagsClient(sdkKeyOrFlagsClientOrOptions);
 
+  const automatic = makeAdapter(flagsClient);
+  const deferred = makeAdapter(flagsClient, {
+    experimental_exposureLogging: false,
+  });
+
+  return function vercelAdapter<ValueType, EntitiesType>(
+    options?: experimental_EvaluationOptions,
+  ): Adapter<ValueType, EntitiesType> {
+    return (
+      options?.experimental_exposureLogging === false ? deferred : automatic
+    ) as Adapter<ValueType, EntitiesType>;
+  };
+}
+
+function makeAdapter(
+  flagsClient: FlagsClient,
+  options?: experimental_EvaluationOptions,
+): Adapter<unknown, unknown> {
+  const args: [] | [experimental_EvaluationOptions] = options ? [options] : [];
   // Stable identity for this adapter's underlying flagsClient. Captured in
   // the closure so every adapter object the factory below returns shares it,
   // letting `evaluate()` group flags from multiple `vercelAdapter()` calls
   // into a single `bulkDecide` invocation.
   const adapterId = Symbol('vercelAdapter');
 
-  const adapter: Adapter<unknown, unknown> = {
+  return {
     adapterId,
     origin: flagsClient.origin,
     config: { reportValue: false },
-    experimental_reportOverride: flagsClient.experimental_reportOverride,
+    experimental_reportOverride: options
+      ? undefined
+      : flagsClient.experimental_reportOverride,
     async decide({ key, entities }) {
       const evaluationResult = await flagsClient.evaluate<unknown, unknown>(
         key,
         undefined,
         entities,
+        ...args,
       );
 
       if (evaluationResult.value === undefined) {
@@ -101,6 +124,7 @@ export function createVercelAdapter(
       const results = await flagsClient.bulkEvaluate<unknown, unknown>(
         flags as { key: string; defaultValue?: unknown }[],
         entities,
+        ...args,
       );
       const out: Record<string, unknown> = {};
       for (const key in results) {
@@ -111,13 +135,6 @@ export function createVercelAdapter(
       }
       return out;
     },
-  };
-
-  return function vercelAdapter<ValueType, EntitiesType>(): Adapter<
-    ValueType,
-    EntitiesType
-  > {
-    return adapter as Adapter<ValueType, EntitiesType>;
   };
 }
 
@@ -135,15 +152,14 @@ export function resetDefaultVercelAdapter() {
  *
  */
 // This is initialized lazily to avoid warning when it is not actually used and env vars are missing.
-export function vercelAdapter<ValueType, EntitiesType>(): Adapter<
-  ValueType,
-  EntitiesType
-> {
+export function vercelAdapter<ValueType, EntitiesType>(
+  options?: experimental_EvaluationOptions,
+): Adapter<ValueType, EntitiesType> {
   if (!defaultVercelAdapter) {
     defaultVercelAdapter = createVercelAdapter(flagsClient);
   }
 
-  return defaultVercelAdapter<ValueType, EntitiesType>();
+  return defaultVercelAdapter<ValueType, EntitiesType>(options);
 }
 
 const flagsClients = new Map<string | undefined, FlagsClient>();

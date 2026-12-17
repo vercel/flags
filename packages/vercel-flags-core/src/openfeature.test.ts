@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import * as fns from './controller-fns';
 import { createCreateRawClient } from './create-raw-client';
 import { VercelProvider } from './openfeature.default';
-import type { ControllerInterface, Datafile, Packed } from './types';
+import type {
+  ControllerInterface,
+  Datafile,
+  FlagsClient,
+  Packed,
+} from './types';
 
 function createStaticController(opts: {
   data: Packed.Data;
@@ -75,6 +80,34 @@ describe('VercelProvider', () => {
         }),
       ).resolves.toBeUndefined();
     });
+  });
+
+  it('defers exposure for every value type and for overrides', async () => {
+    const evaluate = vi.fn(async (_key, value) => ({ value }));
+    const experimental_reportOverride = vi.fn();
+    const options = { experimental_exposureLogging: false };
+    const client = {
+      evaluate,
+      experimental_reportOverride,
+    } as unknown as FlagsClient;
+    const provider = new VercelProvider(client, options);
+    const context = { targetingKey: 'team' };
+    await provider.resolveBooleanEvaluation('a', true, context);
+    await provider.resolveStringEvaluation('b', 'test', context);
+    await provider.resolveNumberEvaluation('c', 1, context);
+    await provider.resolveObjectEvaluation('d', {}, context);
+    expect(evaluate.mock.calls).toEqual([
+      ['a', true, context, options],
+      ['b', 'test', context, options],
+      ['c', 1, context, options],
+      ['d', {}, context, options],
+    ]);
+    await provider.experimental_reportOverride({
+      key: 'a',
+      value: false,
+      context,
+    });
+    expect(experimental_reportOverride).not.toHaveBeenCalled();
   });
 
   describe('constructor', () => {

@@ -18,7 +18,11 @@ import {
   type ResolutionReason,
   StandardResolutionReasons,
 } from '@openfeature/server-sdk';
-import { type FlagsClient, ResolutionReason as Reason } from './types';
+import {
+  type experimental_EvaluationOptions,
+  type FlagsClient,
+  ResolutionReason as Reason,
+} from './types';
 
 function mapReason(reason: Reason): ResolutionReason {
   switch (reason) {
@@ -54,12 +58,15 @@ export function make(
      */
     readonly config = { reportValue: false } as const;
 
-    constructor();
-    constructor(client: FlagsClient);
-    constructor(connectionString: string);
+    readonly evaluationOptions?: experimental_EvaluationOptions;
+
     constructor(
       clientOrConnectionString: FlagsClient | string = defaultFlagsClient,
+      options?: experimental_EvaluationOptions,
     ) {
+      if (options?.experimental_exposureLogging === false) {
+        this.evaluationOptions = { experimental_exposureLogging: false };
+      }
       if (typeof clientOrConnectionString === 'string') {
         this.client = createClient(clientOrConnectionString);
       } else {
@@ -87,6 +94,9 @@ export function make(
       value: unknown;
       context: EvaluationContext;
     }): Promise<void> {
+      if (this.evaluationOptions?.experimental_exposureLogging === false) {
+        return;
+      }
       await this.client.experimental_reportOverride?.({
         key: params.key,
         value: params.value,
@@ -103,6 +113,7 @@ export function make(
         flagKey,
         defaultValue,
         context,
+        this.evaluationOptions,
       );
 
       if (result.reason === Reason.ERROR) {
@@ -138,6 +149,7 @@ export function make(
         flagKey,
         defaultValue,
         context,
+        this.evaluationOptions,
       );
 
       if (result.reason === Reason.ERROR) {
@@ -174,6 +186,7 @@ export function make(
         flagKey,
         defaultValue,
         context,
+        this.evaluationOptions,
       );
 
       if (result.reason === Reason.ERROR) {
@@ -210,6 +223,7 @@ export function make(
         flagKey,
         defaultValue,
         context,
+        this.evaluationOptions,
       );
 
       if (result.reason === Reason.ERROR) {
