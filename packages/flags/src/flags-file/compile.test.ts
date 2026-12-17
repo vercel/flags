@@ -961,3 +961,37 @@ flag banner {providerOptions: {experimental_exposureLogging:false},origin:"https
   expect(result.code).toContain('experimental_exposureLogging');
   expect(result.code).toContain('https://example.com');
 });
+it('runs a local resolver with the selected context', async () => {
+  const projectDir = project({
+    'flags/resolvers/banner.ts': '',
+    'flags/contexts/team.ts': '',
+  });
+  const { code } = compileFlagsFile(
+    `flag banner {resolver:"banner", context:"team"}`,
+    {
+      projectDir,
+      fileName: join(projectDir, 'test.flags'),
+      format: 'commonjs',
+    },
+  );
+  const exports: Record<string, () => Promise<boolean>> = {};
+  const sdk = await import('../flag');
+  const load = (id: string) => {
+    if (id === 'flags') {
+      return sdk;
+    }
+    if (id.includes('contexts')) {
+      return { getEvaluationContext: () => ({ enabled: true }) };
+    }
+    return {
+      resolve: ({ entities }: { entities: { enabled: boolean } }) =>
+        entities.enabled,
+    };
+  };
+  new Function('exports', 'require', code)(exports, load);
+  expect(
+    await runtime.onInvoke(new Request('https://example.com'), () =>
+      exports.banner!(),
+    ),
+  ).toBe(true);
+});
