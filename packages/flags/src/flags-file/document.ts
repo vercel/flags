@@ -102,6 +102,7 @@ export interface FlagsFileFlag {
    * of the file, e.g. `shop` for `flags/sources/shop.ts`.
    */
   readonly source: string;
+  readonly context?: string | null;
   /** The value of the field `source`, if the flag has it */
   readonly sourceSpan?: Span;
   /** The statement of the flag, with its body */
@@ -137,6 +138,7 @@ export interface FlagsFileDocument {
 const FLAG_FIELDS = [
   'key',
   'source',
+  'context',
   'description',
   'type',
   'defaultValue',
@@ -344,6 +346,7 @@ class Analyzer {
     name: string,
     nameSpan: Span,
     defaultSource: string | undefined,
+    defaultContext: string | undefined,
     span: Span,
     body: ObjectValue | undefined,
   ): FlagsFileFlag | undefined {
@@ -412,6 +415,23 @@ class Analyzer {
     }
 
     let description: string | undefined;
+    let context: string | null | undefined = defaultContext;
+    const contextField = fields.get('context')?.value;
+    if (contextField?.kind === 'null') {
+      context = null;
+    } else if (
+      contextField?.kind === 'string' &&
+      SOURCE_NAME.test(contextField.value)
+    ) {
+      context = contextField.value;
+    } else if (contextField) {
+      this.report(
+        DiagnosticCode.Syntax,
+        'Use a context name in quotes or null.',
+        contextField.span,
+      );
+      valid = false;
+    }
     const descriptionField = fields.get('description');
     if (descriptionField) {
       if (descriptionField.value.kind === 'string') {
@@ -641,6 +661,7 @@ class Analyzer {
       nameSpan,
       key: systemKey?.value ?? name,
       ...(systemKey ? { keySpan: systemKey.span } : {}),
+      ...(context !== undefined ? { context } : {}),
       source: (source?.value ?? defaultSource) as string,
       ...(source ? { sourceSpan: source.span } : {}),
       span,
@@ -676,6 +697,7 @@ export function parseFlagsFile(text: string): FlagsFileDocument {
 
   let source: string | undefined;
   let sourceSpan: Span | undefined;
+  let context: string | undefined;
   let seenSource = false;
   let seenFlag = false;
   const flags: FlagsFileFlag[] = [];
@@ -683,6 +705,22 @@ export function parseFlagsFile(text: string): FlagsFileDocument {
   // The name of the flag of each source and key
   const keys = new Map<string, string>();
   for (const statement of statements) {
+    if (statement.kind === 'context') {
+      if (
+        seenFlag ||
+        context !== undefined ||
+        !SOURCE_NAME.test(statement.name)
+      ) {
+        analyzer.report(
+          DiagnosticCode.Syntax,
+          'Specify one valid context before the first flag.',
+          statement.nameSpan,
+        );
+      } else {
+        context = statement.name;
+      }
+      continue;
+    }
     if (statement.kind === 'source') {
       if (seenSource) {
         analyzer.report(
@@ -735,6 +773,7 @@ export function parseFlagsFile(text: string): FlagsFileDocument {
       name,
       statement.nameSpan,
       source,
+      context,
       statement.span,
       statement.body,
     );

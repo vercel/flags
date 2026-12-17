@@ -36,8 +36,8 @@ flag $special_1 {}
 `);
     expect(
       statements.map((statement) =>
-        statement.kind === 'source'
-          ? ['source', statement.name]
+        statement.kind !== 'flag'
+          ? [statement.kind, statement.name]
           : [
               'flag',
               statement.name,
@@ -80,8 +80,8 @@ flag checkout {
 `);
     expect(
       statements.map((statement) =>
-        statement.kind === 'source'
-          ? ['source', statement.name]
+        statement.kind !== 'flag'
+          ? [statement.kind, statement.name]
           : [
               'flag',
               statement.name,

@@ -77,7 +77,10 @@ export interface FlagStatement {
   readonly span: Span;
 }
 
-export type Statement = SourceStatement | FlagStatement;
+export type Statement =
+  | SourceStatement
+  | (Omit<SourceStatement, 'kind'> & { kind: 'context' })
+  | FlagStatement;
 
 export class FlagsSyntaxError extends Error {
   readonly start: number;
@@ -245,7 +248,7 @@ class Parser {
     if (!keyword) {
       this.#error(`Expected "source" or "flag". ${STATEMENTS}`);
     }
-    if (keyword.value === 'source') {
+    if (keyword.value === 'source' || keyword.value === 'context') {
       this.#skip();
       const nameStart = this.#index;
       let name: string;
@@ -260,7 +263,7 @@ class Parser {
         this.#rejectUnquoted(nameStart, 'source');
       }
       return {
-        kind: 'source',
+        kind: keyword.value,
         keywordSpan: keyword.span,
         name,
         nameSpan: { start: nameStart, end: this.#index },
