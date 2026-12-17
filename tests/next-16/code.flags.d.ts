@@ -8,3 +8,5 @@ import type * as source_0 from "./flags/sources/code";
  * @defaultValue "control"
  */
 export declare const checkoutLayout: FlagOfSource<typeof source_0, "control" | "express", "checkout-layout">;
+
+export type CheckoutLayoutValue = "control" | "express";

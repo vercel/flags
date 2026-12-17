@@ -621,6 +621,14 @@ export function compileFlagsFile(
       return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<${!binding || flag.context === null ? '{}' : `typeof ${binding}`}, ${valueType}, ${JSON.stringify(flag.key)}>;`;
     }),
     '',
+    ...document.flags.map((flag) => {
+      const name = freeName(
+        `${flag.name.charAt(0).toUpperCase()}${flag.name.slice(1)}Value`,
+        taken,
+      );
+      return `export type ${name} = ${declaredValueType(flag, valueTypeOf)};`;
+    }),
+    '',
   ].join('\n');
 
   return {
