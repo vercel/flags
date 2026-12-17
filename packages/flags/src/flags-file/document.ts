@@ -102,6 +102,8 @@ export interface FlagsFileFlag {
    * of the file, e.g. `shop` for `flags/sources/shop.ts`.
    */
   readonly source: string;
+  readonly providerOptions?: unknown;
+  readonly origin?: unknown;
   readonly context?: string | null;
   /** The value of the field `source`, if the flag has it */
   readonly sourceSpan?: Span;
@@ -139,6 +141,8 @@ const FLAG_FIELDS = [
   'key',
   'source',
   'context',
+  'providerOptions',
+  'origin',
   'description',
   'type',
   'defaultValue',
@@ -432,6 +436,27 @@ class Analyzer {
       );
       valid = false;
     }
+    const metadata: Record<string, unknown> = {};
+    for (const field of ['providerOptions', 'origin']) {
+      const node = fields.get(field)?.value;
+      if (!node) {
+        continue;
+      }
+      if (
+        node.kind !== 'object' &&
+        !(field === 'origin' && node.kind === 'string')
+      ) {
+        this.report(DiagnosticCode.Syntax, `Invalid ${field}.`, node.span);
+        valid = false;
+        continue;
+      }
+      const json = this.json(node);
+      if (json.ok) {
+        metadata[field] = json.value;
+      } else {
+        valid = false;
+      }
+    }
     const descriptionField = fields.get('description');
     if (descriptionField) {
       if (descriptionField.value.kind === 'string') {
@@ -661,6 +686,7 @@ class Analyzer {
       nameSpan,
       key: systemKey?.value ?? name,
       ...(systemKey ? { keySpan: systemKey.span } : {}),
+      ...metadata,
       ...(context !== undefined ? { context } : {}),
       source: (source?.value ?? defaultSource) as string,
       ...(source ? { sourceSpan: source.span } : {}),
@@ -812,6 +838,9 @@ export function flagOptionsOf(flag: FlagsFileFlag): Record<string, unknown> {
   return {
     key: flag.key,
     source: flag.source,
+    ...(flag.origin !== undefined ? { origin: flag.origin } : {}),
+    ...(flag.providerOptions ? { providerOptions: flag.providerOptions } : {}),
+    ...(flag.context !== undefined ? { context: flag.context } : {}),
     type: flag.type,
     ...(flag.options ? { options: flag.options } : {}),
     ...(flag.additionalOptions === false ? { additionalOptions: false } : {}),
