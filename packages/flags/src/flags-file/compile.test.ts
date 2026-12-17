@@ -951,3 +951,13 @@ flag c { context: null, defaultValue: false }`,
   expect(result.declaration).toContain('contexts/user');
   expect(result.declaration).toContain('FlagOfSource<{},');
 });
+it('passes exposure options and origin through to the runtime', () => {
+  const projectDir = project({ 'flags/sources/shop.ts': SHOP_SOURCE });
+  const result = compileFlagsFile(
+    `source shop
+flag banner {providerOptions: {experimental_exposureLogging:false},origin:"https://example.com"}`,
+    { projectDir, fileName: join(projectDir, 'test.flags') },
+  );
+  expect(result.code).toContain('experimental_exposureLogging');
+  expect(result.code).toContain('https://example.com');
+});

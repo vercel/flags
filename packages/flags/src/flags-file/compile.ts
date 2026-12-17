@@ -339,6 +339,13 @@ function flagCall(
     `source: ${sourceBinding}`,
     `type: ${JSON.stringify(flag.type)}`,
   ];
+  for (const field of ['providerOptions', 'origin'] as const) {
+    if (flag[field] !== undefined) {
+      fields.push(
+        `${field}: JSON.parse(${JSON.stringify(JSON.stringify(flag[field]))})`,
+      );
+    }
+  }
   if (flag.description !== undefined) {
     fields.push(`description: ${JSON.stringify(flag.description)}`);
   }
