@@ -70,6 +70,10 @@
         "dist/*.d.ts",
         "dist/*.d.cts"
       ],
+      "tooling/jest-transform": [
+        "dist/jest-transform.d.ts",
+        "dist/jest-transform.d.cts"
+      ],
       "react": [
         "dist/react.d.ts",
         "dist/react.d.cts"
