@@ -349,7 +349,9 @@ function flagCall(
     if (flag.source) {
       fields.push(`__resolve: (params) => ${moduleName}.resolve(params)`);
     } else {
-      fields.push(`decide: (params) => ${moduleName}.resolve(params)`);
+      fields.push(
+        `decide: (params) => ${moduleName}.resolve({ ...params, key: ${JSON.stringify(flag.key)} })`,
+      );
     }
   }
   for (const field of ['providerOptions', 'origin'] as const) {
