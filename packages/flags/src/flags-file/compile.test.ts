@@ -1129,3 +1129,34 @@ flag cleared {context:null}`,
   expect(definitions.named?.source).toBe('shop');
   expect(definitions.cleared?.source).toBe('shop');
 });
+
+it('uses CommonJS defaults for source, context and resolver namespaces', async () => {
+  const projectDir = project({
+    'flags/sources/shop.cjs': `module.exports = Object.assign({}, {
+      provider: { metadata: {name:'shop'}, resolveBooleanEvaluation: (key, fallback, context) => ({value: key === 'named' ? context.id === 'team' : !context?.id}) },
+      getEvaluationContext: () => ({id:'original'})
+    })`,
+    'flags/contexts/team.cjs': `module.exports = Object.assign({}, {getEvaluationContext: () => ({id:'team'})})`,
+    'flags/resolvers/local.cjs': `module.exports = Object.assign({}, {resolve: ({key}) => key === 'local'})`,
+  });
+  const { code } = compileFlagsFile(
+    `flag named {source:"shop",context:"team"}
+flag cleared {source:"shop",context:null}
+flag local {resolver:"local"}`,
+    { projectDir, fileName: join(projectDir, 'test.flags') },
+  );
+  const file = join(projectDir, 'test.mjs');
+  writeFileSync(
+    file,
+    code.replace(
+      "from 'flags'",
+      `from ${JSON.stringify(join(packageSrc, 'index.ts'))}`,
+    ),
+  );
+  const flags = await import(file);
+  await runtime.onInvoke(new Request('https://example.com'), async () => {
+    expect(await flags.named()).toBe(true);
+    expect(await flags.cleared()).toBe(true);
+    expect(await flags.local()).toBe(true);
+  });
+});

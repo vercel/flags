@@ -320,6 +320,12 @@ function importSpecifier(name: string, binding: string): string {
   return `${name} as ${binding}`;
 }
 
+// Native ESM can expose a CommonJS module only through its default export.
+// Read the namespace through a parameter so bundlers do not require an ESM default.
+function moduleWithExport(binding: string, name: string): string {
+  return `((m) => "${name}" in m ? m : m.default)(${binding})`;
+}
+
 /** The fields of `flag()` for one flag of a flags file, as JavaScript */
 function flagCall(
   flag: FlagsFileFlag,
@@ -332,10 +338,14 @@ function flagCall(
     sourceBinding = `{ provider: { metadata: { name: "local" }, resolveBooleanEvaluation() { throw new Error("Local flags require a resolver"); } } }`;
   }
   if (flag.context !== undefined) {
-    const fn =
-      flag.context === null
-        ? 'undefined'
-        : `${bindings.sources.get(`context:${flag.context}`)?.binding}.getEvaluationContext`;
+    if (flag.source) {
+      sourceBinding = moduleWithExport(sourceBinding, 'provider');
+    }
+    let fn = 'undefined';
+    if (flag.context !== null) {
+      const context = bindings.sources.get(`context:${flag.context}`)!.binding;
+      fn = `${moduleWithExport(context, 'getEvaluationContext')}.getEvaluationContext`;
+    }
     sourceBinding = `{ ...${sourceBinding}, getEvaluationContext: ${fn} }`;
   }
   const fields = [
@@ -347,9 +357,8 @@ function flagCall(
     fields.push(`__declaredSource: ${declaredSource}`);
   }
   if (flag.resolver) {
-    const moduleName = bindings.sources.get(
-      `resolver:${flag.resolver}`,
-    )?.binding;
+    const binding = bindings.sources.get(`resolver:${flag.resolver}`)!.binding;
+    const moduleName = moduleWithExport(binding, 'resolve');
     if (flag.source) {
       fields.push(`__resolve: (params) => ${moduleName}.resolve(params)`);
     } else {
