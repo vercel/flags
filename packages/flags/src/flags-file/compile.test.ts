@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -1159,4 +1160,32 @@ flag local {resolver:"local"}`,
     expect(await flags.cleared()).toBe(true);
     expect(await flags.local()).toBe(true);
   });
+});
+
+it('invalidates the Jest cache when a source, context or resolver moves', () => {
+  const paths = [
+    'flags/sources/shop',
+    'flags/contexts/team',
+    'flags/resolvers/banner',
+  ];
+  const rootDir = project(
+    Object.fromEntries(paths.map((path) => [`${path}.ts`, ''])),
+  );
+  const key = (instrument = false) =>
+    jestTransformer.getCacheKey(
+      'source shop\ncontext team\nflag banner {resolver:"banner"}',
+      join(rootDir, 'test.flags'),
+      {
+        config: { rootDir },
+        configString: JSON.stringify({ rootDir }),
+        instrument,
+      },
+    );
+  expect(key()).toBe(key());
+  expect(key(true)).not.toBe(key());
+  for (const path of paths) {
+    const before = key();
+    renameSync(join(rootDir, `${path}.ts`), join(rootDir, `${path}.js`));
+    expect(key()).not.toBe(before);
+  }
 });
