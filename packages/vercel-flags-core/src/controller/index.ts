@@ -238,6 +238,26 @@ export class Controller implements ControllerInterface {
       incomingRevision: message.revision,
       confirmed,
     }));
+    // A revision difference within one identity is normal. Another project or
+    // environment means the cached datafile is not what this client should
+    // serve, so ask for a full datafile; it replaces the cache on arrival.
+    if (
+      !confirmed &&
+      typeof message.projectId === 'string' &&
+      typeof message.environment === 'string' &&
+      this.cache.differsInIdentity(message)
+    ) {
+      const reconnecting = this.streamSource.reconnectWithoutRevision(
+        'primed-identity-mismatch',
+      );
+      debug(this.options.clientName, 'stream.primed.identity-mismatch', () => ({
+        ...this.debugState(),
+        incomingProjectId: message.projectId,
+        incomingEnvironment: message.environment,
+        incomingRevision: message.revision,
+        reconnecting,
+      }));
+    }
     // The stream is connected even if its revision no longer matches the cache.
     if (this.state === 'degraded' || this.state === 'initializing:stream') {
       this.transition('streaming', 'stream-primed');

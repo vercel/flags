@@ -81,7 +81,11 @@ export function make(
       createClientOptions ?? {};
     const auth = new Authentication(sdkKeyOrConnectionString, { projectId });
     const waitUntil = controllerOptions.waitUntil ?? defaults.waitUntil;
-    const lookup = auth.getStaticBundledDefinitionsLookup();
+    // The project is known without the environment, which the static bundled
+    // lookup also needs, so it does not depend on VERCEL_ENV.
+    const originProjectId = auth.sdkKey
+      ? undefined
+      : (auth.sourceProjectId ?? process.env.VERCEL_PROJECT_ID);
 
     // sdk key contains the environment
     const controller = new Controller({
@@ -94,9 +98,7 @@ export function make(
       origin: {
         provider: 'vercel',
         sdkKey: auth.sdkKey,
-        ...(lookup?.type === 'project-id'
-          ? { projectId: lookup.projectId }
-          : null),
+        ...(originProjectId ? { projectId: originProjectId } : null),
       },
       waitUntil,
       ...(experimental_reportExposures ? { experimental_reportExposures } : {}),

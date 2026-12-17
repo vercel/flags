@@ -726,6 +726,8 @@ describe('Controller (black-box)', () => {
       await expect(auth.resolveBundledDefinitionsLookup()).resolves.toEqual({
         type: 'project-id',
         projectId: 'prj_source',
+        // VERCEL_ENV of this suite
+        environment: 'production',
       });
 
       await client.shutdown();
@@ -4394,15 +4396,17 @@ describe('Controller (black-box)', () => {
 
     it('should load bundled definitions on creation by VERCEL_PROJECT_ID in OIDC mode', async () => {
       vi.stubEnv('VERCEL_PROJECT_ID', 'prj_env');
+      vi.stubEnv('VERCEL_ENV', 'development');
       getVercelOidcTokenMock.mockClear();
       try {
         createClient({ buildStep: false, fetch: fetchMock });
 
         expect(readBundledDefinitions).toHaveBeenCalledTimes(1);
         const auth = vi.mocked(readBundledDefinitions).mock.calls[0]![0];
-        await expect(auth.resolveBundledDefinitionsLookup()).resolves.toEqual({
+        expect(auth.getStaticBundledDefinitionsLookup()).toEqual({
           type: 'project-id',
           projectId: 'prj_env',
+          environment: 'development',
         });
         expect(getVercelOidcTokenMock).not.toHaveBeenCalled();
       } finally {
@@ -4410,7 +4414,22 @@ describe('Controller (black-box)', () => {
       }
     });
 
+    it('should not load bundled definitions on creation in OIDC mode without a known VERCEL_ENV', () => {
+      vi.stubEnv('VERCEL_PROJECT_ID', 'prj_env');
+      vi.stubEnv('VERCEL_ENV', '');
+      getVercelOidcTokenMock.mockClear();
+      try {
+        createClient({ buildStep: false, fetch: fetchMock });
+
+        expect(readBundledDefinitions).not.toHaveBeenCalled();
+        expect(getVercelOidcTokenMock).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('should not load bundled definitions on creation in OIDC mode without VERCEL_PROJECT_ID', () => {
+      vi.stubEnv('VERCEL_ENV', 'production');
       vi.stubEnv('VERCEL_PROJECT_ID', '');
       getVercelOidcTokenMock.mockClear();
       try {

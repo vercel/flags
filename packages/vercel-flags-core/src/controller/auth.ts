@@ -6,7 +6,15 @@ import {
 
 export type BundledDefinitionsLookup =
   | { type: 'sdk-key'; sdkKey: string }
-  | { type: 'project-id'; projectId: string };
+  | {
+      type: 'project-id';
+      projectId: string;
+      /**
+       * Unknown when neither `VERCEL_ENV` nor the OIDC token names it. The
+       * bundle is then read by project id alone, as older versions did.
+       */
+      environment: string | undefined;
+    };
 
 /**
  * Names the project whose flags are read when it is not the project the OIDC
@@ -76,16 +84,19 @@ async function getOidcToken(): Promise<string> {
   }
 }
 
-function getProjectIdFromOidcToken(oidcToken: string): string {
+type OidcTokenPayload = { project_id?: unknown; environment?: unknown };
+
+/** Decodes the claims of an OIDC token, so each caller parses it only once. */
+export function parseOidcTokenPayload(oidcToken: string): OidcTokenPayload {
   const tokenParts = oidcToken.split('.');
   if (tokenParts.length !== 3 || !tokenParts[1]) {
     throw new Error('@vercel/flags-core: Invalid OIDC token');
   }
 
-  const payload = JSON.parse(
-    Buffer.from(tokenParts[1], 'base64url').toString('utf8'),
-  ) as { project_id?: unknown };
+  return JSON.parse(Buffer.from(tokenParts[1], 'base64url').toString('utf8'));
+}
 
+function getProjectId(payload: OidcTokenPayload): string {
   if (typeof payload.project_id !== 'string' || !payload.project_id) {
     throw new Error(
       '@vercel/flags-core: Missing project_id claim in OIDC token',
@@ -93,6 +104,29 @@ function getProjectIdFromOidcToken(oidcToken: string): string {
   }
 
   return payload.project_id;
+}
+
+const KNOWN_ENVIRONMENTS = ['production', 'preview', 'development'];
+
+/** Whether the value is one of the environments the flags service reports. */
+function isKnownEnvironment(value: unknown): value is string {
+  return typeof value === 'string' && KNOWN_ENVIRONMENTS.includes(value);
+}
+
+/**
+ * Reads the `environment` claim of OIDC token claims, normalized like the flags
+ * service does: anything other than production, preview or development
+ * (for example a custom environment) is `preview`. Returns undefined for a
+ * token without the claim.
+ */
+export function getEnvironment(payload: OidcTokenPayload): string | undefined {
+  if (typeof payload.environment !== 'string' || !payload.environment) {
+    return undefined;
+  }
+
+  return isKnownEnvironment(payload.environment)
+    ? payload.environment
+    : 'preview';
 }
 
 export interface AuthenticationOptions {
@@ -164,14 +198,24 @@ export class Authentication implements Auth {
       return { type: 'sdk-key', sdkKey: this.sdkKey };
     }
 
+    // Without a known VERCEL_ENV the environment is only in the OIDC token.
+    const environment = process.env.VERCEL_ENV;
+    if (!isKnownEnvironment(environment)) {
+      return undefined;
+    }
+
     if (this.sourceProjectId) {
-      return { type: 'project-id', projectId: this.sourceProjectId };
+      return {
+        type: 'project-id',
+        projectId: this.sourceProjectId,
+        environment,
+      };
     }
 
     // The OIDC token belongs to the deployment's own project.
     const projectId = process.env.VERCEL_PROJECT_ID;
     if (projectId) {
-      return { type: 'project-id', projectId };
+      return { type: 'project-id', projectId, environment };
     }
 
     return undefined;
@@ -183,10 +227,25 @@ export class Authentication implements Auth {
       return lookup;
     }
 
-    const oidcToken = await this.resolveToken();
+    // VERCEL_ENV does not name the environment, so only the token can.
+    const projectId =
+      this.sourceProjectId || process.env.VERCEL_PROJECT_ID || undefined;
+    let oidcToken: string;
+    try {
+      oidcToken = await this.resolveToken();
+    } catch (error) {
+      // The project is known without a token, and the bundle is the fallback
+      // for exactly this case, so read it without checking the environment.
+      if (projectId) {
+        return { type: 'project-id', projectId, environment: undefined };
+      }
+      throw error;
+    }
+    const payload = parseOidcTokenPayload(oidcToken);
     return {
       type: 'project-id',
-      projectId: getProjectIdFromOidcToken(oidcToken),
+      projectId: projectId ?? getProjectId(payload),
+      environment: getEnvironment(payload),
     };
   }
 }
