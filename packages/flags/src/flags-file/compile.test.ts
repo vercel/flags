@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import type { ResolverParams } from '../index';
 import jestTransformer from '../jest-transform';
 import { createManifest } from '../manifest';
 import { runtime } from '../runtime';
@@ -1033,13 +1034,16 @@ flag skip {resolver:"banner"}`,
   const resolve = vi
     .fn()
     .mockResolvedValueOnce(false)
-    .mockImplementation(async ({ evaluateProvider }) => {
-      const [a, b] = await Promise.all([
-        evaluateProvider(),
-        evaluateProvider(),
-      ]);
-      return a === b && a.variant === 'test';
-    });
+    .mockImplementation(
+      async ({ evaluateProvider }: ResolverParams<boolean>) => {
+        const [a, b] = await Promise.all([
+          evaluateProvider(),
+          evaluateProvider(),
+        ]);
+        const value: boolean = a.value;
+        return !value && a === b && a.variant === 'test';
+      },
+    );
   const load = (id: string) => {
     if (id === 'flags') {
       return sdk;
