@@ -86,6 +86,7 @@ export function flag<
     definition as {
       __resolve?: (
         params: Parameters<Decide<ValueType, EntitiesType>>[0] & {
+          key: string;
           evaluateProvider: () => Promise<Details>;
         },
       ) => ValueType | Promise<ValueType>;
@@ -124,6 +125,7 @@ export function flag<
         }
         return resolver({
           ...params,
+          key: definition.key,
           evaluateProvider: () => {
             pending ??= read();
             return pending;

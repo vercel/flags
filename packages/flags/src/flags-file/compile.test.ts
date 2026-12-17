@@ -1003,7 +1003,7 @@ it('reads provider details on demand and returns the public value', async () => 
   });
   const { code } = compileFlagsFile(
     `source shop
-flag banner {resolver:"banner"}
+flag banner {key:"banner-key", resolver:"banner"}
 flag skip {resolver:"banner"}`,
     {
       projectDir,
@@ -1044,6 +1044,10 @@ flag skip {resolver:"banner"}`,
     expect(resolveBooleanEvaluation).not.toHaveBeenCalled();
     expect(await exports.banner!()).toBe(true);
     expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(1);
+    expect(resolve.mock.calls.map(([params]) => params.key)).toEqual([
+      'skip',
+      'banner-key',
+    ]);
   });
 });
 
