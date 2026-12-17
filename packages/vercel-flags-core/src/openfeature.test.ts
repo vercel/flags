@@ -82,6 +82,40 @@ describe('VercelProvider', () => {
     });
   });
 
+  it('includes the assignment reason only on request', async () => {
+    const evaluate = vi.fn(async () => ({
+      value: 'control',
+      reason: StandardResolutionReasons.STATIC,
+      experiment: { assignmentReason: 'experiment' },
+    }));
+    const provider = new VercelProvider({ evaluate } as unknown as FlagsClient);
+    const details = await provider.resolveObjectEvaluation(
+      'steps',
+      null,
+      {},
+      undefined,
+      {
+        includeResolutionDetails: true,
+        experimental_exposureLogging: false,
+      },
+    );
+    expect(details.flagMetadata).toEqual({
+      'vercel.assignmentReason': 'experiment',
+    });
+    expect(evaluate).toHaveBeenCalledWith(
+      'steps',
+      null,
+      {},
+      { experimental_exposureLogging: false },
+    );
+    const plain = await provider.resolveStringEvaluation(
+      'steps',
+      'control',
+      {},
+    );
+    expect(plain).not.toHaveProperty('flagMetadata');
+  });
+
   it('defers only the selected flags on a shared provider, including overrides', async () => {
     const evaluate = vi.fn(async (_key, value) => ({ value }));
     const experimental_reportOverride = vi.fn();

@@ -64,6 +64,11 @@ export function flag<
   definition: FlagDeclaration<ValueType, EntitiesType, InputType>,
 ): Flag<ValueType, EntitiesType, InputType> {
   const source = checkSource(definition);
+  if (definition.decide && definition.postProcess) {
+    throw new Error(
+      `flags: Flag "${definition.key}" cannot use both decide and postProcess.`,
+    );
+  }
   const resolvedDefinition: ResolvedFlagDeclaration<ValueType, EntitiesType> = {
     key: definition.key,
     defaultValue: definition.defaultValue,
@@ -364,6 +369,7 @@ function providerDecide<ValueType, EntitiesType>(
     type?: SourceFlagType;
     defaultValue?: unknown;
     providerOptions?: Readonly<Record<string, unknown>>;
+    postProcess?: FlagDeclaration<ValueType, EntitiesType>['postProcess'];
   },
 ): Decide<ValueType, EntitiesType> {
   const type = sourceFlagTypeOf(definition);
@@ -371,6 +377,7 @@ function providerDecide<ValueType, EntitiesType>(
     resolveWithProvider({
       provider: source.provider,
       providerOptions: definition.providerOptions,
+      postProcess: definition.postProcess,
       flagKey: definition.key,
       type,
       defaultValue: definition.defaultValue,

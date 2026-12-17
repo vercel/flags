@@ -19,12 +19,30 @@ import {
   type ResolutionReason,
   StandardResolutionReasons,
 } from '@openfeature/server-sdk';
-import { type FlagsClient, ResolutionReason as Reason } from './types';
+import {
+  type EvaluationResult,
+  type FlagsClient,
+  ResolutionReason as Reason,
+} from './types';
 
 // The optional fifth argument is a Flags SDK extension to OpenFeature.
 function evaluationOptions(options?: Readonly<Record<string, unknown>>) {
   if (options?.experimental_exposureLogging === false) {
     return { experimental_exposureLogging: false };
+  }
+  return undefined;
+}
+
+function resolutionMetadata(
+  result: EvaluationResult<unknown>,
+  options?: Readonly<Record<string, unknown>>,
+) {
+  if (options?.includeResolutionDetails === true && result.experiment) {
+    return {
+      flagMetadata: {
+        'vercel.assignmentReason': result.experiment.assignmentReason,
+      },
+    };
   }
   return undefined;
 }
@@ -142,6 +160,7 @@ export function make(
       return {
         value: result.value,
         reason: mapReason(result.reason),
+        ...resolutionMetadata(result, providerOptions),
       };
     }
 
@@ -180,6 +199,7 @@ export function make(
       return {
         value: result.value,
         reason: mapReason(result.reason),
+        ...resolutionMetadata(result, providerOptions),
         errorMessage: result.errorMessage,
       };
     }
@@ -219,6 +239,7 @@ export function make(
       return {
         value: result.value,
         reason: mapReason(result.reason),
+        ...resolutionMetadata(result, providerOptions),
         errorMessage: result.errorMessage,
       };
     }
@@ -249,6 +270,7 @@ export function make(
       return {
         value: result.value,
         reason: mapReason(result.reason),
+        ...resolutionMetadata(result, providerOptions),
         errorMessage: result.errorMessage,
       };
     }

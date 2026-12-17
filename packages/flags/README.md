@@ -129,6 +129,39 @@ import { evaluate } from 'flags';
 const [banner, checkout] = await evaluate([showBanner, newCheckout]);
 ```
 
+### Process a provider result
+
+Use `postProcess` on a TypeScript flag when the value alone cannot tell you
+whether a user belongs to an experiment. A `.flags` file cannot declare this
+callback. This example uses a Vercel source.
+
+```ts
+export const banner = flag<'control' | 'test' | null>({
+  key: 'shop-banner',
+  source,
+  type: 'json',
+  defaultValue: null,
+  providerOptions: { experimental_exposureLogging: false },
+  postProcess({ value, flagMetadata }) {
+    if (flagMetadata?.['vercel.assignmentReason'] !== 'experiment') {
+      return null;
+    }
+    return value === 'control' || value === 'test' ? value : null;
+  },
+});
+```
+
+The hook runs synchronously on a successful provider result. The SDK checks
+the final value against the flag type, options and schema before it caches it.
+A thrown error or a promise triggers the usual fallback. Overrides, precomputed
+reads and provider errors bypass the hook. You cannot combine it with `decide`.
+
+The SDK uses the same OpenFeature resolution call. For flags with a hook, it
+sets `includeResolutionDetails` in the optional fifth argument to the provider.
+The Vercel provider then includes the assignment reason in `flagMetadata` when
+available. Other providers can supply their own metadata. The hook cannot
+change exposure events that the provider already sent.
+
 ### Passing the request
 
 Where the framework gives no current request, pass it yourself. This works without a build plugin:
