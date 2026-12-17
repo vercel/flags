@@ -145,6 +145,74 @@ describe('the provider of a source', () => {
     );
   });
 
+  it('requests metadata on demand without replacing the first value', async () => {
+    const provider = providerOf({ a: true });
+    const a = flag<boolean>({ key: 'a', source: defineSource({ provider }) });
+    await runtime.onInvoke(new Request('https://shop.example/'), async () => {
+      expect(await a()).toBe(true);
+      provider.resolve.mockResolvedValue({ value: false, variant: 'new' });
+      expect(await a.details()).toMatchObject({ value: false, variant: 'new' });
+      expect(await a()).toBe(true);
+      expect(await getEvaluatedFlagValues()).toEqual({ a: true });
+    });
+    expect(provider.resolve).toHaveBeenCalledTimes(2);
+    expect(provider.resolve.mock.calls[0]).toHaveLength(4);
+    expect(provider.resolve.mock.calls[1]?.[4]).toEqual({
+      includeResolutionDetails: true,
+    });
+  });
+
+  it('drops invalid provider metadata and shares the validated fallback', async () => {
+    const provider = providerOf({});
+    provider.resolve.mockResolvedValue({
+      value: 'unknown',
+      variant: 'invalid',
+      flagMetadata: { id: 1 },
+    });
+    const a = flag<string>({
+      key: 'a',
+      type: 'string',
+      source: defineSource({ provider }),
+      options: ['control', 'test'],
+      additionalOptions: false,
+      defaultValue: 'control',
+    });
+    await runtime.onInvoke(new Request('https://shop.example/'), async () => {
+      const details = await a.details();
+      expect(details).toMatchObject({
+        value: 'control',
+        reason: 'ERROR',
+        errorCode: 'TYPE_MISMATCH',
+        flagMetadata: {},
+      });
+      expect(details.variant).toBeUndefined();
+      expect(await a()).toBe('control');
+    });
+    expect(provider.resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an override once when details follow a value read', async () => {
+    vi.stubEnv('FLAGS_SECRET', secret);
+    const experimental_reportOverride = vi.fn();
+    const provider = providerOf({ a: false }, { experimental_reportOverride });
+    const a = flag<boolean>({ key: 'a', source: defineSource({ provider }) });
+    const token = await encryptOverrides({ a: true }, secret);
+    await runtime.onInvoke(
+      new Request('https://shop.example/', {
+        headers: { cookie: `flag-overrides=${token}` },
+      }),
+      async () => {
+        expect(await a()).toBe(true);
+        expect(await a.details()).toMatchObject({
+          value: true,
+          reason: 'OVERRIDE',
+        });
+      },
+    );
+    expect(experimental_reportOverride).toHaveBeenCalledTimes(1);
+    expect(provider.resolve).not.toHaveBeenCalled();
+  });
+
   it('keeps the actual assignment separate from a Toolbar override', async () => {
     vi.stubEnv('FLAGS_SECRET', secret);
     const provider = providerOf({ a: false });

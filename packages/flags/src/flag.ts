@@ -1,4 +1,4 @@
-import { getDetails, getRun } from './evaluate';
+import { getRun } from './evaluate';
 import type {
   Flag,
   FlagCallOptions,
@@ -80,11 +80,12 @@ export function flag<
     validate: validatorOf(definition),
   };
 
-  // The decide function of the flag, or else the provider of the source
-  const decide: Decide<ValueType, EntitiesType> =
-    definition.decide ??
-    providerDecide<ValueType, EntitiesType>(source, definition);
-  const run = getRun<ValueType, EntitiesType>(resolvedDefinition, decide);
+  const { run, details } = getRun<ValueType, EntitiesType>(
+    resolvedDefinition,
+    (capture) =>
+      definition.decide ??
+      providerDecide<ValueType, EntitiesType>(source, definition, capture),
+  );
   const origin = getOrigin(resolvedDefinition);
   const options = normalizeOptions<ValueType>(definition.options);
 
@@ -165,9 +166,7 @@ export function flag<
     },
   ) as Flag<ValueType, EntitiesType, InputType>;
 
-  api.details = getDetails(resolvedDefinition, definition.decide, (capture) =>
-    providerDecide<ValueType, EntitiesType>(source, definition, capture),
-  );
+  api.details = details;
   api.key = definition.key;
   api.defaultValue = definition.defaultValue;
   api.origin = origin;
