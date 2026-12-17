@@ -320,7 +320,7 @@ export function staticOriginOf(source: AnySource): string | Origin | undefined {
 
 /**
  * The evaluation context of a source for a request and an input. The SDK
- * calls `getEvaluationContext` one time for each request, source and input,
+ * calls `getEvaluationContext` one time for each request, function and input,
  * and all flags of the source share the result, also a failure.
  *
  * @internal
@@ -330,11 +330,15 @@ export function evaluationContextOf(
   scope: RequestScope,
   input: unknown,
 ): Promise<unknown> {
-  return scope.evaluationContext(source, inputKey(input), () => {
-    const { getEvaluationContext } = source;
-    if (!getEvaluationContext) {
-      return undefined;
-    }
-    return getEvaluationContext({ request: scope.request, input });
-  });
+  return scope.evaluationContext(
+    source.getEvaluationContext ?? source,
+    inputKey(input),
+    () => {
+      const { getEvaluationContext } = source;
+      if (!getEvaluationContext) {
+        return undefined;
+      }
+      return getEvaluationContext({ request: scope.request, input });
+    },
+  );
 }

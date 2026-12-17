@@ -83,11 +83,14 @@ async function resolveEntities<EntitiesType>(
   source: AnySource,
   scope: RequestScope,
   input: unknown,
+  supplied: unknown,
 ): Promise<ResolvedEntities<EntitiesType>> {
   try {
-    const entities = (await evaluationContextOf(source, scope, input)) as
-      | EntitiesType
-      | undefined;
+    const entities = (
+      supplied === undefined
+        ? await evaluationContextOf(source, scope, input)
+        : supplied
+    ) as EntitiesType | undefined;
     return {
       entities,
       entitiesKey: JSON.stringify(entities) ?? '',
@@ -340,6 +343,12 @@ export function getRun<V, E>(
     options: FlagCallOptions<unknown>,
     detailed = false,
   ): Promise<V | FlagDetails<V>> {
+    if (
+      options.input !== undefined &&
+      options.evaluationContext !== undefined
+    ) {
+      throw new TypeError('Use input or evaluationContext');
+    }
     const requestScope = await scopeOf(options.request);
     const scope = options.ignoreOverrides
       ? directScope(requestScope)
@@ -349,6 +358,7 @@ export function getRun<V, E>(
       definition.source,
       requestScope,
       options.input,
+      options.evaluationContext,
     );
 
     function evaluate(capture?: Capture) {
@@ -452,9 +462,16 @@ type InputsOfRecord<T> = {
  * The arguments of `evaluate()` after the flags: a request or options, and
  * the options with `input` when a flag needs an input.
  */
-type EvaluateArgs<I> = undefined extends I
-  ? [requestOrOptions?: EvaluateRequest | FlagCallOptions<I>]
-  : [options: FlagCallOptions<I> & { input: I }];
+type Contexts<T> = IntersectParams<
+  {
+    [K in keyof T]: (
+      context: T[K] extends { source?: Source<infer E, any> } ? E : unknown,
+    ) => void;
+  }[keyof T]
+>;
+type EvaluateArgs<I, E> = undefined extends I
+  ? [requestOrOptions?: EvaluateRequest | FlagDetailsOptions<I, E>]
+  : [options: FlagDetailsOptions<I, E>];
 
 function optionsOf(
   requestOrOptions: EvaluateRequest | FlagCallOptions<unknown> | undefined,
@@ -495,11 +512,14 @@ function optionsOf(
  */
 export function evaluate<const T extends readonly AnyFlag[]>(
   flags: T,
-  ...args: EvaluateArgs<EvaluateInput<InputsOfArray<T>>>
+  ...args: EvaluateArgs<
+    EvaluateInput<InputsOfArray<T>>,
+    Contexts<Omit<T, keyof any[]>>
+  >
 ): Promise<{ [K in keyof T]: BulkValue<T[K]> }>;
 export function evaluate<T extends Record<string, AnyFlag>>(
   flags: T,
-  ...args: EvaluateArgs<EvaluateInput<InputsOfRecord<T>>>
+  ...args: EvaluateArgs<EvaluateInput<InputsOfRecord<T>>, Contexts<T>>
 ): Promise<{ [K in keyof T]: BulkValue<T[K]> }>;
 export function evaluate(
   flags: Record<string, AnyFlag> | readonly AnyFlag[],
@@ -524,7 +544,12 @@ const tracedEvaluate = trace(evaluateImpl, {
 
 async function evaluateImpl(
   flags: Record<string, AnyFlag> | readonly AnyFlag[],
-  { request, input, ignoreOverrides }: FlagCallOptions<unknown>,
+  {
+    request,
+    input,
+    evaluationContext,
+    ignoreOverrides,
+  }: FlagCallOptions<unknown>,
 ): Promise<any> {
   // Skip the `next/headers` read when there's nothing to evaluate. This also
   // lets `precompute([])` return `__no_flags__` outside a request scope (e.g.
@@ -544,11 +569,16 @@ async function evaluateImpl(
   }
 
   return runtime.runInScope(scope, async () => {
+    if (input !== undefined && evaluationContext !== undefined) {
+      throw new TypeError('Use input or evaluationContext');
+    }
     const entries = Object.entries(flags);
     const values = await Promise.all(
       entries.map(([, flagFn]) =>
         (flagFn as FlagWithInput<unknown, unknown, unknown>)({
-          input,
+          ...(evaluationContext === undefined
+            ? { input }
+            : { evaluationContext }),
           ignoreOverrides,
         }),
       ),

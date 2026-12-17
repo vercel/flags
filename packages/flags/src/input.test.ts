@@ -427,3 +427,14 @@ describe('types', () => {
     expect(flags).toHaveLength(2);
   });
 });
+it('uses a complete context for all evaluation methods', async () => {
+  const { source, getEvaluationContext } = pageSource();
+  const banner = flag({ key: 'banner', source, type: 'string' });
+  const evaluationContext = { page: { slug: 'boots' }, user: { id: 'u1' } };
+  await runtime.onInvoke(requestWith(), async () => {
+    expect(await banner({ evaluationContext })).toBe('boots');
+    expect((await banner.details({ evaluationContext })).value).toBe('boots');
+    expect(await evaluate([banner], { evaluationContext })).toEqual(['boots']);
+    expect(getEvaluationContext).not.toHaveBeenCalled();
+  });
+});
