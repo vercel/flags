@@ -1,5 +1,5 @@
 import { text } from '@sveltejs/kit';
-import { marketingABTestManualApproach } from '$lib/flags.js';
+import { marketingABTestManualApproach } from '#lib/flags';
 
 export async function GET({ request, cookies }) {
   let flag = cookies.get('marketingManual');

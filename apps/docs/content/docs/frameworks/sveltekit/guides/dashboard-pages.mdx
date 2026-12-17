@@ -40,7 +40,7 @@ Any server `load` functions can evaluate the feature flag by calling it.
 
 ```ts title="src/routes/+page.server.ts"
 import type { PageServerLoad } from './$types';
-import { showNewDashboard } from '$lib/flags';
+import { showNewDashboard } from '#lib/flags';
 
 export const load: PageServerLoad = async () => {
   const dashboard = await showNewDashboard();

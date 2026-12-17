@@ -30,6 +30,12 @@ export default defineConfig({ plugins: [sveltekit(), flags()] });
 
 ### Create a flag
 
+The examples use `#lib` for TypeScript files in `src/lib`. Add this mapping to `package.json`. On SvelteKit 2, you can use `$lib` instead.
+
+```json
+{ "imports": { "#lib/*": "./src/lib/*.ts" } }
+```
+
 ```ts
 // src/lib/flags.ts
 import { flag } from 'flags';
@@ -52,7 +58,7 @@ One-time setup that makes the toolbar aware of your flags:
 ```ts
 // src/hooks.server.ts
 import { createHandle } from 'flags';
-import * as flags from '$lib/flags';
+import * as flags from '#lib/flags';
 
 export const handle = createHandle({ flags });
 ```
@@ -70,17 +76,19 @@ import { defineEnvVars } from '@sveltejs/kit/env';
 const optional = (value: string | undefined) => value;
 
 export const variables = defineEnvVars({
+  FLAGS_SECRET: { static: true, schema: optional },
+  FLAGS_PRECOMPUTE_SECRET: { static: true, schema: optional },
   VERCEL_OIDC_TOKEN: { schema: optional },
 });
 ```
 
-Keep the schema optional. Declare `FLAGS_SECRET` and `FLAGS_PRECOMPUTE_SECRET` the same way if the project has them. SvelteKit 2 needs no declaration.
+The SDK reads the secrets at build time and the OIDC token at runtime. The schema lets you omit unused variables. SvelteKit 2 needs no declaration.
 
 ### Use the flag
 
 ```ts
 // src/routes/+page.server.ts
-import { showDashboard } from '$lib/flags';
+import { showDashboard } from '#lib/flags';
 
 export const load = async () => {
   const dashboard = await showDashboard();
@@ -112,9 +120,9 @@ import { defineConfig } from 'vite';
 import { flags } from '@flags-sdk/sveltekit/vite';
 import { vercelToolbar } from '@vercel/toolbar/plugins/vite';
 
-export default defineConfig({
-  plugins: [sveltekit(), flags(), vercelToolbar()],
-});
+export default defineConfig(({ command }) => ({
+  plugins: [sveltekit(), flags(), command === 'serve' && vercelToolbar()],
+}));
 ```
 
 3. Render toolbar in layout:
@@ -241,7 +249,7 @@ export const secondPricingABTest = flag({
 ```ts
 // src/lib/precomputed-flags.ts
 import { precompute } from 'flags';
-import { firstPricingABTest, secondPricingABTest } from './flags';
+import { firstPricingABTest, secondPricingABTest } from './flags.js';
 
 export const pricingFlags = [firstPricingABTest, secondPricingABTest];
 
@@ -269,7 +277,7 @@ export async function reroute({ url, fetch }) {
 ```ts
 // src/routes/api/reroute/+server.ts
 import { text } from '@sveltejs/kit';
-import { computeInternalRoute } from '$lib/precomputed-flags';
+import { computeInternalRoute } from '#lib/precomputed-flags';
 
 export async function GET({ url, request }) {
   const destination = await computeInternalRoute(
@@ -286,9 +294,9 @@ export async function GET({ url, request }) {
 // middleware.ts
 import { rewrite } from '@vercel/edge';
 import { normalizeUrl } from '@sveltejs/kit';
-import { computeInternalRoute } from './src/lib/precomputed-flags';
+import { computeInternalRoute } from './src/lib/precomputed-flags.js';
 
-export const config = { matcher: ['/pricing'] };
+export const config = { runtime: 'nodejs', matcher: ['/pricing'] };
 
 export default async function middleware(request: Request) {
   const { url, denormalize } = normalizeUrl(request.url);
@@ -305,8 +313,8 @@ export default async function middleware(request: Request) {
 ```ts
 // src/routes/pricing/[code]/+page.server.ts
 import type { PageServerLoad } from './$types';
-import { firstPricingABTest, secondPricingABTest } from '$lib/flags';
-import { pricingFlags } from '$lib/precomputed-flags';
+import { firstPricingABTest, secondPricingABTest } from '#lib/flags';
+import { pricingFlags } from '#lib/precomputed-flags';
 
 export const load: PageServerLoad = async ({ params }) => {
   const flag1 = await firstPricingABTest(params.code, pricingFlags);
@@ -341,7 +349,7 @@ export const config = {
 
 ```ts
 import { generatePermutations } from 'flags';
-import { pricingFlags } from '$lib/precomputed-flags';
+import { pricingFlags } from '#lib/precomputed-flags';
 
 export const prerender = true;
 
@@ -367,7 +375,7 @@ export const showNewDashboard = flag<boolean>({
 ```ts
 // src/routes/+page.server.ts
 import type { PageServerLoad } from './$types';
-import { showNewDashboard } from '$lib/flags';
+import { showNewDashboard } from '#lib/flags';
 
 export const load: PageServerLoad = async () => {
   const dashboard = await showNewDashboard();
@@ -384,16 +392,16 @@ Combine precompute with visitor ID generation for A/B tests on static pages:
 ```ts
 // middleware.ts
 import { rewrite } from '@vercel/edge';
-import { parse } from 'cookie';
+import { parseCookie } from 'cookie';
 import { normalizeUrl } from '@sveltejs/kit';
-import { computeInternalRoute, createVisitorId } from './src/lib/precomputed-flags';
+import { computeInternalRoute, createVisitorId } from './src/lib/precomputed-flags.js';
 
-export const config = { matcher: ['/examples/marketing-pages'] };
+export const config = { runtime: 'nodejs', matcher: ['/examples/marketing-pages'] };
 
 export default async function middleware(request: Request) {
   const { url, denormalize } = normalizeUrl(request.url);
 
-  let visitorId = parse(request.headers.get('cookie') ?? '').visitorId || '';
+  let visitorId = parseCookie(request.headers.get('cookie') ?? '').visitorId || '';
   if (!visitorId) {
     visitorId = createVisitorId();
     request.headers.set('x-visitorId', visitorId);

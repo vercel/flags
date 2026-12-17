@@ -47,7 +47,7 @@ Configure the request hook if your application does not already use `createHandl
 
 ```ts title="src/hooks.server.ts#svelte"
 import { createHandle } from 'flags';
-import * as flags from '$lib/flags';
+import * as flags from '#lib/flags';
 
 export const handle = createHandle({ flags });
 ```
@@ -59,7 +59,7 @@ For an application with existing hooks, follow the [`createHandle()` setup instr
 Evaluate the flag in a server load function. This function supplies data when SvelteKit renders the page:
 
 ```ts title="src/routes/dashboard/+page.server.ts#svelte"
-import { showNewDashboard } from '$lib/flags';
+import { showNewDashboard } from '#lib/flags';
 
 export const load = async () => ({
   title: (await showNewDashboard()) ? 'New dashboard' : 'Old dashboard',

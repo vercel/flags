@@ -9,19 +9,12 @@
 // This folder needs to be called [x+2e]well-known as folders starting with a
 // dot like .well-known cause issues, so we the [x+2e] encoding is necessary.
 // See https://github.com/sveltejs/kit/discussions/7562#discussioncomment-4206530
+//
+// The endpoint reads the `FLAGS_SECRET` environment variable. To use another
+// secret, pass it as the second argument: `{ secret }`.
+import { createFlagsDiscoveryEndpoint, getProviderData } from 'flags';
+import * as flags from '#lib/flags';
 
-import type { RequestHandler } from '@sveltejs/kit';
-import { error, json } from '@sveltejs/kit';
-import { getProviderData, verifyAccess } from 'flags';
-import { FLAGS_SECRET } from '$env/static/private';
-import * as flags from '$lib/flags';
-
-export const GET: RequestHandler = async ({ request }) => {
-  const access = await verifyAccess(
-    request.headers.get('Authorization'),
-    FLAGS_SECRET,
-  );
-  if (!access) error(401);
-
-  return json({ definitions: getProviderData(flags) });
-};
+export const GET = createFlagsDiscoveryEndpoint(async () => {
+  return getProviderData(flags);
+});

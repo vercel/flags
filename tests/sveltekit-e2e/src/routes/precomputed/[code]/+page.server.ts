@@ -1,6 +1,6 @@
 import { generatePermutations } from 'flags';
-import { precomputedFlag } from '$lib/flags';
-import { precomputedFlags } from '$lib/precomputed-flags';
+import { precomputedFlag } from '#lib/flags';
+import { precomputedFlags } from '#lib/precomputed-flags';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;

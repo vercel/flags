@@ -63,7 +63,7 @@ export async function reroute({ url, fetch }) {
 The server can resolve the flag value (which may use cookies or headers which may be decrypted). Depending on that a rewritten pathname is returned, which SvelteKit's route resolution logic then uses to decide which components and data to load.
 
 ```ts title="src/routes/api/reroute-manual/+server.ts"
-import { exampleFlag } from '$lib/flags.js';
+import { exampleFlag } from '#lib/flags';
 import { text } from '@sveltejs/kit';
 
 export async function GET({ request, cookies }) {
@@ -83,9 +83,10 @@ to rewrite the URL to a static variant of the page, similar to what we did in th
 
 ```ts title="middleware.ts"
 import { rewrite } from '@vercel/edge';
-import { exampleFlag } from './src/lib/flags';
+import { exampleFlag } from './src/lib/flags.js';
 
 export const config = {
+  runtime: 'nodejs',
   matcher: ['/pricing'],
 };
 
@@ -131,7 +132,7 @@ export const secondPricingABTest = flag({
 Export them as an array to be precomputed. Put them into a different file to later colocate other logic related to precomputing.
 
 ```ts title="src/lib/precomputed-flags.ts"
-import { firstPricingABTest, secondPricingABTest } from './flags';
+import { firstPricingABTest, secondPricingABTest } from './flags.js';
 
 export const pricingFlags = [firstPricingABTest, secondPricingABTest];
 ```
@@ -155,7 +156,7 @@ Add the server endpoint and compute the URL that should be routed to under the h
 
 ```ts title="src/routes/api/reroute/+server.ts"
 import { text } from '@sveltejs/kit';
-import { computeInternalRoute } from '$lib/precomputed-flags';
+import { computeInternalRoute } from '#lib/precomputed-flags';
 
 export async function GET({ url, request, cookies, setHeaders }) {
   const destination = await computeInternalRoute(
@@ -192,9 +193,10 @@ Add similar logic to Routing Middleware, reusing the shared logic from `precompu
 ```ts title="middleware.ts"
 import { rewrite } from '@vercel/edge';
 import { normalizeUrl } from '@sveltejs/kit';
-import { computeInternalRoute } from './src/lib/precomputed-flags';
+import { computeInternalRoute } from './src/lib/precomputed-flags.js';
 
 export const config = {
+  runtime: 'nodejs',
   matcher: ['/pricing'],
 };
 
@@ -218,8 +220,8 @@ When e.g. the `firstPricingABTest` flag is called within this server load functi
 
 ```ts title="src/routes/pricing/[code]/+page.server.ts"
 import type { PageServerLoad } from './$types';
-import { firstPricingABTest, secondPricingABTest } from '$lib/flags';
-import { pricingFlags } from '$lib/precomputed-flags';
+import { firstPricingABTest, secondPricingABTest } from '#lib/flags';
+import { pricingFlags } from '#lib/precomputed-flags';
 
 export const load: PageServerLoad = async ({ params }) => {
   const flag1 = await firstPricingABTest(params.code, pricingFlags);
@@ -263,7 +265,7 @@ You can precompute the results at build time instead of at runtime and prerender
 Then use `generatePermutations` within `entries`, through which you tell SvelteKit what variants of (in this example) the `/pricing/[code]` route exist, which it will then prerender.
 
 ```ts title="src/routes/pricing/[code]/+page.server.ts"
-import { pricingFlags } from '$lib/precomputed-flags';
+import { pricingFlags } from '#lib/precomputed-flags';
 import { generatePermutations } from 'flags';
 
 export const prerender = true;

@@ -1,4 +1,4 @@
-import type { Handle, RequestEvent } from '@sveltejs/kit';
+import type { RequestEvent } from '@sveltejs/kit';
 import {
   type ApiData,
   type FlagDefinitionsType,
@@ -76,6 +76,33 @@ function createContext(
     usedFlags: Object.create(null),
   };
 }
+
+type MaybePromise<T> = T | Promise<T>;
+
+/**
+ * The options of `resolve` that `createHandle` uses.
+ */
+interface ResolveOptions {
+  transformPageChunk?: (input: {
+    html: string;
+    done: boolean;
+  }) => MaybePromise<string | undefined>;
+}
+
+/**
+ * The type of the SvelteKit `handle` hook.
+ *
+ * SvelteKit 2 exports `Handle` from `@sveltejs/kit`. SvelteKit 3 exports it
+ * from `@sveltejs/kit/hooks`. This type is compatible with the two versions,
+ * thus the types of `flags` do not depend on the location of `Handle`.
+ */
+type Handle = (input: {
+  event: RequestEvent;
+  resolve: (
+    event: RequestEvent,
+    opts?: ResolveOptions,
+  ) => MaybePromise<Response>;
+}) => MaybePromise<Response>;
 
 /**
  * Establishes context for flags, so they have access to the

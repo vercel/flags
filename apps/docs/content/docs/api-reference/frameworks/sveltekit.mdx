@@ -69,7 +69,7 @@ Use `dedupe(fn)` to share the result of a function across flags for the same req
 
 ```ts title="src/hooks.server.ts"
 import { createHandle } from 'flags';
-import * as flags from '$lib/flags';
+import * as flags from '#lib/flags';
 
 export const handle = createHandle({ flags });
 ```

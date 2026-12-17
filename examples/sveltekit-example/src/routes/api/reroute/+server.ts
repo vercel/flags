@@ -1,5 +1,5 @@
 import { text } from '@sveltejs/kit';
-import { computeInternalRoute, createVisitorId } from '$lib/precomputed-flags';
+import { computeInternalRoute, createVisitorId } from '#lib/precomputed-flags';
 
 export async function GET({ url, request, cookies, setHeaders }) {
   let visitorId = cookies.get('visitorId');

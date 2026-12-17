@@ -60,13 +60,21 @@ npm i -g vercel@latest
    const optional = (value: string | undefined) => value;
 
    export const variables = defineEnvVars({
+     FLAGS_SECRET: { static: true, schema: optional },
+     FLAGS_PRECOMPUTE_SECRET: { static: true, schema: optional },
      VERCEL_OIDC_TOKEN: { schema: optional },
    });
    ```
 
-   Keep the schema optional, because a declaration without a schema requires the variable to be set. If your project has a `FLAGS_SECRET` or a `FLAGS_PRECOMPUTE_SECRET`, declare it the same way.
+   The SDK reads the secrets at build time and the OIDC token at runtime. The schema lets you omit unused variables. SvelteKit 2 needs no declaration.
 
    SvelteKit 2 needs no declaration.
+
+The examples use `#lib` for TypeScript files in `src/lib`. Add this mapping to `package.json`. On SvelteKit 2, you can use `$lib` instead.
+
+```json
+{ "imports": { "#lib/*": "./src/lib/*.ts" } }
+```
 
 ## Add the toolbar locally
 
@@ -81,9 +89,9 @@ npm i -g vercel@latest
    import { defineConfig } from 'vite';
    import { vercelToolbar } from '@vercel/toolbar/plugins/vite';
 
-   export default defineConfig({
-     plugins: [sveltekit(), vercelToolbar()],
-   });
+   export default defineConfig(({ command }) => ({
+     plugins: [sveltekit(), command === 'serve' && vercelToolbar()],
+   }));
    ```
 
 3. Next render the toolbar in your layout so that it's visible for your visitors. This renders the toolbar for all visitors. In production you may want to [render it for team members only](https://vercel.com/docs/workflow-collaboration/vercel-toolbar/in-production-and-localhost/add-to-production):
@@ -151,7 +159,7 @@ npm i -g vercel@latest
 
    ```ts title="src/hooks.server.ts"
    import { createHandle } from 'flags';
-   import * as flags from '$lib/flags';
+   import * as flags from '#lib/flags';
 
    export const handle = createHandle({ flags });
    ```
@@ -161,7 +169,7 @@ npm i -g vercel@latest
 4. You can now use this flag in code. Evaluate the flag on the server, and forward the value to the client:
 
    ```ts title="src/routes/+page.server.ts"
-   import { showDashboard } from '$lib/flags';
+   import { showDashboard } from '#lib/flags';
 
    export const load = async () => {
      const dashboard = await showDashboard();

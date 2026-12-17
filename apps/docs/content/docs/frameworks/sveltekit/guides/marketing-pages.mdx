@@ -35,17 +35,18 @@ You therefore must create a cookie (for example with a random id) as part of Rou
 ```ts title="middleware.ts"
 import { randomUUID } from 'crypto';
 import { rewrite } from '@vercel/edge';
-import { parse } from 'cookie';
+import { parseCookie } from 'cookie';
 import { normalizeUrl } from '@sveltejs/kit';
 import { precompute } from 'flags';
 import {
   marketingFlags,
   computeInternalRoute,
   createVisitorId,
-} from './src/lib/precomputed-flags';
-import { examplePrecomputed } from './flags';
+} from './src/lib/precomputed-flags.js';
+import { examplePrecomputed } from './flags.js';
 
 export const config = {
+  runtime: 'nodejs',
   matcher: ['/examples/marketing-pages'],
 };
 
@@ -53,7 +54,7 @@ export default async function middleware(request: Request) {
   const { url, denormalize } = normalizeUrl(request.url);
 
   // Retrieve cookies which contain the feature flags.
-  let visitorId = parse(request.headers.get('cookie') ?? '').visitorId || '';
+  let visitorId = parseCookie(request.headers.get('cookie') ?? '').visitorId || '';
 
   if (!visitorId) {
     visitorId = createVisitorId();
