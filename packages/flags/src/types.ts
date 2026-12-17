@@ -1,5 +1,6 @@
 import type { FlagType } from './lib/flag-type';
 import type { JsonSchema } from './lib/json-schema';
+import type { ResolutionDetails } from './provider-types';
 import type { EvaluationContextGuard, Source, SourceModule } from './source';
 import type { ReadonlyHeaders } from './spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from './spec-extension/adapters/request-cookies';
@@ -143,6 +144,20 @@ export type Decide<ValueType, EntitiesType> = (
     entities?: EntitiesType;
   },
 ) => Promise<ValueType> | ValueType;
+
+/**
+ * Parameters of a `.flags` resolver. `ProviderValue` describes the raw
+ * provider value. The resolver can return a different public flag value.
+ */
+export type ResolverParams<
+  ProviderValue = unknown,
+  Entities = unknown,
+> = FlagParamsType & {
+  entities?: Entities;
+  key: string;
+  /** Read the source provider once per resolution, only if called. */
+  evaluateProvider: () => Promise<ResolutionDetails<ProviderValue>>;
+};
 
 /**
  * The fields of a {@link FlagDeclaration} which the Flags SDK works with
