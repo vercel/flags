@@ -104,6 +104,7 @@ export interface FlagsFileFlag {
   readonly source: string;
   readonly providerOptions?: unknown;
   readonly origin?: unknown;
+  readonly resolver?: string;
   readonly context?: string | null;
   /** The value of the field `source`, if the flag has it */
   readonly sourceSpan?: Span;
@@ -141,6 +142,7 @@ const FLAG_FIELDS = [
   'key',
   'source',
   'context',
+  'resolver',
   'providerOptions',
   'origin',
   'description',
@@ -568,7 +570,22 @@ class Analyzer {
       }
     }
 
-    if (!source && !defaultSource) {
+    const resolverField = fields.get('resolver')?.value;
+    let resolver: string | undefined;
+    if (
+      resolverField?.kind === 'string' &&
+      SOURCE_NAME.test(resolverField.value)
+    ) {
+      resolver = resolverField.value;
+    } else if (resolverField) {
+      this.report(
+        DiagnosticCode.Syntax,
+        'Use a resolver name in quotes.',
+        resolverField.span,
+      );
+      valid = false;
+    }
+    if (!source && !defaultSource && !resolver) {
       valid = false;
       this.report(
         DiagnosticCode.NoSource,
@@ -688,7 +705,8 @@ class Analyzer {
       ...(systemKey ? { keySpan: systemKey.span } : {}),
       ...metadata,
       ...(context !== undefined ? { context } : {}),
-      source: (source?.value ?? defaultSource) as string,
+      source: source?.value ?? defaultSource ?? '',
+      ...(resolver ? { resolver } : {}),
       ...(source ? { sourceSpan: source.span } : {}),
       span,
       type,
@@ -837,7 +855,8 @@ export function parseFlagsFile(text: string): FlagsFileDocument {
 export function flagOptionsOf(flag: FlagsFileFlag): Record<string, unknown> {
   return {
     key: flag.key,
-    source: flag.source,
+    ...(flag.source ? { source: flag.source } : {}),
+    ...(flag.resolver ? { resolver: flag.resolver } : {}),
     ...(flag.origin !== undefined ? { origin: flag.origin } : {}),
     ...(flag.providerOptions ? { providerOptions: flag.providerOptions } : {}),
     ...(flag.context !== undefined ? { context: flag.context } : {}),

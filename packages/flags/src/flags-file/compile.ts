@@ -327,6 +327,9 @@ function flagCall(
   flagBinding: string,
   bindings: Bindings,
 ): string {
+  if (!flag.source) {
+    sourceBinding = `{ provider: { metadata: { name: "local" }, resolveBooleanEvaluation() { throw new Error("Local flags require a resolver"); } } }`;
+  }
   if (flag.context !== undefined) {
     const fn =
       flag.context === null
@@ -339,6 +342,12 @@ function flagCall(
     `source: ${sourceBinding}`,
     `type: ${JSON.stringify(flag.type)}`,
   ];
+  if (flag.resolver) {
+    const moduleName = bindings.sources.get(
+      `resolver:${flag.resolver}`,
+    )?.binding;
+    fields.push(`decide: (params) => ${moduleName}.resolve(params)`);
+  }
   for (const field of ['providerOptions', 'origin'] as const) {
     if (flag[field] !== undefined) {
       fields.push(
@@ -511,7 +520,24 @@ export function compileFlagsFile(
         });
       }
     }
-    if (sources.has(flag.source)) {
+    if (flag.resolver && !sources.has(`resolver:${flag.resolver}`)) {
+      const file = findSourceModule(projectDir, flag.resolver, 'resolvers');
+      if (!file) {
+        diagnostics.push({
+          severity: 'error',
+          message: `Missing flags/resolvers/${flag.resolver}.ts`,
+          start: flag.nameSpan.start,
+          length: flag.name.length,
+          code: 10,
+        });
+      } else {
+        sources.set(`resolver:${flag.resolver}`, {
+          file,
+          binding: freeName(`resolver_${sources.size}`, taken),
+        });
+      }
+    }
+    if (!flag.source || sources.has(flag.source)) {
       continue;
     }
     const file = findSourceModule(projectDir, flag.source);
@@ -588,7 +614,7 @@ export function compileFlagsFile(
         flag.context ? `context:${flag.context}` : flag.source,
       )?.binding as string;
       const valueType = declaredValueType(flag, valueTypeOf);
-      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<${flag.context === null ? '{}' : `typeof ${binding}`}, ${valueType}, ${JSON.stringify(flag.key)}>;`;
+      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<${!binding || flag.context === null ? '{}' : `typeof ${binding}`}, ${valueType}, ${JSON.stringify(flag.key)}>;`;
     }),
     '',
   ].join('\n');
