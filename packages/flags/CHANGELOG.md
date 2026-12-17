@@ -1,5 +1,11 @@
 # @vercel/flags
 
+## 5.0.0-standard.7
+
+### Minor Changes
+
+- [#741](https://github.com/vercel/flags/pull/741) [`dd0be12`](https://github.com/vercel/flags/commit/dd0be1247f7dbb054e07e70107bc5871c1d8c4c5) Thanks [@dferber90](https://github.com/dferber90)! - Call `flag.details()` to read the value and OpenFeature resolution details on the server. Use `ignoreOverrides: true` on regular calls, detailed reads or batch evaluations to skip SDK overrides. The Vercel provider includes the experiment assignment reason in OpenFeature flag metadata when available.
+
 ## 5.0.0-standard.6
 
 ### Minor Changes
