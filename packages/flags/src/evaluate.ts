@@ -110,6 +110,7 @@ type FlagInfo<ValueType> = {
   key: string;
   defaultValue?: ValueType;
   config?: { reportValue?: boolean };
+  providerOptions?: Readonly<Record<string, unknown>>;
   source: { readonly provider: Provider };
   validate?: (value: unknown) => string | undefined;
 };
@@ -153,6 +154,9 @@ async function reportOverride(
       key: definition.key,
       value,
       context,
+      ...(definition.providerOptions && {
+        providerOptions: definition.providerOptions,
+      }),
     });
   }
 }

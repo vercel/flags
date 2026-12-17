@@ -110,6 +110,33 @@ describe('the provider of a source', () => {
     }
   });
 
+  it('isolates provider options from the context and other flags on the same source', async () => {
+    const provider = providerOf({ a: true, b: false });
+    const source = defineSource({
+      provider,
+      getEvaluationContext: () => ({ targetingKey: 'u1' }),
+    });
+    const providerOptions = { customOption: 'a' };
+    const a = flag({ key: 'a', source, providerOptions });
+    const b = flag({ key: 'b', source });
+    await runtime.onInvoke(new Request('https://shop.example/'), () =>
+      Promise.all([a(), b()]),
+    );
+    expect(provider.resolve).toHaveBeenCalledWith(
+      'a',
+      expect.anything(),
+      { targetingKey: 'u1' },
+      expect.anything(),
+      providerOptions,
+    );
+    expect(provider.resolve).toHaveBeenCalledWith(
+      'b',
+      expect.anything(),
+      { targetingKey: 'u1' },
+      expect.anything(),
+    );
+  });
+
   it('gets an override with experimental_reportOverride, after its initialization', async () => {
     vi.stubEnv('FLAGS_SECRET', secret);
     const order: string[] = [];
@@ -129,7 +156,8 @@ describe('the provider of a source', () => {
       provider,
       getEvaluationContext: () => ({ targetingKey: 'u1', plan: undefined }),
     });
-    const a = flag({ key: 'a', source });
+    const providerOptions = { customOption: 'override' };
+    const a = flag({ key: 'a', source, providerOptions });
     const overrides = await encryptOverrides({ a: true }, secret);
 
     const value = await runtime.onInvoke(
@@ -143,6 +171,7 @@ describe('the provider of a source', () => {
     expect(experimental_reportOverride).toHaveBeenCalledWith({
       key: 'a',
       value: true,
+      providerOptions,
       context: { targetingKey: 'u1' },
     });
     expect(order).toEqual(['initialize', 'report']);

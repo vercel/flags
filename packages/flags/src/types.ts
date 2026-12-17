@@ -156,6 +156,7 @@ export type ResolvedFlagDeclaration<ValueType, EntitiesType> = Pick<
   | 'description'
   | 'options'
   | 'config'
+  | 'providerOptions'
   | 'type'
   | 'additionalOptions'
   | 'schema'
@@ -233,6 +234,13 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
    * @example `{ type: "array", items: { type: "string" } }`
    */
   schema?: JsonSchema;
+  /**
+   * Per-flag settings for the source provider. The Flags SDK passes these
+   * as an optional fifth argument after the OpenFeature logger and to
+   * experimental_reportOverride. They are not targeting attributes.
+   * Providers must explicitly support this Flags SDK extension.
+   */
+  providerOptions?: Readonly<Record<string, unknown>>;
   /**
    * Configuration options that can be passed to the flag.
    */

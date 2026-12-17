@@ -144,6 +144,7 @@ export function initializeProvider(
  */
 export async function resolveWithProvider(options: {
   readonly provider: Provider;
+  readonly providerOptions?: Readonly<Record<string, unknown>>;
   readonly flagKey: string;
   readonly type: SourceFlagType;
   readonly defaultValue: unknown;
@@ -157,6 +158,7 @@ export async function resolveWithProvider(options: {
         defaultValue: unknown,
         context: EvaluationContext,
         logger: Logger,
+        providerOptions?: Readonly<Record<string, unknown>>,
       ) => Promise<ResolutionDetails<unknown>> | ResolutionDetails<unknown>)
     | undefined;
   if (typeof method !== 'function') {
@@ -177,6 +179,9 @@ export async function resolveWithProvider(options: {
     defaultValue,
     context,
     logger,
+    ...(options.providerOptions
+      ? ([options.providerOptions] as const)
+      : ([] as const)),
   );
   if (details.errorCode) {
     throw new FlagEvaluationError(

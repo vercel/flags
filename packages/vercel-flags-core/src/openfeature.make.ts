@@ -12,6 +12,7 @@ import {
   ErrorCode,
   type EvaluationContext,
   type JsonValue,
+  type Logger,
   type Provider,
   type ProviderMetadata,
   type ResolutionDetails,
@@ -19,6 +20,14 @@ import {
   StandardResolutionReasons,
 } from '@openfeature/server-sdk';
 import { type FlagsClient, ResolutionReason as Reason } from './types';
+
+// The optional fifth argument is a Flags SDK extension to OpenFeature.
+function evaluationOptions(options?: Readonly<Record<string, unknown>>) {
+  if (options?.experimental_exposureLogging === false) {
+    return { experimental_exposureLogging: false };
+  }
+  return undefined;
+}
 
 function mapReason(reason: Reason): ResolutionReason {
   switch (reason) {
@@ -86,7 +95,11 @@ export function make(
       key: string;
       value: unknown;
       context: EvaluationContext;
+      providerOptions?: Readonly<Record<string, unknown>>;
     }): Promise<void> {
+      if (params.providerOptions?.experimental_exposureLogging === false) {
+        return;
+      }
       await this.client.experimental_reportOverride?.({
         key: params.key,
         value: params.value,
@@ -98,11 +111,14 @@ export function make(
       flagKey: string,
       defaultValue: boolean,
       context: EvaluationContext,
+      _logger?: Logger,
+      providerOptions?: Readonly<Record<string, unknown>>,
     ): Promise<ResolutionDetails<boolean>> {
       const result = await this.client.evaluate<boolean>(
         flagKey,
         defaultValue,
         context,
+        evaluationOptions(providerOptions),
       );
 
       if (result.reason === Reason.ERROR) {
@@ -133,11 +149,14 @@ export function make(
       flagKey: string,
       defaultValue: string,
       context: EvaluationContext,
+      _logger?: Logger,
+      providerOptions?: Readonly<Record<string, unknown>>,
     ): Promise<ResolutionDetails<string>> {
       const result = await this.client.evaluate<string>(
         flagKey,
         defaultValue,
         context,
+        evaluationOptions(providerOptions),
       );
 
       if (result.reason === Reason.ERROR) {
@@ -169,11 +188,14 @@ export function make(
       flagKey: string,
       defaultValue: number,
       context: EvaluationContext,
+      _logger?: Logger,
+      providerOptions?: Readonly<Record<string, unknown>>,
     ): Promise<ResolutionDetails<number>> {
       const result = await this.client.evaluate<number>(
         flagKey,
         defaultValue,
         context,
+        evaluationOptions(providerOptions),
       );
 
       if (result.reason === Reason.ERROR) {
@@ -205,11 +227,14 @@ export function make(
       flagKey: string,
       defaultValue: T,
       context: EvaluationContext,
+      _logger?: Logger,
+      providerOptions?: Readonly<Record<string, unknown>>,
     ): Promise<ResolutionDetails<T>> {
       const result = await this.client.evaluate<T>(
         flagKey,
         defaultValue,
         context,
+        evaluationOptions(providerOptions),
       );
 
       if (result.reason === Reason.ERROR) {

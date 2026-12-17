@@ -71,6 +71,7 @@ export function flag<
     description: definition.description,
     options: definition.options,
     config: definition.config,
+    providerOptions: definition.providerOptions,
     type: definition.type,
     additionalOptions: definition.additionalOptions,
     schema: definition.schema,
@@ -358,12 +359,18 @@ function checkSchema(
  */
 function providerDecide<ValueType, EntitiesType>(
   source: Source<EntitiesType, any>,
-  definition: { key: string; type?: SourceFlagType; defaultValue?: unknown },
+  definition: {
+    key: string;
+    type?: SourceFlagType;
+    defaultValue?: unknown;
+    providerOptions?: Readonly<Record<string, unknown>>;
+  },
 ): Decide<ValueType, EntitiesType> {
   const type = sourceFlagTypeOf(definition);
   return ({ entities }) =>
     resolveWithProvider({
       provider: source.provider,
+      providerOptions: definition.providerOptions,
       flagKey: definition.key,
       type,
       defaultValue: definition.defaultValue,
