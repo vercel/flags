@@ -1,6 +1,9 @@
 import { getProviderData as getReflagProviderData } from '@flags-sdk/reflag';
-import { mergeProviderData } from 'flags';
-import { createFlagsDiscoveryEndpoint, getProviderData } from 'flags/next';
+import {
+  createFlagsDiscoveryEndpoint,
+  getProviderData,
+  mergeProviderData,
+} from 'flags';
 import * as flags from '../../../../flags';
 
 export const GET = createFlagsDiscoveryEndpoint(() =>

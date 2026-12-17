@@ -1,5 +1,5 @@
 import { type PostHogEntities, postHogAdapter } from '@flags-sdk/posthog';
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 // A shared demo user keeps this example focused on flag evaluation.
 const identify = (): PostHogEntities => ({ distinctId: 'demo-user' });

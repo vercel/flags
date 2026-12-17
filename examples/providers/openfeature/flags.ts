@@ -4,7 +4,7 @@ import {
   InMemoryProvider,
   OpenFeature,
 } from '@openfeature/server-sdk';
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 // Replace InMemoryProvider with your OpenFeature provider for production.
 const openFeatureAdapter = createOpenFeatureAdapter(async () => {

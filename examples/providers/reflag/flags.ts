@@ -1,5 +1,5 @@
 import { type Context, reflagAdapter } from '@flags-sdk/reflag';
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 // A shared demo company keeps this example focused on flag evaluation.
 const identify = (): Context => ({ company: { id: 'demo-company' } });

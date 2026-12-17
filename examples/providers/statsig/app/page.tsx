@@ -1,4 +1,4 @@
-import { evaluate } from 'flags/next';
+import { evaluate } from 'flags';
 import { FlagValues } from 'flags/react';
 import { showBanner, welcomeMessage } from '../flags';
 

@@ -63,7 +63,11 @@
       "dependsOn": ["^build"]
     },
     "flags-sdk-launchdarkly#dev": {
-      "dependsOn": ["flags#build", "@flags-sdk/launchdarkly#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/launchdarkly#build"
+      ],
       "env": [
         "FLAGS_SECRET",
         "EXPERIMENTATION_CONFIG",
@@ -75,7 +79,11 @@
       "cache": false
     },
     "flags-sdk-launchdarkly#build": {
-      "dependsOn": ["flags#build", "@flags-sdk/launchdarkly#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/launchdarkly#build"
+      ],
       "env": [
         "FLAGS_SECRET",
         "EXPERIMENTATION_CONFIG",
@@ -88,11 +96,19 @@
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "flags-sdk-launchdarkly#type-check": {
-      "dependsOn": ["flags#build", "@flags-sdk/launchdarkly#build"]
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/launchdarkly#build"
+      ]
     },
     "biome:check": {},
     "flags-sdk-flagsmith#build": {
-      "dependsOn": ["flags#build", "@flags-sdk/flagsmith#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/flagsmith#build"
+      ],
       "env": [
         "FLAGS_SECRET",
         "FLAGSMITH_ENVIRONMENT_KEY",
@@ -103,7 +119,11 @@
       "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },
     "flags-sdk-flagsmith#dev": {
-      "dependsOn": ["flags#build", "@flags-sdk/flagsmith#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/flagsmith#build"
+      ],
       "cache": false,
       "env": [
         "FLAGS_SECRET",
@@ -113,10 +133,18 @@
       ]
     },
     "flags-sdk-flagsmith#type-check": {
-      "dependsOn": ["flags#build", "@flags-sdk/flagsmith#build"]
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/flagsmith#build"
+      ]
     },
     "flags-sdk-statsig#dev": {
-      "dependsOn": ["flags#build", "@flags-sdk/statsig#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/statsig#build"
+      ],
       "env": [
         "STATSIG_SERVER_API_KEY",
         "FLAGS_SECRET",
@@ -126,7 +154,11 @@
       "cache": false
     },
     "flags-sdk-statsig#build": {
-      "dependsOn": ["flags#build", "@flags-sdk/statsig#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/statsig#build"
+      ],
       "env": [
         "STATSIG_SERVER_API_KEY",
         "FLAGS_SECRET",
@@ -137,40 +169,72 @@
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "flags-sdk-statsig#type-check": {
-      "dependsOn": ["flags#build", "@flags-sdk/statsig#build"]
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/statsig#build"
+      ]
     },
     "flags-sdk-vercel#dev": {
-      "dependsOn": ["flags#build", "@flags-sdk/vercel#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/vercel#build"
+      ],
       "env": ["FLAGS", "FLAGS_SECRET"],
       "cache": false,
       "passThroughEnv": ["VERCEL_OIDC_TOKEN"]
     },
     "flags-sdk-vercel#build": {
-      "dependsOn": ["flags#build", "@flags-sdk/vercel#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/vercel#build"
+      ],
       "env": ["FLAGS", "FLAGS_SECRET"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".next/**", "!.next/cache/**"],
       "passThroughEnv": ["VERCEL_OIDC_TOKEN"]
     },
     "flags-sdk-vercel#type-check": {
-      "dependsOn": ["flags#build", "@flags-sdk/vercel#build"]
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/vercel#build"
+      ]
     },
     "flags-sdk-reflag#dev": {
-      "dependsOn": ["flags#build", "@flags-sdk/reflag#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/reflag#build"
+      ],
       "env": ["FLAGS_SECRET", "REFLAG_SECRET_KEY"],
       "cache": false
     },
     "flags-sdk-reflag#build": {
-      "dependsOn": ["flags#build", "@flags-sdk/reflag#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/reflag#build"
+      ],
       "env": ["FLAGS_SECRET", "REFLAG_SECRET_KEY"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "flags-sdk-reflag#type-check": {
-      "dependsOn": ["flags#build", "@flags-sdk/reflag#build"]
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/reflag#build"
+      ]
     },
     "flags-sdk-posthog#dev": {
-      "dependsOn": ["flags#build", "@flags-sdk/posthog#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/posthog#build"
+      ],
       "env": [
         "FLAGS_SECRET",
         "POSTHOG_PROJECT_API_KEY",
@@ -183,7 +247,11 @@
       "cache": false
     },
     "flags-sdk-posthog#build": {
-      "dependsOn": ["flags#build", "@flags-sdk/posthog#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/posthog#build"
+      ],
       "env": [
         "FLAGS_SECRET",
         "POSTHOG_PROJECT_API_KEY",
@@ -197,24 +265,44 @@
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "flags-sdk-posthog#type-check": {
-      "dependsOn": ["flags#build", "@flags-sdk/posthog#build"]
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/posthog#build"
+      ]
     },
     "flags-sdk-openfeature#dev": {
-      "dependsOn": ["flags#build", "@flags-sdk/openfeature#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/openfeature#build"
+      ],
       "env": ["FLAGS_SECRET"],
       "cache": false
     },
     "flags-sdk-openfeature#build": {
-      "dependsOn": ["flags#build", "@flags-sdk/openfeature#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/openfeature#build"
+      ],
       "env": ["FLAGS_SECRET"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "flags-sdk-openfeature#type-check": {
-      "dependsOn": ["flags#build", "@flags-sdk/openfeature#build"]
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/openfeature#build"
+      ]
     },
     "flags-sdk-growthbook#dev": {
-      "dependsOn": ["flags#build", "@flags-sdk/growthbook#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/growthbook#build"
+      ],
       "env": [
         "FLAGS_SECRET",
         "GROWTHBOOK_CLIENT_KEY",
@@ -231,7 +319,11 @@
       "cache": false
     },
     "flags-sdk-growthbook#build": {
-      "dependsOn": ["flags#build", "@flags-sdk/growthbook#build"],
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/growthbook#build"
+      ],
       "env": [
         "FLAGS_SECRET",
         "GROWTHBOOK_CLIENT_KEY",
@@ -249,7 +341,11 @@
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "flags-sdk-growthbook#type-check": {
-      "dependsOn": ["flags#build", "@flags-sdk/growthbook#build"]
+      "dependsOn": [
+        "flags#build",
+        "@flags-sdk/next#build",
+        "@flags-sdk/growthbook#build"
+      ]
     }
   }
 }

@@ -1,5 +1,5 @@
 import { type StatsigUser, statsigAdapter } from '@flags-sdk/statsig';
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 // A shared demo context keeps this example focused on flag evaluation.
 const identify = (): StatsigUser => ({ userID: 'demo-user' });

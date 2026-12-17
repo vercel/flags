@@ -229,20 +229,28 @@ overrides:
   tar: ^8.0.2
   js-yaml@3>argparse: ^2.0.1
   flags-sdk-launchdarkly>flags: workspace:*
+  flags-sdk-launchdarkly>@flags-sdk/next: workspace:*
   flags-sdk-launchdarkly>@flags-sdk/launchdarkly: workspace:*
   flags-sdk-flagsmith>flags: workspace:*
+  flags-sdk-flagsmith>@flags-sdk/next: workspace:*
   flags-sdk-flagsmith>@flags-sdk/flagsmith: workspace:*
   flags-sdk-statsig>flags: workspace:*
+  flags-sdk-statsig>@flags-sdk/next: workspace:*
   flags-sdk-statsig>@flags-sdk/statsig: workspace:*
   flags-sdk-vercel>flags: workspace:*
+  flags-sdk-vercel>@flags-sdk/next: workspace:*
   flags-sdk-vercel>@flags-sdk/vercel: workspace:*
   flags-sdk-reflag>flags: workspace:*
+  flags-sdk-reflag>@flags-sdk/next: workspace:*
   flags-sdk-reflag>@flags-sdk/reflag: workspace:*
   flags-sdk-posthog>flags: workspace:*
+  flags-sdk-posthog>@flags-sdk/next: workspace:*
   flags-sdk-posthog>@flags-sdk/posthog: workspace:*
   flags-sdk-openfeature>flags: workspace:*
+  flags-sdk-openfeature>@flags-sdk/next: workspace:*
   flags-sdk-openfeature>@flags-sdk/openfeature: workspace:*
   flags-sdk-growthbook>flags: workspace:*
+  flags-sdk-growthbook>@flags-sdk/next: workspace:*
   flags-sdk-growthbook>@flags-sdk/growthbook: workspace:*
 
 packageExtensionsChecksum: sha256-JmxfQBofB5TwO/Pb78e0KgZBHvf+B8+k/5AVmn/8jpQ=
@@ -481,6 +489,9 @@ importers:
 
   examples/providers/flagsmith:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../../packages/framework-next
       '@flags-sdk/flagsmith':
         specifier: workspace:*
         version: link:../../../packages/adapter-flagsmith
@@ -515,6 +526,9 @@ importers:
 
   examples/providers/growthbook:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../../packages/framework-next
       '@flags-sdk/growthbook':
         specifier: workspace:*
         version: link:../../../packages/adapter-growthbook
@@ -549,6 +563,9 @@ importers:
 
   examples/providers/launchdarkly:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../../packages/framework-next
       '@flags-sdk/launchdarkly':
         specifier: workspace:*
         version: link:../../../packages/adapter-launchdarkly
@@ -583,6 +600,9 @@ importers:
 
   examples/providers/openfeature:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../../packages/framework-next
       '@flags-sdk/openfeature':
         specifier: workspace:*
         version: link:../../../packages/adapter-openfeature
@@ -620,6 +640,9 @@ importers:
 
   examples/providers/posthog:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../../packages/framework-next
       '@flags-sdk/posthog':
         specifier: workspace:*
         version: link:../../../packages/adapter-posthog
@@ -654,6 +677,9 @@ importers:
 
   examples/providers/reflag:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../../packages/framework-next
       '@flags-sdk/reflag':
         specifier: workspace:*
         version: link:../../../packages/adapter-reflag
@@ -688,6 +714,9 @@ importers:
 
   examples/providers/statsig:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../../packages/framework-next
       '@flags-sdk/statsig':
         specifier: workspace:*
         version: link:../../../packages/adapter-statsig
@@ -722,6 +751,9 @@ importers:
 
   examples/providers/vercel:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../../packages/framework-next
       '@flags-sdk/vercel':
         specifier: workspace:*
         version: link:../../../packages/adapter-vercel
@@ -821,10 +853,10 @@ importers:
         specifier: 22.14.0
         version: 22.14.0
       '@types/react':
-        specifier: 'catalog:'
+        specifier: ^19
         version: 19.2.14
       '@types/react-dom':
-        specifier: 'catalog:'
+        specifier: ^19
         version: 19.2.3(@types/react@19.2.14)
       postcss:
         specifier: ^8.5.23

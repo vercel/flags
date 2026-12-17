@@ -8,7 +8,9 @@ This example uses the [Flags SDK](https://flags-sdk.dev) along with the [Flags E
 
 ## How it works
 
-This demo uses two feature flags defined in code control the visibility of two banners on the page.
+`next.config.mjs` uses `withFlags` from `@flags-sdk/next/plugin`. The app imports the SDK functions from `flags`.
+
+Two feature flags control the visibility of the banners on the page.
 Both flags are configured to show/hide each banner 50% of the time.
 
 Once you visit the page, you can see a variation of both/one/none of the banners.
@@ -17,7 +19,7 @@ Since this example is using a stable id to identify users, you will see the same
 To test different variations, you can use the Dev Tools at the bottom to reset the stable id and reload the page.
 This allows you to test different variations of the banners.
 
-This templates also tracks analytics events in Vercel Analytics.
+This template also tracks analytics events in Vercel Analytics.
 
 If you deployed your own instance of this example you can also use the [Flags Explorer](https://vercel.com/docs/workflow-collaboration/feature-flags/using-vercel-toolbar) to test different variations by creating overrides.
 

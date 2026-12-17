@@ -1,5 +1,5 @@
 import { type LDContext, ldAdapter } from '@flags-sdk/launchdarkly';
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 // A shared demo context keeps this example focused on flag evaluation.
 const identify = (): LDContext => ({ kind: 'user', key: 'demo-user' });

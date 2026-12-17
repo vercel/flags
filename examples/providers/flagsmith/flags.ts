@@ -1,5 +1,5 @@
 import { createFlagsmithAdapter } from '@flags-sdk/flagsmith';
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 const adapter = createFlagsmithAdapter({
   environmentKey: process.env.FLAGSMITH_ENVIRONMENT_KEY ?? '',

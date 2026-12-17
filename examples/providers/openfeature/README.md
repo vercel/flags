@@ -20,7 +20,7 @@ The in-memory provider is for demonstration. Replace it with your OpenFeature pr
 
 ## Flags Explorer
 
-This example has no upstream provider service. Its discovery endpoint at `/.well-known/vercel/flags` uses `getProviderData` from `flags/next` to expose the definitions declared in `flags.ts`, protected by `FLAGS_SECRET`. The page reports the evaluated values to the toolbar.
+This example has no upstream provider service. Its discovery endpoint at `/.well-known/vercel/flags` uses `getProviderData` from `flags` to expose the definitions declared in `flags.ts`, protected by `FLAGS_SECRET`. The page reports the evaluated values to the toolbar.
 
 The Vercel Toolbar is included during local development. Link this folder with `vercel link` and add the same `FLAGS_SECRET` to the linked project's Development environment. Use a regular environment variable (Config), rather than a Secret. Alternatively, pull an existing value with `vercel env pull .env.local`.
 

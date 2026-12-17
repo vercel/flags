@@ -1,5 +1,5 @@
 import { type Attributes, growthbookAdapter } from '@flags-sdk/growthbook';
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 // A shared demo context keeps this example focused on flag evaluation.
 const identify = (): Attributes => ({ id: 'demo-user' });

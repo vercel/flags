@@ -1,5 +1,5 @@
 import { getProviderData } from '@flags-sdk/growthbook';
-import { createFlagsDiscoveryEndpoint } from 'flags/next';
+import { createFlagsDiscoveryEndpoint } from 'flags';
 
 export const GET = createFlagsDiscoveryEndpoint(() =>
   getProviderData({
