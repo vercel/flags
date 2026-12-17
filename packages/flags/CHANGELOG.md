@@ -1,5 +1,27 @@
 # @vercel/flags
 
+## 5.0.0-standard.8
+
+### Minor Changes
+
+- [#753](https://github.com/vercel/flags/pull/753) [`0437b89`](https://github.com/vercel/flags/commit/0437b8959bfdc9ed010dc0134b43e66eb73410a8) Thanks [@dferber90](https://github.com/dferber90)! - Use `flags/tooling/jest-transform` to import `.flags` files in Jest tests.
+
+- [#752](https://github.com/vercel/flags/pull/752) [`51b5b74`](https://github.com/vercel/flags/commit/51b5b74765b1dbddd385bf816609ef3aef750a6a) Thanks [@dferber90](https://github.com/dferber90)! - Select named contexts and resolvers in `.flags` files. Pass a complete `evaluationContext` at the call site. Set `providerOptions` and `origin` per flag. Use `evaluateProvider()` in a resolver to read provider details on demand.
+
+### Patch Changes
+
+- [#760](https://github.com/vercel/flags/pull/760) [`532a2d5`](https://github.com/vercel/flags/commit/532a2d5a51c129d2296cd06230dd009619ffb809) Thanks [@dferber90](https://github.com/dferber90)! - Require a complete evaluation context when you pass an array of flags to evaluate().
+
+- [#762](https://github.com/vercel/flags/pull/762) [`3f471ea`](https://github.com/vercel/flags/commit/3f471ea8c9155f5db2f4e94400aad93fcf669f8f) Thanks [@dferber90](https://github.com/dferber90)! - Use CommonJS sources, contexts and resolvers when Node.js exposes their exports under default.
+
+- [#763](https://github.com/vercel/flags/pull/763) [`44b2ea5`](https://github.com/vercel/flags/commit/44b2ea50aba8f2dc3a3981352354a4b23492b587) Thanks [@dferber90](https://github.com/dferber90)! - Invalidate cached Jest transforms when a source, context or resolver moves.
+
+- [#757](https://github.com/vercel/flags/pull/757) [`00f4b4c`](https://github.com/vercel/flags/commit/00f4b4c9637ea577229e8d38bce7689bb53e8676) Thanks [@dferber90](https://github.com/dferber90)! - Run `flags typegen` to import a public value type such as `CheckoutLayoutValue` from the `.flags` file that declares `checkoutLayout`. If a name is in use, the generator adds a leading underscore until the name is unique.
+
+- [#761](https://github.com/vercel/flags/pull/761) [`ed1443f`](https://github.com/vercel/flags/commit/ed1443f4519a20cdee5fe9cd3ef1b5f66b7e4efd) Thanks [@dferber90](https://github.com/dferber90)! - Keep the declared source in the manifest when a flag selects a different context or clears its context.
+
+- [#756](https://github.com/vercel/flags/pull/756) [`d826dfd`](https://github.com/vercel/flags/commit/d826dfd8e02673caebd97861f5f8526edd148206) Thanks [@dferber90](https://github.com/dferber90)! - Pass the flag key to each resolver so multiple flags can use one resolver.
+
 ## 5.0.0-standard.7
 
 ### Minor Changes
