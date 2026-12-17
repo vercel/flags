@@ -41,6 +41,8 @@ Check the project before writing code.
 
 The dashboard and the `vercel flags` CLI work the same for every integration.
 
+Do not write your own datafile reader or evaluator, even to avoid a dependency. The SDKs report evaluations to Vercel; a custom reader does not, so the dashboard and `vercel flags evaluations` show no evaluations, and cleanup checks cannot prove a flag is unused. If the project cannot add `@vercel/flags-core`, stop and ask the user instead of reimplementing it. After the first deployment, confirm that `vercel flags evaluations <key>` reports traffic.
+
 ## Plan a flag
 
 Decide these before creating the flag; the kind cannot be changed later.
@@ -74,8 +76,8 @@ Always `inspect` first so you know what each environment serves today, and match
 - **Gradual rollout**: `rollout <key> --by user.id ...` ([Roll out a feature](https://vercel.com/docs/flags/vercel-flags/cli/roll-out-feature)).
 - **A/B test**: `split <key> --by user.id ...` ([Run an A/B test](https://vercel.com/docs/flags/vercel-flags/cli/run-ab-test)).
 - **Targeting rules and segments**: `rules`, `segments`, and `targeting enable <key>` to switch an environment from a static value back to targets and rules (CLI versions before 65 call it `use-targeting <key>`).
-- **Verify**: `inspect` for the served state, `versions` for history, `evaluations` to confirm traffic reaches the new variant.
-- **Datafile**: `datafile --environment <production|preview|development> --json` shows the current datafile used by SDKs for debugging.
+- **Verify**: `inspect` for the served state, `versions` for history, `evaluations` to confirm traffic reaches the new variant. No evaluations for a flag that is in use means the app does not report them; check for a custom datafile reader or an SDK that does not report evaluations.
+- **Datafile**: `datafile --environment <production|preview|development> --json` shows the current datafile used by SDKs for debugging. It is not an API for evaluating flags in the app.
 - **Retire**: remove the code first ([references/cleanup.md](references/cleanup.md)), verify no evaluations, then `archive`. Prefer leaving retired flags archived; delete an archived flag (`delete` / `rm`) only when the user explicitly requests permanent deletion. Follow [Lifecycle and safety](references/cli.md#lifecycle-and-safety).
 
 Destructive flag and resource operations (`archive`, `delete`/`rm`, variant or resource removals) and `unarchive` require explicit user approval before running. Never pass `--confirm-name` or `--yes` before approval; see [Lifecycle and safety](references/cli.md#lifecycle-and-safety) and `vercel flags <cmd> --help` for the exact flag.
