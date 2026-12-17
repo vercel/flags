@@ -8,3 +8,5 @@ import type * as source_0 from "../flags/sources/visitor";
  * @defaultValue "unknown"
  */
 export declare const sectionVisitor: FlagOfSource<typeof source_0, string, "section-visitor">;
+
+export type SectionVisitorValue = string;

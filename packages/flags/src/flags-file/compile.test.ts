@@ -164,6 +164,11 @@ export declare const theme: FlagOfSource<typeof source_0, Json, "theme">;
  * @defaultValue null
  */
 export declare const limit: FlagOfSource<typeof source_0, Json, "limit">;
+
+export type ShowBannerValue = boolean;
+export type HeroTextValue = string;
+export type ThemeValue = Json;
+export type LimitValue = Json;
 `);
   });
 
@@ -1060,4 +1065,18 @@ it('compiles a Jest module relative to the configured project root', () => {
   );
   expect(code).toContain('../flags/sources/shop.ts');
   expect(code).toContain('exports.banner = flag(');
+});
+
+it('exports public value types and avoids collisions with flag names', () => {
+  const projectDir = project({ 'flags/sources/shop.ts': SHOP_SOURCE });
+  const { declaration, code } = compileFlagsFile(
+    `source shop
+flag layout { type: "string", options: ["a", "b"], defaultValue: "a", additionalOptions: false }
+flag LayoutValue
+flag enabled`,
+    { projectDir, fileName: join(projectDir, 'shop.flags') },
+  );
+  expect(declaration).toContain('export type _LayoutValue = "a" | "b";');
+  expect(declaration).toContain('export type EnabledValue = boolean;');
+  expect(code).not.toContain('EnabledValue');
 });
