@@ -45,3 +45,5 @@ The declaration describes the public result. Validate, report and precompute tha
 4. Add provider-backed resolvers and test deferred exposure.
 5. Convert vercel-site and verify discovery, targeting, overrides and exposure.
 6. Remove the public TypeScript declaration APIs. Keep compiler helpers internal.
+
+Resolvers receive the effective flag key in `params.key`. If the declaration omits `key`, the SDK uses the flag name.
