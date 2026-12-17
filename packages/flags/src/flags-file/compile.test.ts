@@ -1087,3 +1087,45 @@ flag enabled`,
   expect(declaration).toContain('export type EnabledValue = boolean;');
   expect(code).not.toContain('EnabledValue');
 });
+
+it('keeps the declared source in the manifest for named and null contexts', async () => {
+  const projectDir = project({
+    'flags/sources/shop.ts': '',
+    'flags/contexts/team.ts': '',
+  });
+  const { code } = compileFlagsFile(
+    `source shop
+context team
+flag named
+flag cleared {context:null}`,
+    {
+      projectDir,
+      fileName: join(projectDir, 'test.flags'),
+      format: 'commonjs',
+    },
+  );
+  const shop = {
+    provider: {
+      metadata: { name: 'shop' },
+      resolveBooleanEvaluation: () => ({ value: true }),
+    },
+    getEvaluationContext: () => ({ id: 'shop' }),
+  };
+  const sdk = await import('../flag');
+  const exports = {};
+  new Function('exports', 'require', code)(exports, (id: string) => {
+    if (id === 'flags') {
+      return sdk;
+    }
+    if (id.includes('contexts')) {
+      return { getEvaluationContext: () => ({ id: 'team' }) };
+    }
+    return shop;
+  });
+  const { definitions } = createManifest([
+    { id: 'test.flags', exports },
+    { id: 'flags/sources/shop.ts', exports: shop },
+  ]);
+  expect(definitions.named?.source).toBe('shop');
+  expect(definitions.cleared?.source).toBe('shop');
+});

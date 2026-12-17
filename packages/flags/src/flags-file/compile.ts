@@ -327,6 +327,7 @@ function flagCall(
   flagBinding: string,
   bindings: Bindings,
 ): string {
+  const declaredSource = sourceBinding;
   if (!flag.source) {
     sourceBinding = `{ provider: { metadata: { name: "local" }, resolveBooleanEvaluation() { throw new Error("Local flags require a resolver"); } } }`;
   }
@@ -342,6 +343,9 @@ function flagCall(
     `source: ${sourceBinding}`,
     `type: ${JSON.stringify(flag.type)}`,
   ];
+  if (flag.source && flag.context !== undefined) {
+    fields.push(`__declaredSource: ${declaredSource}`);
+  }
   if (flag.resolver) {
     const moduleName = bindings.sources.get(
       `resolver:${flag.resolver}`,

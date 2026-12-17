@@ -220,6 +220,14 @@ export function flag<
   api.description = definition.description;
   api.type = definition.type;
   api.source = source;
+  // The manifest needs the original source, even when evaluation uses a different context.
+  const declared = (definition as { __declaredSource?: unknown })
+    .__declaredSource;
+  if (declared !== undefined) {
+    Object.defineProperty(api, '__declaredSource', {
+      value: sourceOf(declared),
+    });
+  }
   api.config = definition.config;
   if (definition.additionalOptions === false) {
     api.additionalOptions = false;

@@ -144,6 +144,7 @@ interface ExportedFlag {
   readonly defaultValue?: unknown;
   readonly description?: unknown;
   readonly source?: unknown;
+  readonly __declaredSource?: AnySource;
   readonly type?: unknown;
   readonly origin?: unknown;
 }
@@ -449,7 +450,9 @@ export function createManifest(modules: readonly FlagsModule[]): FlagsManifest {
       const sourceName =
         value.source === undefined
           ? undefined
-          : namesOfSources.get(value.source as AnySource);
+          : namesOfSources.get(
+              value.__declaredSource ?? (value.source as AnySource),
+            );
       const origin = originOfDefinition(
         value,
         where,
