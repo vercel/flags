@@ -51,7 +51,7 @@ await prepareFlagsDefinitions({
 });
 ```
 
-Files are named `<key>.json`, where the key is the project ID or the SHA-256 hash of the SDK key. Snapshot file names do not contain the environment: `:` is not allowed in them, so the `<projectId>:<environment>` keys of the generated module have no snapshot file of their own. Build tools can embed these files into the deployment's functions without depending on `node_modules`.
+Files are named `<key>.json`, where the key is the project ID or the SHA-256 hash of the SDK key. Build tools can embed these files into the deployment's functions without depending on `node_modules`.
 
 The datafiles contain your flag configuration, so `snapshotsDir` must be a directory owned by the build that other users cannot read or modify, including its parent directories. A directory inside the project, like `.vercel/output/snapshots/vercel-flags`, meets this. Files are created with mode `0600`, but on Windows they inherit the directory's access control list.
 
