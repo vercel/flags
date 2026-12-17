@@ -76,7 +76,7 @@ GrowthBook uses [Attributes](https://docs.growthbook.io/features/targeting#attri
 You should write an identify function providing these Attributes to GrowthBook flags.
 
 ```ts
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 import type { Identify } from 'flags';
 import { growthbookAdapter, type Attributes } from '@flags-sdk/growthbook';
 
@@ -214,7 +214,7 @@ Under the hood, the webhook is being configured with the following properties. I
 To expose GrowthBook data to the [Flags Explorer](https://vercel.com/docs/flags/flags-explorer), use the `getProviderData` function in your API route:
 
 ```ts
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData as getGrowthBookProviderData } from '@flags-sdk/growthbook';
 import { mergeProviderData } from 'flags';
 import * as flags from '../../../../flags';

@@ -15,7 +15,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { getOverrides } from '../next/overrides';
+import { getOverrides } from '../runtime/overrides';
 import { decryptOverrides, encryptOverrides } from './crypto';
 import {
   FLAG_OVERRIDES_POLICY,

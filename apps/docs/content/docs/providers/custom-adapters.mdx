@@ -57,7 +57,7 @@ export function createExampleAdapter(/* options */) {
 This allows passing the provider in the flag declaration.
 
 ```tsx title="flags.tsx#next"
-import { flag } from "flags/next";
+import { flag } from "flags";
 import { createExampleAdapter } from "./example-adapter";
 
 // create an instance of the adapter
@@ -125,7 +125,7 @@ Usage with a default adapter, where we can import a fully configured{" "}
 `exampleAdapter`.
 
 ```tsx title="flags.tsx#next"
-import { flag } from "flags/next";
+import { flag } from "flags";
 import { exampleAdapter } from "./example-adapter";
 
 export const exampleFlag = flag({

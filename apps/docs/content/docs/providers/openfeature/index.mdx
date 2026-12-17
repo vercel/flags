@@ -81,7 +81,7 @@ Use the `identify` function to determine the Evaluation Context.
 
 ```ts
 import type { Identify } from "flags";
-import { dedupe, flag } from "flags/next";
+import { dedupe, flag } from "flags";
 import type { EvaluationContext } from "@openfeature/server-sdk";
 
 const identify = dedupe((async ({ headers, cookies }) => {
@@ -218,7 +218,7 @@ All feature flags using the Flags SDK can be overwritten by the Flags Explorer.
 To make the Flags Explorer aware of your OpenFeature flags, you need to provide a route which the Flags Explorer will load your flags metadata from.
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import * as flags from '../../../../flags';
 
 export const GET = createFlagsDiscoveryEndpoint(async (request) => {

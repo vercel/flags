@@ -6,17 +6,17 @@ import {
   SignJWT,
 } from 'jose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { encryptOverrides } from '../lib/crypto';
-import { resetFlagOverridesKeys } from '../lib/flag-overrides-platform';
-import { resetFlagValuesKeys } from '../lib/flag-values-platform';
-import { VERCEL_FLAGS_DISCOVERY_ISSUER } from '../lib/flags-discovery-platform';
-import { resetWarnings } from '../lib/vercel-platform';
 import {
   createFlagsDiscoveryEndpoint,
   createHandle,
   encryptFlagValues,
   flag,
-} from '.';
+} from '..';
+import { encryptOverrides } from '../lib/crypto';
+import { resetFlagOverridesKeys } from '../lib/flag-overrides-platform';
+import { resetFlagValuesKeys } from '../lib/flag-values-platform';
+import { VERCEL_FLAGS_DISCOVERY_ISSUER } from '../lib/flags-discovery-platform';
+import { resetWarnings } from '../lib/vercel-platform';
 
 vi.hoisted(() => {
   delete process.env.FLAGS_SECRET;

@@ -17,7 +17,7 @@ are passed as an argument to the `decide` function.
 A trivial case to illustrate the concept:
 
 ```ts title="src/lib/flags.ts"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const exampleFlag = flag<boolean>({
   key: 'identify-example-flag',
@@ -38,7 +38,7 @@ the identifying step from the decision making step.
 The entities can be typed using the `flag` function.
 
 ```ts title="src/lib/flags.ts"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 interface Entities {
   user?: { id: string };
@@ -67,7 +67,7 @@ worry about the differences in how `headers` and{" "}
 `cookies` are represented there.
 
 ```ts title="src/lib/flags.ts"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const exampleFlag = flag<boolean, Entities>({
   // ...
@@ -88,7 +88,7 @@ make sure to extract it to a named function and reuse it across your flags.
 
 ```ts title="src/lib/flags.ts"
 import type { ReadonlyHeaders, ReadonlyRequestCookies } from 'flags';
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 interface Entities {
   visitorId?: string;

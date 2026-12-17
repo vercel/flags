@@ -36,7 +36,7 @@ The following steps integrate a flag into an app and need a linked project for `
 3. Declare the flag:
 
 ```ts
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
 export const exampleFlag = flag({
@@ -48,7 +48,7 @@ export const exampleFlag = flag({
 ### User targeting
 
 ```ts
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
 type Entities = {
@@ -89,7 +89,7 @@ const identify = dedupe(async () => ({
 ### Flags Explorer
 
 ```ts
-import { createFlagsDiscoveryEndpoint } from 'flags/next';
+import { createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData } from '@flags-sdk/vercel';
 import * as flags from '../../../../flags';
 
@@ -105,7 +105,7 @@ Check the installed `@flags-sdk/vercel` version before changing the code. Projec
 To read flags from another project in the same team, first grant the consumer project access from the source project's **Flags → Connections** page. Then pass the source project's ID:
 
 ```ts
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { createVercelAdapter } from '@flags-sdk/vercel';
 
 const sharedAdapter = createVercelAdapter({ projectId: 'prj_source' });
@@ -186,7 +186,7 @@ Env: `GLOBAL_CONFIG="global-config-connection-string"`
 ### Usage
 
 ```ts
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { globalConfigAdapter } from '@flags-sdk/global-config';
 
 export const exampleFlag = flag({

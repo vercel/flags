@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { JsonValue } from '../types';
 import {
   deserialize,
   type Flag,
@@ -9,7 +8,8 @@ import {
   getPrecomputed,
   precompute,
   serialize,
-} from './index';
+} from '..';
+import type { JsonValue } from '../types';
 
 /**
  * Helper function to assert the generated permutations.

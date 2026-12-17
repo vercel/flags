@@ -59,7 +59,7 @@ You might need to run `vercel link` first in case you did not link your project 
 Use the `vercelAdapter` to connect your flag declaration to Vercel Flags:
 
 ```ts title="flags.ts"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
 export const exampleFlag = flag({
@@ -91,7 +91,7 @@ You can now toggle the feature flag for the development environment on the Verce
 Target specific users or groups by providing an `identify` function that returns context about the current user, team, or other entities.
 
 ```ts title="flags.ts"
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
 type Entities = {
@@ -130,7 +130,7 @@ This allows you to create targeting rules in Vercel Flags based on your specific
 To enable full integration, create a flags discovery endpoint:
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { createFlagsDiscoveryEndpoint } from 'flags/next';
+import { createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData } from "@flags-sdk/vercel";
 import * as flags from '../../../../flags';
 
@@ -151,7 +151,7 @@ This endpoint allows Flags Explorer to:
 Project Connections let your project read flags from another project in the same team without an SDK key. With the Flags SDK, use `@flags-sdk/vercel` version 1.6.0 or later. In the source project's **Flags → Connections** page, grant your project access. Then pass the source project's ID to `createVercelAdapter`:
 
 ```ts title="flags.ts"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { createVercelAdapter } from '@flags-sdk/vercel';
 
 const sharedAdapter = createVercelAdapter({ projectId: 'prj_source' });
@@ -178,7 +178,7 @@ Managing connections with `vercel flags connections` requires Vercel CLI version
 You do not need an SDK key when your app runs on Vercel and reads its own or a connected project's flags. Use an SDK key for apps outside Vercel or when you need to select an environment explicitly. Create the key in the Vercel dashboard and pass it to `createVercelAdapter`:
 
 ```ts title="flags.ts"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { createVercelAdapter } from '@flags-sdk/vercel';
 
 const customAdapter = createVercelAdapter(

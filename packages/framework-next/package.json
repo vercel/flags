@@ -21,9 +21,33 @@
     "url": "https://github.com/vercel/flags/issues"
   },
   "files": [
+    "dist",
     "README.md"
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "type": "module",
+  "exports": {
+    "./plugin": {
+      "import": "./dist/plugin.js",
+      "require": "./dist/plugin.cjs"
+    }
+  },
+  "scripts": {
+    "build": "tsup src/plugin.ts --format esm,cjs --dts --clean",
+    "type-check": "tsc --noEmit",
+    "check": "biome check"
+  },
+  "peerDependencies": {
+    "flags": "*",
+    "next": ">=15.3.0"
+  },
+  "devDependencies": {
+    "flags": "workspace:*",
+    "next": "16.4.6",
+    "@types/node": "22.14.0",
+    "tsup": "8.5.1",
+    "typescript": "^5.9.3"
   }
 }

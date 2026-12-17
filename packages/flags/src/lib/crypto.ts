@@ -21,7 +21,7 @@ import {
 } from './flag-values-platform';
 import { warnWithCooldown } from './vercel-platform';
 
-type ExpirationTime = string | number | Date;
+export type ExpirationTime = string | number | Date;
 type PurposeClaim = 'overrides' | 'values' | 'definitions' | 'proof';
 type Purpose = string | string[];
 

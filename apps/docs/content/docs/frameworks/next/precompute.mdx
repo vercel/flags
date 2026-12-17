@@ -6,8 +6,8 @@ description: Using the precompute pattern in Next.js
 This page shows how to implement the precompute pattern in Next.js to keep pages static, even when multiple feature flags are used on a single page, or even when feature flags are used across multiple pages.
 Ensure you've read about the general precompute concept to understand the pattern and benefits:
 
-<CopyPrompt text="Implement precomputed feature flags in my Next.js app. Group the relevant `flags/next` declarations, call `precompute` from Proxy to rewrite requests with the generated code, update the destination route to read precomputed values from `[code]`, generate static params or use ISR for variants, and run the relevant type checks or build when finished.">
-  Implement precomputed feature flags in my Next.js app. Group the relevant `flags/next` declarations, call `precompute` from Proxy to rewrite requests with the generated code, update the destination route to read precomputed values from `[code]`, generate static params or use ISR for variants, and run the relevant type checks or build when finished.
+<CopyPrompt text="Implement precomputed feature flags in my Next.js app. Group the relevant `flags` declarations, call `precompute` from Proxy to rewrite requests with the generated code, update the destination route to read precomputed values from `[code]`, generate static params or use ISR for variants, and run the relevant type checks or build when finished.">
+  Implement precomputed feature flags in my Next.js app. Group the relevant `flags` declarations, call `precompute` from Proxy to rewrite requests with the generated code, update the destination route to read precomputed values from `[code]`, generate static params or use ISR for variants, and run the relevant type checks or build when finished.
 </CopyPrompt>
 
 <LearnMore href="/principles/precompute" icon="arrow">
@@ -19,7 +19,7 @@ Ensure you've read about the general precompute concept to understand the patter
 You can manually create variants of a page by creating two versions of the same page. For example, `app/home-a/page.tsx` and `app/home-b/page.tsx`. Then, use Proxy to rewrite the request either to `/home-a` or `/home-b`.
 
 ```tsx title="flags.tsx#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const homeFlag = flag<boolean>({
   key: 'home',
@@ -138,7 +138,7 @@ FLAGS_SECRET=<your-secret>
 Export one or multiple flags as an array to be precomputed.
 
 ```tsx title="flags.tsx#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const showSummerSale = flag({
   key: 'summer-sale',
@@ -160,7 +160,7 @@ Import and pass the group of flags to the `precompute` function in middleware. T
 
 ```tsx title="proxy.ts#next"
 import { type NextRequest, NextResponse } from 'next/server';
-import { precompute } from 'flags/next';
+import { precompute } from 'flags';
 import { marketingFlags } from './flags';
 
 // Note that we're running this middleware for / only, but
@@ -242,11 +242,11 @@ In the example above, we used [`generateStaticParams`](https://nextjs.org/docs/a
 
 ## Opting into build-time rendering (optional)
 
-The `flags/next` submodule exposes the [`generatePermutations`](/docs/api-reference/frameworks/next#generatepermutations) helper function for generating pages for different combinations of flags at build time. This function is called and takes a list of flags and returns an array of strings representing each combination of flags:
+The `flags` package exposes the [`generatePermutations`](/docs/api-reference/frameworks/next#generatepermutations) helper function for generating pages for different combinations of flags at build time. This function is called and takes a list of flags and returns an array of strings representing each combination of flags:
 
 ```tsx title="app/[code]/page.tsx#next"
 import type { ReactNode } from 'react';
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 
 export async function generateStaticParams() {
   const codes = await generatePermutations(marketingFlags);
@@ -267,7 +267,7 @@ If you're using the Pages Router, you need to pass a flag to `generatePermutatio
 You also need to specify a `getStaticPaths` function which can return the permutations to generate at build time or an empty array to use ISR.
 
 ```tsx title="pages/[code]/index.tsx#next"
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 import { marketingFlags, exampleFlag } from '../flags';
 
 export const getStaticPaths = (async () => {
@@ -366,7 +366,7 @@ For example, if you want to precompute the `/pricing` page only:
 
 ```tsx title="app/pricing/[pricingCode]/page.tsx#next"
 import type { ReactNode } from 'react';
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 import { pricingFlags, discountFlag } from '../../../flags';
 
 export async function generateStaticParams() {

@@ -1,3 +1,4 @@
+import { withFlags } from '@flags-sdk/next/plugin';
 import { withVercelToolbar } from '@vercel/toolbar/plugins/next';
 import { createMDX } from "fumadocs-mdx/next";
 import type { NextConfig } from "next";
@@ -187,4 +188,4 @@ const config: NextConfig = {
   },
 };
 
-export default withVercelToolbar()(withMDX(config));
+export default withFlags(withVercelToolbar()(withMDX(config)));

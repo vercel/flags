@@ -16,7 +16,7 @@ The [PostHog](https://posthog.com/) package provides a managed PostHog adapter f
 ## Example usage
 
 ```tsx title="flags.ts"
-import { flag } from "flags/next";
+import { flag } from "flags";
 import { postHogAdapter } from '@flags-sdk/posthog'
 import identify from "@/lib/identify";
 
@@ -130,7 +130,7 @@ The adapter throws if `entities` is missing, so a flag without `identify` will f
 evaluation time.
 
 ```ts title="app/flags.ts"
-import { flag } from 'flags/next'
+import { flag } from 'flags'
 import { postHogAdapter } from '@flags-sdk/posthog'
 import { identify } from '@/lib/identify'
 
@@ -241,7 +241,7 @@ POSTHOG_PROJECT_ID=521742
 ```
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { createFlagsDiscoveryEndpoint } from 'flags/next'
+import { createFlagsDiscoveryEndpoint } from 'flags'
 import { getProviderData as getPostHogProviderData } from '@flags-sdk/posthog'
 
 export const GET = createFlagsDiscoveryEndpoint(() => getPostHogProviderData({
@@ -274,7 +274,7 @@ POSTHOG_PROJECT_ID=521742
 ```
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { createFlagsDiscoveryEndpoint } from 'flags/next'
+import { createFlagsDiscoveryEndpoint } from 'flags'
 import { getProviderData as getPostHogProviderData } from '@flags-sdk/posthog'
 
 export const GET = createFlagsDiscoveryEndpoint(() => getPostHogProviderData({

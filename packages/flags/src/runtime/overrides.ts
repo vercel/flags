@@ -3,7 +3,7 @@ import {
   isFlagOverridesFromPlatform,
   verifyFlagOverridesFromPlatform,
 } from '../lib/flag-overrides-platform';
-import { beforeSyncIO } from './binding';
+import { framework } from './binding';
 
 /**
  * The last decrypted override token. Many flags of one request read the same
@@ -42,7 +42,10 @@ async function decryptCached(cookie: string, secret: string) {
   return decrypted.overrides;
 }
 
-export async function getOverrides(cookie: string | undefined) {
+export async function getOverrides(
+  cookie: string | undefined,
+  explicitSecret?: string,
+) {
   if (typeof cookie !== 'string' || cookie === '') {
     return null;
   }
@@ -50,14 +53,19 @@ export async function getOverrides(cookie: string | undefined) {
   // expiry of an encrypted token, and the signature and the expiry of a
   // signed one. In a runtime prerender of Next.js the cookie is readable, and
   // a read of the clock would abort the prerender, so it waits here instead.
-  await beforeSyncIO();
+  const binding = framework();
+  await binding.beforeSyncIO?.();
+  // Load the framework environment before verifying either kind of token.
+  const secret =
+    (await binding.getSecret?.(explicitSecret)) ??
+    explicitSecret ??
+    process.env.FLAGS_SECRET;
   if (isFlagOverridesFromPlatform(cookie)) {
     // Not memoized, so a signed token stops working when it expires
     return (await verifyFlagOverridesFromPlatform(cookie)) ?? null;
   }
   // Without a secret, the host can not read the cookie, e.g. an encrypted
   // cookie which is still in the browser after the secret was removed
-  const secret = process.env.FLAGS_SECRET;
   if (!secret) {
     return null;
   }

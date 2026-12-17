@@ -28,7 +28,7 @@ const exampleValue = await exampleFlag();
 Using a feature flag first requires declaring it like so:
 
 ```tsx
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const exampleFlag = flag({
   key: 'example-flag',
@@ -79,7 +79,7 @@ invocation. Instead, the context is established when you declare the
 feature flag.
 
 ```tsx title="flags.ts#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const exampleFlag = flag({
   key: 'example-flag',
@@ -112,7 +112,7 @@ The Flags SDK further contains an adapter pattern for this, which
 streamlines swapping providers.
 
 ```tsx title="flags.ts#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { statsigAdapter } from '@flags-sdk/statsig';
 
 export const exampleFlag = flag({

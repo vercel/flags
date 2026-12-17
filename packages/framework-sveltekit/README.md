@@ -1,7 +1,15 @@
 # @flags-sdk/sveltekit
 
-The SvelteKit integration of the Flags SDK.
+Install `flags` and `@flags-sdk/sveltekit` in your application.
 
-This package is a placeholder. The first release with code comes with version 5 of the Flags SDK.
+Add `flags()` to the plugins in `vite.config.ts`.
 
-Until then, use the [`flags`](https://www.npmjs.com/package/flags) package. See [flags-sdk.dev](https://flags-sdk.dev) for documentation.
+```ts
+import { flags } from '@flags-sdk/sveltekit/vite';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({ plugins: [sveltekit(), flags()] });
+```
+
+Import `flag` and the other SDK functions from `flags`. Keep your existing flag declarations and request handling.

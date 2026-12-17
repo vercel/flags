@@ -19,9 +19,7 @@ const postHogClientMock = {
 vi.mock('posthog-node', () => ({
   // PostHog is called with `new`, so the implementation must be a function
   // rather than an arrow — Vitest 4 throws "is not a constructor" otherwise.
-  PostHog: vi.fn(function () {
-    return postHogClientMock;
-  }),
+  PostHog: vi.fn(() => postHogClientMock),
 }));
 
 const headers = {} as ReadonlyHeaders;
@@ -31,7 +29,7 @@ const entities: PostHogEntities = { distinctId: 'user_1' };
 // `flag()` resolves an adapter with `typeof a === 'function' ? a() : a`, so
 // passing `postHogAdapter` (uninvoked) and `postHogAdapter()` (invoked) both
 // yield the same adapter. This mirrors that resolution without pulling in the
-// full `flags/next` runtime.
+// full `flags` runtime.
 function resolve(adapterOrFactory: unknown) {
   return typeof adapterOrFactory === 'function'
     ? (adapterOrFactory as () => any)()

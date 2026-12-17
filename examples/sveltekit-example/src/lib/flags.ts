@@ -1,5 +1,5 @@
 import type { ReadonlyHeaders, ReadonlyRequestCookies } from 'flags';
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const showNewDashboard = flag<boolean>({
   key: 'showNewDashboard',

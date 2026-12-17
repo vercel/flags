@@ -1,4 +1,4 @@
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 import { DemoFlag } from '@/components/demo-flag';
 import {
   marketingAbTest,

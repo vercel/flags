@@ -3,12 +3,11 @@ title: Precompute
 description: Using the precompute pattern in SvelteKit
 ---
 
-
 This page shows how to implement the precompute pattern in Next.js to keep pages static, even when multiple feature flags are used on a single page, or even when feature flags are used across multiple pages.
 Ensure you've read about the general precompute concept to understand the pattern and benefits:
 
-<CopyPrompt text="Implement precomputed feature flags in my SvelteKit app. Group the relevant `flags/sveltekit` declarations, add server-side precompute logic, use SvelteKit `reroute` for client navigations, use Vercel Routing Middleware for full page requests, update the `[code]` route to read precomputed values, configure prerendering or ISR for variants, and run the relevant checks when finished.">
-  Implement precomputed feature flags in my SvelteKit app. Group the relevant `flags/sveltekit` declarations, add server-side precompute logic, use SvelteKit `reroute` for client navigations, use Vercel Routing Middleware for full page requests, update the `[code]` route to read precomputed values, configure prerendering or ISR for variants, and run the relevant checks when finished.
+<CopyPrompt text="Implement precomputed feature flags in my SvelteKit app. Group the relevant `flags` declarations, add server-side precompute logic, use SvelteKit `reroute` for client navigations, use Vercel Routing Middleware for full page requests, update the `[code]` route to read precomputed values, configure prerendering or ISR for variants, and run the relevant checks when finished.">
+  Implement precomputed feature flags in my SvelteKit app. Group the relevant `flags` declarations, add server-side precompute logic, use SvelteKit `reroute` for client navigations, use Vercel Routing Middleware for full page requests, update the `[code]` route to read precomputed values, configure prerendering or ISR for variants, and run the relevant checks when finished.
 </CopyPrompt>
 
 <LearnMore href="/principles/precompute" icon="arrow">
@@ -116,7 +115,7 @@ Make sure you've set up the Flags SDK for SvelteKit as described in the [Quickst
 Create one or multiple flags.
 
 ```ts title="src/lib/flags.ts"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const firstPricingABTest = flag({
   key: 'firstPricingABTest',
@@ -173,7 +172,7 @@ This is where the precomputation happens by using the `precompute` function whic
 internally rewritten to something like `/pricing/asd-qwe-123`.
 
 ```ts title="src/lib/precomputed-flags.ts"
-import { precompute } from 'flags/sveltekit';
+import { precompute } from 'flags';
 
 export async function computeInternalRoute(pathname: string, request: Request) {
   if (pathname === '/pricing') {
@@ -265,7 +264,7 @@ Then use `generatePermutations` within `entries`, through which you tell SvelteK
 
 ```ts title="src/routes/pricing/[code]/+page.server.ts"
 import { pricingFlags } from '$lib/precomputed-flags';
-import { generatePermutations } from 'flags/sveltekit';
+import { generatePermutations } from 'flags';
 
 export const prerender = true;
 

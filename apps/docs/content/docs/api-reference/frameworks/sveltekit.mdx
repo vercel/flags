@@ -1,5 +1,5 @@
 ---
-title: 'flags/sveltekit'
+title: 'SvelteKit'
 description: APIs for working with feature flags in SvelteKit.
 ---
 
@@ -21,7 +21,7 @@ A feature flag declared this way will automatically respect overrides set by Ver
 The `key`, `description`, `origin`, and `options` appear in Vercel Toolbar.
 
 ```ts title="flags.ts"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const showSummerSale = flag<boolean>({
   key: 'summer-sale',
@@ -37,6 +37,19 @@ export const showSummerSale = flag<boolean>({
   ],
 });
 ```
+
+### `evaluate` and `dedupe`
+
+Use `evaluate` to resolve several flags in one call. In a server load function, `createHandle` supplies the request. In a script or Routing Middleware, pass a Web `Request` directly.
+
+```ts
+import { evaluate } from 'flags';
+import { showSummerSale } from './flags';
+
+const values = await evaluate({ showSummerSale }, request);
+```
+
+Use `dedupe(fn)` to share the result of a function across flags for the same request and arguments. The cache also works inside a flag that you call with an explicit request.
 
 ### `getProviderData`
 
@@ -55,7 +68,7 @@ export const showSummerSale = flag<boolean>({
 | `options` | `{ secret?: string, flags?: Record<string, Flag> }` | An optional secret, which defaults to the `FLAGS_SECRET` environment variable, and a record of all the flags |
 
 ```ts title="src/hooks.server.ts"
-import { createHandle } from 'flags/sveltekit';
+import { createHandle } from 'flags';
 import * as flags from '$lib/flags';
 
 export const handle = createHandle({ flags });
@@ -102,7 +115,7 @@ Use this when you're prerendering pages and therefore want to generate all combi
 Example usage:
 
 ```ts title="src/routes/[code]/+page.server.ts"
-import { generatePermutations } from 'flags/sveltekit';
+import { generatePermutations } from 'flags';
 
 export const prerender = true;
 

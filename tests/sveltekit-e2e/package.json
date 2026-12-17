@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@flags-sdk/sveltekit": "workspace:*",
     "flags": "workspace:*",
     "@vercel/toolbar": "0.2.7"
   },

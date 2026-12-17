@@ -8,7 +8,7 @@ import {
   CommandPromptViewport,
 } from '@vercel/geistdocs/components/command-prompt';
 import type { GeistdocsAgentReadinessConfig } from '@vercel/geistdocs/config';
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 import { FlagValues } from 'flags/react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -49,7 +49,7 @@ const FEATURES = [
   },
 ];
 
-const flagsSetupCodeblock = `import { flag } from 'flags/next';
+const flagsSetupCodeblock = `import { flag } from 'flags';
 
 export const exampleFlag = flag({
   key: 'example-flag',

@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => ({
     environment: 'node',
     server: {
       deps: {
-        inline: ['@vercel/flags'],
+        inline: ['flags'],
       },
     },
     env: loadEnv(mode, process.cwd(), ''),

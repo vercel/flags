@@ -74,7 +74,7 @@ Reflag relies on a setting a user/company to evaluate flags for a given request.
 Set the `identify` property to a function which returns a Reflag `Context` containing user/company properties:
 
 ```ts
-import { dedupe, flag } from "flags/next";
+import { dedupe, flag } from "flags";
 import type { Identify } from "flags";
 import { reflagAdapter, type Context } from "@flags-sdk/reflag";
 
@@ -150,7 +150,7 @@ Use the `getProviderData` function in your [Flags API endpoint](https://vercel.c
 `getProviderData` takes a `ReflagClient` in the `options` object:
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { createFlagsDiscoveryEndpoint } from 'flags/next';
+import { createFlagsDiscoveryEndpoint } from 'flags';
 import { reflagAdapter, getProviderData } from "@flags-sdk/reflag";
 import * as flags from '../../../../flags';
 

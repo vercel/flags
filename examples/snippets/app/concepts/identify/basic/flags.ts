@@ -1,5 +1,5 @@
 import type { ReadonlyRequestCookies } from 'flags';
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 
 interface Entities {
   user?: { id: string };

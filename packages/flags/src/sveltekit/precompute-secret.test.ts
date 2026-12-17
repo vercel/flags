@@ -18,7 +18,7 @@ async function load(env: {
   vi.stubEnv('FLAGS_PRECOMPUTE_SECRET', env.FLAGS_PRECOMPUTE_SECRET);
   vi.resetModules();
   const { createHandle, flag, generatePermutations, precompute } = await import(
-    '.'
+    '..'
   );
   const flagA = flag<boolean>({ key: 'a', decide: () => true });
   const group = [flagA];

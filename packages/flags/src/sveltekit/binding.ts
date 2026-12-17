@@ -1,19 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { RequestCookies } from '@edge-runtime/cookies';
-import { type FrameworkBinding, getFramework } from '../lib/framework';
-import {
-  HeadersAdapter,
-  type ReadonlyHeaders,
-} from '../spec-extension/adapters/headers';
-import {
-  type ReadonlyRequestCookies,
-  RequestCookiesAdapter,
-} from '../spec-extension/adapters/request-cookies';
-import type { Identify, JsonValue } from '../types';
+import { error } from '@sveltejs/kit';
+import type { FrameworkBinding } from '../lib/framework';
+import { sealCookies, sealHeaders } from '../lib/request';
+import type { JsonValue } from '../types';
+import { getPrecomputeSecret, getSecret } from './env';
 import { isSvelteKitControlFlow } from './is-sveltekit-control-flow';
 
 /**
- * The state of one request: the request, and the flags and identifiers
+ * The state of one request: the request, and the flags
  * which it used.
  *
  * @internal
@@ -23,7 +17,6 @@ export interface FlagsRequestContext {
   secret: string | undefined;
   params: Record<string, string>;
   usedFlags: Record<string, Promise<JsonValue>>;
-  identifiers: Map<Identify<unknown>, ReturnType<Identify<unknown>>>;
 }
 
 /**
@@ -33,37 +26,6 @@ export interface FlagsRequestContext {
  * @internal
  */
 export const flagStorage = new AsyncLocalStorage<FlagsRequestContext>();
-
-const headersMap = new WeakMap<Headers, ReadonlyHeaders>();
-const cookiesMap = new WeakMap<Headers, ReadonlyRequestCookies>();
-
-/**
- * The headers of a request, sealed one time for each request.
- *
- * @internal
- */
-export function sealHeaders(headers: Headers): ReadonlyHeaders {
-  const cached = headersMap.get(headers);
-  if (cached !== undefined) return cached;
-
-  const sealed = HeadersAdapter.seal(headers);
-  headersMap.set(headers, sealed);
-  return sealed;
-}
-
-/**
- * The cookies of a request, sealed one time for each request.
- *
- * @internal
- */
-export function sealCookies(headers: Headers): ReadonlyRequestCookies {
-  const cached = cookiesMap.get(headers);
-  if (cached !== undefined) return cached;
-
-  const sealed = RequestCookiesAdapter.seal(new RequestCookies(headers));
-  cookiesMap.set(headers, sealed);
-  return sealed;
-}
 
 function currentRequest(): Request {
   const store = flagStorage.getStore();
@@ -81,6 +43,18 @@ function currentRequest(): Request {
  */
 export const svelteKitBinding: FrameworkBinding = {
   name: 'sveltekit',
+  cacheIdentifiers: true,
+  preserveDecision: true,
+  unauthorized: () => error(401),
+  getPrecomputeSecret: (secret) =>
+    getPrecomputeSecret(secret ?? flagStorage.getStore()?.secret),
+  getSecret: (secret) => getSecret(secret ?? flagStorage.getStore()?.secret),
+  recordValue(headers, key, value) {
+    const store = flagStorage.getStore();
+    if (store && headers === sealHeaders(store.request.headers)) {
+      store.usedFlags[key] = Promise.resolve(value as JsonValue);
+    }
+  },
   async getHeaders() {
     return sealHeaders(currentRequest().headers);
   },
@@ -90,23 +64,3 @@ export const svelteKitBinding: FrameworkBinding = {
   },
   isFrameworkSignal: isSvelteKitControlFlow,
 };
-
-/**
- * The binding which `flags/sveltekit` uses: the supplied one, or else the
- * binding of SvelteKit.
- *
- * @internal
- */
-export function framework(): FrameworkBinding {
-  return getFramework(svelteKitBinding);
-}
-
-/**
- * Whether an error is a signal of SvelteKit, e.g. `redirect()`, which the
- * SDK must throw again.
- *
- * @internal
- */
-export function isFrameworkSignal(error: unknown): boolean {
-  return framework().isFrameworkSignal(error);
-}

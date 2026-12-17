@@ -1,4 +1,4 @@
-import { deserialize, generatePermutations } from 'flags/next';
+import { deserialize, generatePermutations } from 'flags';
 import { FlagValues } from 'flags/react';
 import { FreeDelivery } from '@/app/free-delivery';
 import { DevTools } from '@/components/dev-tools';

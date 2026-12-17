@@ -11,7 +11,8 @@ import type {
   FlagDefinitionType,
   ProviderData,
 } from 'flags';
-import type { KeyedFlagDefinitionType } from 'flags/next';
+
+type KeyedFlagDefinitionType = { key: string } & FlagDefinitionType;
 
 export type VercelAdapterDeclaration<ValueType, EntitiesType> = Omit<
   FlagDeclaration<ValueType, EntitiesType>,

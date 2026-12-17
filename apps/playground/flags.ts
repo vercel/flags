@@ -1,5 +1,5 @@
 import { vercelAdapter } from '@flags-sdk/vercel';
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const jsonFlag = flag({
   key: 'json-flag',

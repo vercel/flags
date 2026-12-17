@@ -16,12 +16,36 @@ To emit OpenTelemetry `feature_flag.evaluation` log records, install `@opentelem
 
 > Upgrading from version 3? See the [Upgrade to v4](https://github.com/vercel/flags/blob/main/packages/flags/guides/upgrade-to-v4.md) guide.
 
+## Migration from framework imports
+
+Replace imports from `flags/next` and `flags/sveltekit` with imports from `flags`. Install the plugin for your framework and follow the steps below. Keep your flag declarations, adapters, discovery routes, and precompute calls.
+
+In scripts, tests, and Routing Middleware, pass a request directly. Calls such as `flagFn(request)`, `evaluate(flags, request)`, and `precompute(flags, request)` work without a plugin or registration.
+
 ## Installation
 
 Install the package using your package manager:
 
 ```sh
-npm install flags
+npm install flags @flags-sdk/next
+```
+
+Wrap the configuration in `next.config.ts` with `withFlags`.
+
+```ts
+import { withFlags } from '@flags-sdk/next/plugin';
+
+export default withFlags({});
+```
+
+For SvelteKit, install `flags` and `@flags-sdk/sveltekit`. Add `flags()` to the plugins in `vite.config.ts`.
+
+```ts
+import { flags } from '@flags-sdk/sveltekit/vite';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({ plugins: [sveltekit(), flags()] });
 ```
 
 ## Setup
@@ -54,7 +78,7 @@ Create a file called flags.ts in your project and declare your first feature fla
 
 ```ts
 // app/flags.tsx
-import { flag } from "flags/next";
+import { flag } from "flags";
 
 export const exampleFlag = flag<boolean>({
   key: "example-flag",

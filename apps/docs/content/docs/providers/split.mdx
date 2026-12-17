@@ -23,7 +23,7 @@ A provider function to load flag metadata from Statsig for use with the Flags Ex
 | `environmentId`  | `string` | Split environment ID  |
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData as getSplitProviderData } from '@flags-sdk/split';
 import { mergeProviderData } from 'flags';
 import * as flags from '../../../../flags';

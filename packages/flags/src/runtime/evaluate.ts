@@ -1,22 +1,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { IncomingHttpHeaders } from 'node:http';
-import { RequestCookies } from '@edge-runtime/cookies';
 import { logEvaluation, setEvaluationError } from '../lib/logging';
 import { internalReportValue, reportValue } from '../lib/report-value';
+import { sealCookies, sealHeaders } from '../lib/request';
 import { setSpanAttribute, setSpanError, trace } from '../lib/tracing';
-import {
-  HeadersAdapter,
-  type ReadonlyHeaders,
-} from '../spec-extension/adapters/headers';
-import {
-  type ReadonlyRequestCookies,
-  RequestCookiesAdapter,
-} from '../spec-extension/adapters/request-cookies';
+import type { ReadonlyHeaders } from '../spec-extension/adapters/headers';
+import type { ReadonlyRequestCookies } from '../spec-extension/adapters/request-cookies';
 import type {
   Adapter,
   Decide,
   FlagDeclaration,
   FlagParamsType,
+  Identify,
   ResolvedFlagDeclaration,
 } from '../types';
 import { framework, isFrameworkSignal } from './binding';
@@ -105,8 +100,10 @@ type IdentifyArgs = Parameters<
   Exclude<FlagDeclaration<any, any>['identify'], undefined>
 >;
 const transformMap = new WeakMap<IncomingHttpHeaders, Headers>();
-const headersMap = new WeakMap<Headers, ReadonlyHeaders>();
-const cookiesMap = new WeakMap<Headers, ReadonlyRequestCookies>();
+const identifiers = new WeakMap<
+  ReadonlyHeaders,
+  Map<Identify<unknown>, unknown>
+>();
 const identifyArgsMap = new WeakMap<
   Headers | IncomingHttpHeaders,
   IdentifyArgs
@@ -140,24 +137,6 @@ function transformToHeaders(
   return headers;
 }
 
-function sealHeaders(headers: Headers): ReadonlyHeaders {
-  const cached = headersMap.get(headers);
-  if (cached !== undefined) return cached;
-
-  const sealed = HeadersAdapter.seal(headers);
-  headersMap.set(headers, sealed);
-  return sealed;
-}
-
-function sealCookies(headers: Headers): ReadonlyRequestCookies {
-  const cached = cookiesMap.get(headers);
-  if (cached !== undefined) return cached;
-
-  const sealed = RequestCookiesAdapter.seal(new RequestCookies(headers));
-  cookiesMap.set(headers, sealed);
-  return sealed;
-}
-
 function isIdentifyFunction<ValueType, EntitiesType>(
   identify: FlagDeclaration<ValueType, EntitiesType>['identify'] | EntitiesType,
 ): identify is FlagDeclaration<ValueType, EntitiesType>['identify'] {
@@ -173,6 +152,20 @@ async function getEntities<ValueType, EntitiesType>(
   if (!identify) return undefined;
   if (!isIdentifyFunction(identify)) return identify;
 
+  if (framework().cacheIdentifiers) {
+    let cache = identifiers.get(readonlyHeaders);
+    if (!cache) {
+      cache = new Map();
+      identifiers.set(readonlyHeaders, cache);
+    }
+    if (!cache.has(identify)) {
+      cache.set(
+        identify,
+        identify({ headers: readonlyHeaders, cookies: readonlyCookies }),
+      );
+    }
+    return cache.get(identify) as EntitiesType;
+  }
   const args = identifyArgsMap.get(dedupeCacheKey);
   if (args) return identify(...(args as [FlagParamsType]));
 
@@ -189,22 +182,51 @@ async function getEntities<ValueType, EntitiesType>(
  */
 function readOverrides(
   cookies: ReadonlyRequestCookies,
+  secret?: string,
 ): Promise<Record<string, any> | null> {
   // skip microtask if cookie does not exist or is empty
   const override = cookies.get('vercel-flag-overrides')?.value;
   return typeof override === 'string' && override !== ''
-    ? getOverrides(override)
+    ? getOverrides(override, secret)
     : Promise.resolve(null);
 }
 
-interface BulkStoreData {
+interface RequestData {
   headers: ReadonlyHeaders;
   cookies: ReadonlyRequestCookies;
   dedupeCacheKey: Headers | IncomingHttpHeaders;
   overrides: Record<string, any> | null;
 }
 
-const bulkStore = new AsyncLocalStorage<BulkStoreData>();
+const requestStore = new AsyncLocalStorage<RequestData>();
+
+export async function currentHeaders() {
+  return requestStore.getStore()?.headers ?? framework().getHeaders();
+}
+
+async function implicitRequest(): Promise<RequestData> {
+  const { headers, cookies } = await framework().getRequest();
+  return {
+    headers,
+    cookies,
+    dedupeCacheKey: headers as Headers,
+    overrides: await readOverrides(cookies),
+  };
+}
+
+async function explicitRequest(
+  request: FlagRequest,
+  secret?: string,
+): Promise<RequestData> {
+  const headers = transformToHeaders(request.headers);
+  const cookies = sealCookies(headers);
+  return {
+    headers: sealHeaders(headers),
+    cookies,
+    dedupeCacheKey: request.headers,
+    overrides: await readOverrides(cookies, secret),
+  };
+}
 
 /**
  * Subset of a flag declaration / flag function that `applyResult` reads.
@@ -281,6 +303,7 @@ async function applyResult<ValueType>(args: {
       entitiesKey,
       Promise.resolve(decision),
     );
+    framework().recordValue?.(readonlyHeaders, definition.key, decision);
     internalReportValue(definition.key, decision, {
       reason: 'override',
     });
@@ -307,6 +330,9 @@ async function applyResult<ValueType>(args: {
   try {
     decisionResult = produce();
   } catch (error) {
+    if (framework().preserveDecision) {
+      throw error;
+    }
     decisionResult = Promise.reject(error);
   }
 
@@ -315,7 +341,9 @@ async function applyResult<ValueType>(args: {
     ValueType
   >(
     (value) => {
-      if (value !== undefined) return value;
+      if (value !== undefined || framework().preserveDecision) {
+        return value;
+      }
       if (definition.defaultValue !== undefined) {
         setSpanAttribute('method', 'fallback');
         return definition.defaultValue;
@@ -325,7 +353,9 @@ async function applyResult<ValueType>(args: {
       );
     },
     (error: Error) => {
-      if (isFrameworkSignal(error)) throw error;
+      if (framework().preserveDecision || isFrameworkSignal(error)) {
+        throw error;
+      }
 
       // try to recover if defaultValue is set
       if (definition.defaultValue !== undefined) {
@@ -359,6 +389,7 @@ async function applyResult<ValueType>(args: {
 
   const decision = await decisionPromise;
 
+  framework().recordValue?.(readonlyHeaders, definition.key, decision);
   if (shouldReportValue(definition)) {
     // Overrides return before this point and report with `reason: "override"`.
     reportValue(definition.key, decision);
@@ -373,9 +404,10 @@ type Run<ValueType, EntitiesType> = (options: {
     | FlagDeclaration<ValueType, EntitiesType>['identify']
     | EntitiesType;
   /**
-   * For use outside App Router only, e.g. Pages Router or routing middleware
+   * Optional explicit request for scripts, Pages Router, and middleware.
    */
   request?: FlagRequest;
+  secret?: string;
 }) => Promise<ValueType>;
 
 /**
@@ -386,44 +418,21 @@ export function getRun<ValueType, EntitiesType>(
   definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
   decide: Decide<ValueType, EntitiesType>,
 ): Run<ValueType, EntitiesType> {
-  // use cache to guarantee flags only decide once per request
+  // Scope nested evaluations and deduped calls to the explicit request.
   return async function run(options): Promise<ValueType> {
-    let readonlyHeaders: ReadonlyHeaders;
-    let readonlyCookies: ReadonlyRequestCookies;
-    let dedupeCacheKey: Headers | IncomingHttpHeaders;
-
-    // Check if running inside evaluate() — reuse pre-read headers/cookies/overrides
-    const bulkData = bulkStore.getStore();
-
-    let overrides: Record<string, any> | null;
-
     if (options.request) {
-      // pages router, or a NextRequest / Web Request (e.g. routing middleware)
-      const headers = transformToHeaders(options.request.headers);
-      readonlyHeaders = sealHeaders(headers);
-      readonlyCookies = sealCookies(headers);
-      dedupeCacheKey = options.request.headers;
-
-      overrides = await readOverrides(readonlyCookies);
-    } else if (bulkData) {
-      // app router — evaluate() mode, everything pre-read
-      readonlyHeaders = bulkData.headers;
-      readonlyCookies = bulkData.cookies;
-      dedupeCacheKey = bulkData.dedupeCacheKey;
-      overrides = bulkData.overrides;
-    } else {
-      // app router: the framework gives the request, by default
-      // headers() and cookies() of next/headers
-      const request = await framework().getRequest();
-      readonlyHeaders = request.headers;
-      readonlyCookies = request.cookies;
-      dedupeCacheKey = request.headers as unknown as Headers;
-
-      overrides = await readOverrides(readonlyCookies);
+      const data = await explicitRequest(options.request, options.secret);
+      return requestStore.run(data, () =>
+        run({ ...options, request: undefined }),
+      );
     }
-
-    // the flag is being used in app router
-    // skip microtask if identify does not exist
+    const {
+      headers: readonlyHeaders,
+      cookies: readonlyCookies,
+      dedupeCacheKey,
+      overrides,
+    } = requestStore.getStore() ?? (await implicitRequest());
+    setSpanAttribute('method', 'decided');
     const entities = options.identify
       ? ((await getEntities(
           options.identify,
@@ -453,10 +462,6 @@ export function getRun<ValueType, EntitiesType>(
   };
 }
 
-// Distributive value extraction. `Flag` is itself a union
-// (AppRouterFlag | PagesRouterFlag | PrecomputedFlag), so inferring V against
-// a union element type only works when the conditional's check type is a
-// naked type parameter — hence the helper.
 type BulkValue<F> = F extends Flag<infer V, any> ? V : never;
 
 type EvaluateRequest = FlagRequest;
@@ -475,11 +480,8 @@ type EvaluateRequest = FlagRequest;
  * Accepts either an array of flags (positional results) or an object whose
  * values are flags (keyed results).
  *
- * Pass a `request` as the second argument when calling outside App Router —
- * an `IncomingMessage` from Pages Router (`getServerSideProps`, API routes)
- * or a `NextRequest` / Web `Request` from routing middleware. Without it,
- * `evaluate()` reads from `next/headers`, which is only available in App
- * Router and routing middleware.
+ * Pass a Request or Pages Router request outside the framework request scope.
+ * Otherwise the binding supplies the current request.
  */
 export function evaluate<const T extends readonly Flag<any, any>[]>(
   flags: T,
@@ -514,7 +516,7 @@ async function evaluateImpl(
   flags: Record<string, Flag<any, any>> | readonly Flag<any, any>[],
   request?: EvaluateRequest,
 ): Promise<any> {
-  // Skip the `next/headers` read when there's nothing to evaluate. This also
+  // Skip the request read when there is nothing to evaluate. This also
   // lets `precompute([])` return `__no_flags__` outside a request scope (e.g.
   // during static generation), which is the documented behavior of an empty
   // precompute group.
@@ -524,42 +526,17 @@ async function evaluateImpl(
     return Array.isArray(flags) ? [] : {};
   }
 
-  let readonlyHeaders: ReadonlyHeaders;
-  let readonlyCookies: ReadonlyRequestCookies;
-  let dedupeCacheKey: Headers | IncomingHttpHeaders;
-
-  if (request) {
-    // Derive headers/cookies from the request, skipping the `next/headers`
-    // import. Discriminate by whether `.headers` is already a `Headers`
-    // instance (NextRequest / Web Request) or an `IncomingHttpHeaders` plain
-    // object (Pages Router `IncomingMessage`).
-    const headers =
-      request.headers instanceof Headers
-        ? request.headers
-        : transformToHeaders(request.headers);
-    readonlyHeaders = sealHeaders(headers);
-    readonlyCookies = sealCookies(headers);
-    dedupeCacheKey = request.headers;
-  } else {
-    // app router: the framework gives the request, by default headers()
-    // and cookies() of next/headers
-    const frameworkRequest = await framework().getRequest();
-    readonlyHeaders = frameworkRequest.headers;
-    readonlyCookies = frameworkRequest.cookies;
-    dedupeCacheKey = frameworkRequest.headers as unknown as Headers;
-  }
-
-  // Read overrides once
-  const overrides = await readOverrides(readonlyCookies);
-
-  const storeData: BulkStoreData = {
+  const storeData = request
+    ? await explicitRequest(request)
+    : (requestStore.getStore() ?? (await implicitRequest()));
+  const {
     headers: readonlyHeaders,
     cookies: readonlyCookies,
     dedupeCacheKey,
     overrides,
-  };
+  } = storeData;
 
-  return bulkStore.run(storeData, async () => {
+  return requestStore.run(storeData, async () => {
     const entries = Object.entries(flags);
 
     const standalone: { name: string; flagFn: Flag<any, any> }[] = [];

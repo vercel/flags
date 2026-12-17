@@ -1,4 +1,4 @@
-import { precompute } from 'flags/next';
+import { precompute } from 'flags';
 import { type NextRequest, NextResponse } from 'next/server';
 import { marketingFlags } from './flags';
 

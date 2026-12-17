@@ -39,7 +39,7 @@ Use the generated code to declare your feature flags with `createHypertuneAdapte
 ```ts title="flags.ts"
 import { createHypertuneAdapter } from '@flags-sdk/hypertune'
 import { type Identify } from 'flags'
-import { dedupe, flag } from 'flags/next'
+import { dedupe, flag } from 'flags'
 /** Generated with `npx hypertune` */
 import {
   createSource,
@@ -91,7 +91,7 @@ You can inform the Flags Explorer about your Hypertune flags with a `.well-known
 This lets you view and override your Hypertune flags using the [Flags Explorer](https://vercel.com/docs/flags/flags-explorer).
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { createFlagsDiscoveryEndpoint } from 'flags/next'
+import { createFlagsDiscoveryEndpoint } from 'flags'
 /** Generated with `npx hypertune` */
 import { vercelFlagDefinitions } from '../../../../generated/hypertune'
 

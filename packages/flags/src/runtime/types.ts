@@ -86,24 +86,12 @@ type FlagMeta<ValueType, EntitiesType> = {
   }) => Promise<ValueType>;
 };
 
-export type AppRouterFlag<ValueType, EntitiesType> =
-  (() => Promise<ValueType>) & FlagMeta<ValueType, EntitiesType>;
-
-export type PagesRouterFlag<ValueType, EntitiesType> = {
-  (): never;
-  (request: FlagRequest): Promise<ValueType>;
-} & FlagMeta<ValueType, EntitiesType>;
-
-export type PrecomputedFlag<ValueType, EntitiesType> = {
-  (): never;
+export type Flag<ValueType extends JsonValue, EntitiesType = any> = {
+  (): Promise<ValueType>;
+  (request: FlagRequest, secret?: string): Promise<ValueType>;
   (
-    groupCode: string,
-    groupFlags: readonly Flag<any>[],
+    code: string,
+    group: readonly Flag<any>[],
     secret?: string,
   ): Promise<ValueType>;
 } & FlagMeta<ValueType, EntitiesType>;
-
-export type Flag<ValueType extends JsonValue, EntitiesType = any> =
-  | AppRouterFlag<ValueType, EntitiesType>
-  | PagesRouterFlag<ValueType, EntitiesType>
-  | PrecomputedFlag<ValueType, EntitiesType>;

@@ -82,7 +82,7 @@ LaunchDarkly relies on a [LaunchDarkly Evaluation Context](https://launchdarkly.
 Use the `identify` function to determine a LaunchDarkly Evaluation Context.
 
 ```ts
-import { dedupe, flag } from "flags/next";
+import { dedupe, flag } from "flags";
 import type { Identify } from "flags";
 import { ldAdapter, type LDContext } from "@flags-sdk/launchdarkly";
 
@@ -192,7 +192,7 @@ Use the `getProviderData` function  in your [Flags API endpoint](https://vercel.
 | `projectKey`  | `string` | LaunchDarkly project key |
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData as getLaunchDarklyProviderData } from '@flags-sdk/launchdarkly';
 import { mergeProviderData } from 'flags';
 import * as flags from '../../../../flags';

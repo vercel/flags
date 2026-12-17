@@ -27,10 +27,6 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
-    "./next": {
-      "import": "./dist/next.js",
-      "require": "./dist/next.cjs"
-    },
     "./analytics": {
       "import": "./dist/analytics.js",
       "require": "./dist/analytics.cjs"
@@ -39,29 +35,36 @@
       "import": "./dist/react.js",
       "require": "./dist/react.cjs"
     },
-    "./sveltekit": {
-      "svelte": "./dist/sveltekit.js",
+    "./framework": {
+      "import": "./dist/framework.js",
+      "require": "./dist/framework.cjs"
+    },
+    "./bindings/next": {
+      "import": "./dist/next.js",
+      "require": "./dist/next.cjs"
+    },
+    "./bindings/sveltekit": {
       "import": "./dist/sveltekit.js",
       "require": "./dist/sveltekit.cjs"
     }
   },
   "typesVersions": {
     "*": {
-      "*": [
-        "dist/*.d.ts",
-        "dist/*.d.cts"
-      ],
-      "next": [
-        "dist/next.d.ts",
-        "dist/next.d.cts"
-      ],
       "react": [
         "dist/react.d.ts",
         "dist/react.d.cts"
       ],
-      "sveltekit": [
-        "dist/sveltekit.d.ts",
-        "dist/sveltekit.d.cts"
+      "framework": [
+        "dist/framework.d.ts",
+        "dist/framework.d.cts"
+      ],
+      "analytics": [
+        "dist/analytics.d.ts",
+        "dist/analytics.d.cts"
+      ],
+      "index": [
+        "dist/index.d.ts",
+        "dist/index.d.cts"
       ]
     }
   },
@@ -100,6 +103,7 @@
   "peerDependencies": {
     "@opentelemetry/api": "^1.7.0",
     "@opentelemetry/api-logs": ">=0.203.0 <0.300.0",
+    "@sveltejs/kit": "^2",
     "next": ">=15.0.0",
     "react": "*",
     "react-dom": "*"
@@ -109,6 +113,9 @@
       "optional": true
     },
     "@opentelemetry/api-logs": {
+      "optional": true
+    },
+    "@sveltejs/kit": {
       "optional": true
     },
     "next": {
@@ -123,5 +130,6 @@
   },
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "types": "./dist/index.d.ts"
 }

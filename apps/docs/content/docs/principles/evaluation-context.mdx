@@ -19,7 +19,7 @@ are passed as an argument to the `decide` function.
 A trivial case to illustrate the concept:
 
 ```tsx title="flags.tsx#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const exampleFlag = flag<boolean>({
   key: 'identify-example-flag',
@@ -45,7 +45,7 @@ the identifying step from the decision making step.
 The entities can be typed using the `flag` function.
 
 ```tsx title="flags.tsx#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 interface Entities {
   user?: { id: string };
@@ -74,7 +74,7 @@ worry about the differences in how `headers` and{" "}
 `cookies` are represented there.
 
 ```tsx title="flags.tsx#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const exampleFlag = flag<boolean, Entities>({
   // ...
@@ -141,7 +141,7 @@ The above example is implemented using this feature flag:
 
 ```tsx title="flags.tsx#next"
 import type { ReadonlyRequestCookies } from 'flags';
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 
 interface Entities {
   user?: { id: string };

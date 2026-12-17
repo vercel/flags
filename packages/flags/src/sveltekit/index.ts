@@ -1,10 +1,11 @@
+import type { Handle, RequestEvent } from '@sveltejs/kit';
 import {
-  error,
-  type Handle,
-  json,
-  type RequestEvent,
-  type RequestHandler,
-} from '@sveltejs/kit';
+  type ApiData,
+  type FlagDefinitionsType,
+  safeJsonStringify,
+  verifyAccess,
+  version,
+} from '../core';
 import {
   decryptFlagDefinitions as _decryptFlagDefinitions,
   decryptFlagValues as _decryptFlagValues,
@@ -12,52 +13,20 @@ import {
   encryptFlagDefinitions as _encryptFlagDefinitions,
   encryptFlagValues as _encryptFlagValues,
   encryptOverrides as _encryptOverrides,
-  type ApiData,
-  type FlagDefinitionsType,
-  type JsonValue,
-  reportValue,
-  safeJsonStringify,
-  verifyAccess,
-  version,
-} from '..';
+  type ExpirationTime,
+} from '../lib/crypto';
 import {
   isFlagOverridesFromPlatform,
   verifyFlagOverridesFromPlatform,
 } from '../lib/flag-overrides-platform';
 import { warnFlagValuesLeftOut } from '../lib/flag-values-platform';
-import { logFlagEvaluation } from '../lib/logging';
-import { getOptionLabel, normalizeOptions } from '../lib/normalize-options';
-import { setSpanAttribute, trace } from '../lib/tracing';
-import type {
-  Decide,
-  FlagDeclaration,
-  FlagOverridesType,
-  FlagValuesType,
-  Identify,
-  ResolvedFlagDeclaration,
-} from '../types';
-import {
-  type FlagsRequestContext,
-  flagStorage,
-  isFrameworkSignal,
-  sealCookies,
-  sealHeaders,
-} from './binding';
-import { getPrecomputeSecret, getSecret, loadEnv, tryGetSecret } from './env';
-import {
-  generatePermutations as _generatePermutations,
-  precompute as _precompute,
-  getPrecomputed,
-} from './precompute';
-import type { Flag, FlagsArray } from './types';
+import { normalizeOptions } from '../lib/normalize-options';
+import type { Flag } from '../runtime/types';
+import type { FlagOverridesType, FlagValuesType } from '../types';
+import { type FlagsRequestContext, flagStorage } from './binding';
+import { getSecret, loadEnv, tryGetSecret } from './env';
 
-// biome-ignore lint/suspicious/noShadowRestrictedNames: for type safety
-function hasOwnProperty<X extends {}, Y extends PropertyKey>(
-  obj: X,
-  prop: Y,
-): obj is X & Record<Y, unknown> {
-  return Object.hasOwn(obj, prop);
-}
+export { svelteKitBinding as binding } from './binding';
 
 type PromisesMap<T> = {
   [K in keyof T]: Promise<T[K]>;
@@ -79,177 +48,7 @@ async function resolveObjectPromises<T>(obj: PromisesMap<T>): Promise<T> {
   return Object.fromEntries(resolvedEntries) as T;
 }
 
-function getDecide<ValueType, EntitiesType>(
-  definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
-): Decide<ValueType, EntitiesType> {
-  return function decide(params) {
-    if (typeof definition.decide === 'function') {
-      return definition.decide(params);
-    }
-    if (typeof definition.adapter?.decide === 'function') {
-      return definition.adapter.decide({ key: definition.key, ...params });
-    }
-    throw new Error(`flags: No decide function provided for ${definition.key}`);
-  };
-}
-
-function getIdentify<ValueType, EntitiesType>(
-  definition: ResolvedFlagDeclaration<ValueType, EntitiesType>,
-): Identify<EntitiesType> | undefined {
-  if (typeof definition.identify === 'function') {
-    return definition.identify;
-  }
-  if (typeof definition.adapter?.identify === 'function') {
-    return definition.adapter.identify;
-  }
-}
-
-/**
- * Used when a flag is called outside of a request context, i.e. outside of the lifecycle of the `handle` hook.
- * This could be the case when the flag is called from routing functions.
- */
-const requestMap = new WeakMap<Request, FlagsRequestContext>();
-
-/**
- * Declares a feature flag
- */
-export function flag<
-  ValueType extends JsonValue = boolean | string | number,
-  EntitiesType = any,
->(definition: FlagDeclaration<ValueType, EntitiesType>): Flag<ValueType> {
-  // Allow passing the adapter factory directly (`adapter: vercelAdapter`) as a
-  // shorthand for calling it (`adapter: vercelAdapter()`). Resolve it once here.
-  const adapter =
-    typeof definition.adapter === 'function'
-      ? definition.adapter()
-      : definition.adapter;
-  const resolvedDefinition = {
-    ...definition,
-    adapter,
-  } as ResolvedFlagDeclaration<ValueType, EntitiesType>;
-
-  const decide = getDecide<ValueType, EntitiesType>(resolvedDefinition);
-  const identify = getIdentify(resolvedDefinition);
-  const options = normalizeOptions(definition.options);
-
-  const flagImpl = async function flagImpl(
-    requestOrCode?: string | Request,
-    flagsArrayOrSecret?: string | Flag<any>[],
-  ): Promise<ValueType> {
-    let store = flagStorage.getStore();
-
-    if (!store) {
-      if (requestOrCode instanceof Request) {
-        store = requestMap.get(requestOrCode);
-        if (!store) {
-          store = createContext(
-            requestOrCode,
-            await getSecret(flagsArrayOrSecret as string | undefined),
-          );
-          requestMap.set(requestOrCode, store);
-        }
-      } else {
-        throw new Error('flags: Neither context found nor Request provided');
-      }
-    }
-
-    if (
-      typeof requestOrCode === 'string' &&
-      Array.isArray(flagsArrayOrSecret)
-    ) {
-      setSpanAttribute('method', 'precomputed');
-      return getPrecomputed(
-        definition.key,
-        flagsArrayOrSecret,
-        requestOrCode,
-        await getPrecomputeSecret(store.secret),
-      );
-    }
-
-    if (hasOwnProperty(store.usedFlags, definition.key)) {
-      const valuePromise = store.usedFlags[definition.key];
-      if (typeof valuePromise !== 'undefined') {
-        setSpanAttribute('method', 'cached');
-        return valuePromise as Promise<ValueType>;
-      }
-    }
-
-    const headers = sealHeaders(store.request.headers);
-    const cookies = sealCookies(store.request.headers);
-
-    const overridesCookie = cookies.get('vercel-flag-overrides')?.value;
-    let overrides: FlagOverridesType | undefined;
-    // Without a secret, the host can only read a token which Vercel signed
-    if (
-      overridesCookie &&
-      (store.secret || isFlagOverridesFromPlatform(overridesCookie))
-    ) {
-      overrides = await _decryptOverrides(overridesCookie, store.secret);
-    }
-
-    if (overrides && hasOwnProperty(overrides, definition.key)) {
-      const value = overrides[definition.key];
-      if (typeof value !== 'undefined') {
-        setSpanAttribute('method', 'override');
-        reportValue(definition.key, value);
-        store.usedFlags[definition.key] = Promise.resolve(value as JsonValue);
-        return value;
-      }
-    }
-
-    setSpanAttribute('method', 'decided');
-    let entities: EntitiesType | undefined;
-    if (identify) {
-      // Deduplicate calls to identify, key being the function itself
-      if (!store.identifiers.has(identify)) {
-        const entities = identify({
-          headers,
-          cookies,
-        });
-        store.identifiers.set(identify, entities);
-      }
-
-      entities = (await store.identifiers.get(identify)) as EntitiesType;
-    }
-
-    const valuePromise = decide({
-      headers,
-      cookies,
-      entities,
-    });
-    store.usedFlags[definition.key] = valuePromise as Promise<JsonValue>;
-
-    const value = await valuePromise;
-    reportValue(definition.key, value);
-    return value;
-  };
-
-  const api = trace(
-    logFlagEvaluation(flagImpl, definition.key, options, isFrameworkSignal),
-    {
-      name: 'flag',
-      isVerboseTrace: false,
-      isIgnoredError: isFrameworkSignal,
-      attributes: { key: definition.key, 'feature_flag.key': definition.key },
-      attributesSuccess: (value) => {
-        const label = getOptionLabel(options, value);
-        return label ? { 'feature_flag.result.variant': label } : {};
-      },
-    },
-  );
-
-  return Object.assign(api, {
-    key: definition.key,
-    defaultValue: definition.defaultValue,
-    origin: definition.origin,
-    description: definition.description,
-    options,
-    decide,
-    identify,
-  });
-}
-
-export function getProviderData(flags: Record<string, Flag<any>>): ApiData {
+function getProviderData(flags: Record<string, Flag<any>>): ApiData {
   const definitions = Object.values(flags).reduce<FlagDefinitionsType>(
     (acc, d) => {
       acc[d.key] = {
@@ -274,8 +73,7 @@ function createContext(
     request,
     secret,
     params: params ?? {},
-    usedFlags: {},
-    identifiers: new Map(),
+    usedFlags: Object.create(null),
   };
 }
 
@@ -288,7 +86,7 @@ function createContext(
  * @example Usage example in src/hooks.server.ts
  *
  * ```ts
- * import { createHandle } from 'flags/sveltekit';
+ * import { createHandle } from 'flags';
  * import * as flags from '$lib/flags';
  *
  * export const handle = createHandle({ flags });
@@ -380,8 +178,9 @@ async function handleWellKnownFlagsRoute(
 export async function encryptFlagValues(
   value: FlagValuesType,
   secret?: string,
+  expirationTime?: ExpirationTime,
 ) {
-  return _encryptFlagValues(value, await getSecret(secret));
+  return _encryptFlagValues(value, await getSecret(secret), expirationTime);
 }
 
 export async function decryptFlagValues(
@@ -394,8 +193,13 @@ export async function decryptFlagValues(
 export async function encryptOverrides(
   overrides: FlagOverridesType,
   secret?: string,
+  expirationTime?: ExpirationTime,
 ) {
-  return _encryptOverrides(overrides, await tryGetSecret(secret));
+  return _encryptOverrides(
+    overrides,
+    await tryGetSecret(secret),
+    expirationTime,
+  );
 }
 
 export async function decryptOverrides(encryptedData: string, secret?: string) {
@@ -410,8 +214,13 @@ export async function decryptOverrides(encryptedData: string, secret?: string) {
 export async function encryptFlagDefinitions(
   value: FlagDefinitionsType,
   secret?: string,
+  expirationTime?: ExpirationTime,
 ) {
-  return _encryptFlagDefinitions(value, await tryGetSecret(secret));
+  return _encryptFlagDefinitions(
+    value,
+    await tryGetSecret(secret),
+    expirationTime,
+  );
 }
 
 export async function decryptFlagDefinitions(
@@ -419,66 +228,4 @@ export async function decryptFlagDefinitions(
   secret?: string,
 ) {
   return _decryptFlagDefinitions(encryptedData, await tryGetSecret(secret));
-}
-
-/**
- * Evaluate a list of feature flags and generate a signed string representing their values.
- *
- * This convenience function call combines `evaluate` and `serialize`.
- *
- * @param flags - list of flags
- * @returns - a string representing evaluated flags
- */
-export async function precompute<T extends FlagsArray>(
-  flags: T,
-  request: Request,
-  secret?: string,
-): Promise<string> {
-  return _precompute(flags, request, await getPrecomputeSecret(secret));
-}
-
-/**
- * Generates all permutations given a list of feature flags based on the options declared on each flag.
- * @param flags - The list of feature flags
- * @param filter - An optional filter function which gets called with each permutation.
- * @param secret - The secret sign the generated permutation with
- * @returns An array of strings representing each permutation
- */
-export async function generatePermutations(
-  flags: FlagsArray,
-  filter: ((permutation: Record<string, JsonValue>) => boolean) | null = null,
-  secret?: string,
-): Promise<string[]> {
-  return _generatePermutations(
-    flags,
-    filter,
-    await getPrecomputeSecret(secret),
-  );
-}
-
-/**
- * Creates a well-known flags endpoint for SvelteKit.
- * @param getApiData a function returning the API data
- * @param options accepts a secret
- * @returns a RequestHandler
- */
-export function createFlagsDiscoveryEndpoint(
-  getApiData: (event: RequestEvent) => Promise<ApiData> | ApiData,
-  options?: {
-    secret?: string | undefined;
-  },
-) {
-  const requestHandler: RequestHandler = async (event) => {
-    const access = await verifyAccess(
-      event.request.headers.get('Authorization'),
-      // Also loads the environment of SvelteKit, which a signed token needs
-      await getSecret(options?.secret),
-    );
-    if (!access) error(401);
-
-    const apiData = await getApiData(event);
-    return json(apiData, { headers: { 'x-flags-sdk-version': version } });
-  };
-
-  return requestHandler;
 }

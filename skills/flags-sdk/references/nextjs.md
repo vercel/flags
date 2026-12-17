@@ -17,13 +17,21 @@
 ## Quickstart
 
 ```sh
-pnpm i flags
+pnpm i flags @flags-sdk/next
+```
+
+Wrap the configuration in `next.config.ts` with `withFlags`.
+
+```ts
+import { withFlags } from '@flags-sdk/next/plugin';
+
+export default withFlags({});
 ```
 
 Declare a flag in `flags.ts`:
 
 ```ts
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const exampleFlag = flag({
   key: 'example-flag',
@@ -50,8 +58,9 @@ import createWithVercelToolbar from '@vercel/toolbar/plugins/next';
 
 const nextConfig: NextConfig = {};
 
+import { withFlags } from '@flags-sdk/next/plugin';
 const withVercelToolbar = createWithVercelToolbar();
-export default withVercelToolbar(nextConfig);
+export default withFlags(withVercelToolbar(nextConfig));
 ```
 
 3. Render toolbar in root layout:
@@ -119,7 +128,7 @@ export default function Page({
 Use `identify` to establish who the request is for. The returned entities are passed to `decide`:
 
 ```ts
-import { flag, dedupe } from 'flags/next';
+import { flag, dedupe } from 'flags';
 import type { ReadonlyRequestCookies } from 'flags';
 
 interface Entities {
@@ -158,7 +167,7 @@ await exampleFlag.run({ identify: () => ({ user: { id: 'user1' } }) });
 Wrap functions in `dedupe` to run them once per request within the same runtime:
 
 ```ts
-import { dedupe } from 'flags/next';
+import { dedupe } from 'flags';
 
 const identify = dedupe(({ cookies }) => {
   return { user: { id: cookies.get('uid')?.value } };
@@ -183,7 +192,7 @@ On Vercel with `flags` 4.5.0 or later, precompute can work without `FLAGS_SECRET
 
 ```ts
 // flags.ts
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const showSummerSale = flag({
   key: 'summer-sale',
@@ -203,7 +212,7 @@ export const marketingFlags = [showSummerSale, showBanner] as const;
 ```ts
 // proxy.ts
 import { type NextRequest, NextResponse } from 'next/server';
-import { precompute } from 'flags/next';
+import { precompute } from 'flags';
 import { marketingFlags } from './flags';
 
 export const config = { matcher: ['/'] };
@@ -244,7 +253,7 @@ export default async function Page({ params }: { params: Params }) {
 
 ```tsx
 // app/[code]/layout.tsx
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 
 export async function generateStaticParams() {
   const codes = await generatePermutations(marketingFlags);
@@ -303,7 +312,7 @@ app/[rootCode]/
 
 ```tsx
 // pages/[code]/index.tsx
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 
 export const getStaticPaths = (async () => {
   const codes = await generatePermutations(marketingFlags);
@@ -326,7 +335,7 @@ For authenticated dashboard pages, use `identify` to read user context from cook
 
 ```ts
 import type { ReadonlyRequestCookies } from 'flags';
-import { flag, dedupe } from 'flags/next';
+import { flag, dedupe } from 'flags';
 
 interface Entities {
   user?: { id: string };
@@ -367,7 +376,7 @@ For static marketing pages with A/B tests, combine precompute with visitor ID ge
 
 ```ts
 // proxy.ts
-import { precompute } from 'flags/next';
+import { precompute } from 'flags';
 import { type NextRequest, NextResponse } from 'next/server';
 import { marketingFlags } from './flags';
 import { getOrGenerateVisitorId } from './get-or-generate-visitor-id';
@@ -396,7 +405,7 @@ export async function marketingProxy(request: NextRequest) {
 
 ```ts
 import { nanoid } from 'nanoid';
-import { dedupe } from 'flags/next';
+import { dedupe } from 'flags';
 import type { ReadonlyHeaders, ReadonlyRequestCookies } from 'flags';
 
 const generateId = dedupe(async () => nanoid());
@@ -484,7 +493,7 @@ The Flags Explorer is part of the Vercel Toolbar. Before adding the discovery en
 
 ```ts
 // app/.well-known/vercel/flags/route.ts
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import * as flags from '../../../../flags';
 
 export const GET = createFlagsDiscoveryEndpoint(async () => {

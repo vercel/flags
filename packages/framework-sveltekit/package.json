@@ -21,9 +21,35 @@
     "url": "https://github.com/vercel/flags/issues"
   },
   "files": [
+    "dist",
     "README.md"
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "type": "module",
+  "exports": {
+    "./vite": {
+      "import": "./dist/vite.js",
+      "require": "./dist/vite.cjs"
+    }
+  },
+  "scripts": {
+    "build": "tsup src/vite.ts --format esm,cjs --dts --clean",
+    "type-check": "tsc --noEmit",
+    "check": "biome check"
+  },
+  "peerDependencies": {
+    "flags": "*",
+    "vite": ">=5",
+    "@sveltejs/kit": "^2"
+  },
+  "devDependencies": {
+    "flags": "workspace:*",
+    "vite": "8.1.7",
+    "@sveltejs/kit": "^2.70.1",
+    "@types/node": "22.14.0",
+    "tsup": "8.5.1",
+    "typescript": "^5.9.3"
   }
 }

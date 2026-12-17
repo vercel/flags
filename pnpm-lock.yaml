@@ -304,6 +304,9 @@ importers:
 
   apps/docs:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../packages/framework-next
       '@vercel/analytics':
         specifier: ^1.6.1
         version: 1.6.1(@sveltejs/kit@2.70.2(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.7(@typescript-eslint/types@8.72.0))(vite@8.1.7(@types/node@24.10.13)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)))(svelte@5.56.7(@typescript-eslint/types@8.72.0))(typescript@5.9.3)(vite@8.1.7(@types/node@24.10.13)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)))(next@16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@24.10.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)(svelte@5.56.7(@typescript-eslint/types@8.72.0))
@@ -398,6 +401,9 @@ importers:
 
   apps/playground:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../packages/framework-next
       '@flags-sdk/vercel':
         specifier: workspace:*
         version: link:../../packages/adapter-vercel
@@ -750,6 +756,9 @@ importers:
 
   examples/shirt-shop:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../packages/framework-next
       '@headlessui/react':
         specifier: ^2.2.0
         version: 2.2.9(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -829,6 +838,9 @@ importers:
 
   examples/snippets:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../packages/framework-next
       '@radix-ui/react-dialog':
         specifier: 1.1.2
         version: 1.1.2(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -905,6 +917,9 @@ importers:
 
   examples/sveltekit-example:
     dependencies:
+      '@flags-sdk/sveltekit':
+        specifier: workspace:*
+        version: link:../../packages/framework-sveltekit
       '@opentelemetry/api':
         specifier: 1.9.0
         version: 1.9.0
@@ -1418,11 +1433,46 @@ importers:
 
   packages/framework-hono: {}
 
-  packages/framework-next: {}
+  packages/framework-next:
+    devDependencies:
+      '@types/node':
+        specifier: 22.14.0
+        version: 22.14.0
+      flags:
+        specifier: workspace:*
+        version: link:../flags
+      next:
+        specifier: 16.4.6
+        version: 16.4.6(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      tsup:
+        specifier: 8.5.1
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.26)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
   packages/framework-nuxt: {}
 
-  packages/framework-sveltekit: {}
+  packages/framework-sveltekit:
+    devDependencies:
+      '@sveltejs/kit':
+        specifier: ^2.70.2
+        version: 2.70.2(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.7(@typescript-eslint/types@8.72.0))(vite@8.1.7(@types/node@22.14.0)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)))(svelte@5.56.7(@typescript-eslint/types@8.72.0))(typescript@5.9.3)(vite@8.1.7(@types/node@22.14.0)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
+      '@types/node':
+        specifier: 22.14.0
+        version: 22.14.0
+      flags:
+        specifier: workspace:*
+        version: link:../flags
+      tsup:
+        specifier: 8.5.1
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.26)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vite:
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@22.14.0)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)
 
   packages/framework-tanstack-start: {}
 
@@ -1491,6 +1541,9 @@ importers:
 
   tests/next-15:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../packages/framework-next
       flags:
         specifier: workspace:*
         version: link:../../packages/flags
@@ -1528,6 +1581,9 @@ importers:
 
   tests/next-16:
     dependencies:
+      '@flags-sdk/next':
+        specifier: workspace:*
+        version: link:../../packages/framework-next
       flags:
         specifier: workspace:*
         version: link:../../packages/flags
@@ -1584,6 +1640,9 @@ importers:
 
   tests/sveltekit-e2e:
     dependencies:
+      '@flags-sdk/sveltekit':
+        specifier: workspace:*
+        version: link:../../packages/framework-sveltekit
       '@vercel/toolbar':
         specifier: 0.2.7
         version: 0.2.7(85e49f4d98082633337a328350fad92f)

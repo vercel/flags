@@ -1,5 +1,5 @@
 import type { Identify } from 'flags';
-import { dedupe } from 'flags/next';
+import { dedupe } from 'flags';
 import { getStableId } from './get-stable-id';
 
 export type EvaluationContext = {

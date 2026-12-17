@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { dedupe, evaluate, flag } from '..';
 import { type FrameworkBinding, setFramework } from '../lib/framework';
+import { framework } from '../runtime/binding';
 import type { ReadonlyHeaders } from '../spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from '../spec-extension/adapters/request-cookies';
-import { dedupe, evaluate, flag } from '.';
-import { framework, nextBinding } from './binding';
+import { nextBinding } from './binding';
 
-// With a supplied binding, flags/next must not read next/headers itself
+// With a supplied binding, flags must not read next/headers itself
 vi.mock('next/headers', () => ({
   headers: () => {
     throw new Error('next/headers must not be read');
@@ -41,7 +42,7 @@ afterEach(() => {
   setFramework(undefined);
 });
 
-describe('the binding of flags/next', () => {
+describe('the Next.js binding', () => {
   it('is the binding of Next.js by default', () => {
     expect(framework()).toBe(nextBinding);
   });

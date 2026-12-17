@@ -75,7 +75,7 @@ Merges provider data from multiple sources. Extends the feature flags defined in
 | `data`    | `(ProviderData \| Promise<ProviderData>)[]` | A list of provider data objects to merge. |
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData as getStatsigProviderData } from '@flags-sdk/statsig';
 import { mergeProviderData } from 'flags';
 import * as flags from '../../../../flags';
@@ -210,7 +210,7 @@ Decrypts flag overrides data, ensuring the proper purpose claim. Returns a `Prom
 | `encryptedData`     | `string` | Encrypted flag overrides to be decrypted                                      |
 | `secret` (Optional) | `string` | The secret being used to decrypt data. Defaults to `process.env.FLAGS_SECRET` |
 
-The primary use case for `decryptOverrides` is decrypting data stored inside the `vercel-flag-overrides` cookie when your project has a `FLAGS_SECRET`. Without one, the Vercel Toolbar stores overrides that Vercel signs. On Vercel, or locally after `vercel env pull`, `decryptOverrides` verifies these without a secret. The `flag` functions of `flags/next` and `flags/sveltekit` read both kinds of overrides.
+The primary use case for `decryptOverrides` is decrypting data stored inside the `vercel-flag-overrides` cookie when your project has a `FLAGS_SECRET`. Without one, the Vercel Toolbar stores overrides that Vercel signs. On Vercel, or locally after `vercel env pull`, `decryptOverrides` verifies these without a secret. The `flag` function in both frameworks reads both kinds of overrides.
 
 ```tsx title="app/get-flags.ts#next"
 import { FlagOverridesType, decryptOverrides } from 'flags';

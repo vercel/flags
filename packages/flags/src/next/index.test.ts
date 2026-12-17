@@ -16,20 +16,18 @@ import {
 } from 'vitest';
 import {
   type Adapter,
+  clearDedupeCacheForCurrentRequest,
   createAccessProof,
+  createFlagsDiscoveryEndpoint,
+  dedupe,
   encryptOverrides,
+  evaluate,
+  flag,
+  precompute,
   setLoggerProvider,
   setTracerProvider,
 } from '..';
 import { VERCEL_FLAGS_DISCOVERY_ISSUER } from '../lib/flags-discovery-platform';
-import {
-  clearDedupeCacheForCurrentRequest,
-  createFlagsDiscoveryEndpoint,
-  dedupe,
-  evaluate,
-  flag,
-  precompute,
-} from '.';
 
 const mocks = vi.hoisted(() => {
   return {

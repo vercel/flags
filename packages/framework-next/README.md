@@ -1,7 +1,13 @@
 # @flags-sdk/next
 
-The Next.js integration of the Flags SDK.
+Install `flags` and `@flags-sdk/next` in your application.
 
-This package is a placeholder. The first release with code comes with version 5 of the Flags SDK.
+Wrap the configuration in `next.config.ts` with `withFlags`.
 
-Until then, use the [`flags`](https://www.npmjs.com/package/flags) package. See [flags-sdk.dev](https://flags-sdk.dev) for documentation.
+```ts
+import { withFlags } from '@flags-sdk/next/plugin';
+
+export default withFlags({});
+```
+
+Import `flag` and the other SDK functions from `flags`. Keep your existing flag declarations and request handling.

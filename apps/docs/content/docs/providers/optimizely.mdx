@@ -21,7 +21,7 @@ A provider function to load flag metadata from Optimizely for use with the Flags
 | `projectId` | `string` | Optimizely project ID |
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData as getOptimizelyProviderData } from '@flags-sdk/optimizely';
 import { mergeProviderData } from 'flags';
 import * as flags from '../../../../flags';

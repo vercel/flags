@@ -87,7 +87,7 @@ Statsig relies on a [Statsig User](https://docs.statsig.com/concepts/user) objec
 Use the `identify` function to determine a Statsig User.
 
 ```ts
-import { dedupe, flag } from "flags/next";
+import { dedupe, flag } from "flags";
 import type { Identify } from "flags";
 import { statsigAdapter, type StatsigUser } from "@flags-sdk/statsig";
 
@@ -457,7 +457,7 @@ Use the `getProviderData` function  in your [Flags API endpoint](https://vercel.
 | `projectId`     | `string` | StatSig project ID      |
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData as getStatsigProviderData } from '@flags-sdk/statsig';
 import { mergeProviderData } from 'flags';
 import * as flags from '../../../../flags';

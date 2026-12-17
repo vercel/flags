@@ -37,7 +37,7 @@ import { randomUUID } from 'crypto';
 import { rewrite } from '@vercel/edge';
 import { parse } from 'cookie';
 import { normalizeUrl } from '@sveltejs/kit';
-import { precompute } from 'flags/sveltekit';
+import { precompute } from 'flags';
 import {
   marketingFlags,
   computeInternalRoute,
@@ -73,7 +73,7 @@ The `identify` function which is used by flags then reads that id to generate th
 By making `identify` a shared function its call can be deduplicated between flags, i.e. `identify` is only called once per request.
 
 ```ts title="src/lib/flags.ts"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 interface Entities {
   visitorId?: string;

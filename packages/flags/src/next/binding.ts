@@ -1,4 +1,4 @@
-import { type FrameworkBinding, getFramework } from '../lib/framework';
+import type { FrameworkBinding } from '../lib/framework';
 import type { ReadonlyHeaders } from '../spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from '../spec-extension/adapters/request-cookies';
 import { isInternalNextError } from './is-internal-next-error';
@@ -151,6 +151,7 @@ export async function beforeSyncIO(): Promise<void> {
  */
 export const nextBinding: FrameworkBinding = {
   name: 'next',
+  beforeSyncIO,
   async getHeaders() {
     const { headers } = await loadHeadersModule();
     return readRequest(async () => (await headers()) as ReadonlyHeaders);
@@ -167,23 +168,3 @@ export const nextBinding: FrameworkBinding = {
   },
   isFrameworkSignal: isNextSignal,
 };
-
-/**
- * The binding which `flags/next` uses: the supplied one, or else the binding
- * of Next.js.
- *
- * @internal
- */
-export function framework(): FrameworkBinding {
-  return getFramework(nextBinding);
-}
-
-/**
- * Whether an error is a signal of the framework, e.g. `notFound()`, which
- * the SDK must throw again.
- *
- * @internal
- */
-export function isFrameworkSignal(error: unknown): boolean {
-  return framework().isFrameworkSignal(error);
-}

@@ -34,7 +34,7 @@ Use an existing page that uses a flag, or add this `/dashboard` example. The hea
 Declare the flag:
 
 ```ts title="src/lib/flags.ts#svelte"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const showNewDashboard = flag<boolean>({
   key: 'show-new-dashboard',
@@ -46,7 +46,7 @@ export const showNewDashboard = flag<boolean>({
 Configure the request hook if your application does not already use `createHandle()`:
 
 ```ts title="src/hooks.server.ts#svelte"
-import { createHandle } from 'flags/sveltekit';
+import { createHandle } from 'flags';
 import * as flags from '$lib/flags';
 
 export const handle = createHandle({ flags });

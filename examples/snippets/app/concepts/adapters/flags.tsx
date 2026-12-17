@@ -1,4 +1,4 @@
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { createGlobalConfigAdapter } from './global-config-adapter';
 
 const globalConfigAdapter = createGlobalConfigAdapter(

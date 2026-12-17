@@ -41,7 +41,7 @@ Functions and only the resulting flags will be available when rendering
 the page.
 
 ```tsx title="proxy.ts#next"
-import { precompute } from 'flags/next';
+import { precompute } from 'flags';
 import { type NextRequest, NextResponse } from 'next/server';
 import { marketingFlags } from './flags';
 import { getOrGenerateVisitorId } from './get-or-generate-visitor-id';
@@ -82,7 +82,7 @@ multiple times.
 
 ```ts title="get-or-generate-visitor-id.ts#next"
 import { nanoid } from 'nanoid';
-import { dedupe } from 'flags/next';
+import { dedupe } from 'flags';
 import type { ReadonlyHeaders, ReadonlyRequestCookies } from 'flags';
 import type { NextRequest } from 'next/server';
 
@@ -118,7 +118,7 @@ present initially.
 
 ```tsx title="flags.tsx#next"
 import type { Identify } from 'flags';
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 
 // identify who is requesting the page
 const identify: Identify<Entities> = dedupe(async ({ cookies, headers }) => {

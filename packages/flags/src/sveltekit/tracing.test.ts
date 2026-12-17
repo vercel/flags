@@ -2,9 +2,14 @@ import crypto from 'node:crypto';
 import type { TracerProvider } from '@opentelemetry/api';
 import { error, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { encryptOverrides, setLoggerProvider } from '..';
+import {
+  createHandle,
+  encryptOverrides,
+  flag,
+  precompute,
+  setLoggerProvider,
+} from '..';
 import { setTracerProvider } from '../lib/tracing';
-import { createHandle, flag, precompute } from '.';
 
 vi.mock('$env/dynamic/private', () => ({ FLAGS_SECRET: 'secret' }));
 

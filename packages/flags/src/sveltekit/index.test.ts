@@ -1,9 +1,15 @@
 import crypto from 'node:crypto';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { encryptOverrides } from '..';
+import {
+  createHandle,
+  dedupe,
+  encryptOverrides,
+  evaluate,
+  flag,
+  getProviderData,
+} from '..';
 import { resetFlagOverridesKeys } from '../lib/flag-overrides-platform';
-import { createHandle, flag, getProviderData } from '.';
 
 vi.mock('$env/dynamic/private', () => ({ FLAGS_SECRET: 'secret' }));
 
@@ -110,4 +116,30 @@ describe('overrides', () => {
       expect(fetch).not.toHaveBeenCalled();
     });
   });
+});
+
+it('shares the handle request with evaluate, nested flags, and dedupe', async () => {
+  const read = vi.fn(() => 'alice');
+  const once = dedupe(read);
+  const name = flag<string>({ key: 'name', decide: () => once() });
+  const greeting = flag<string>({
+    key: 'greeting',
+    decide: async () => `Hello ${await name()}`,
+  });
+  const handle = createHandle({});
+  for (const path of ['/one', '/two']) {
+    const request = new Request(new URL(path, 'https://example.com'));
+    await handle({
+      event: { request, params: {} } as Parameters<typeof handle>[0]['event'],
+      resolve: async () => {
+        expect(await once()).toBe('alice');
+        expect(await evaluate({ name, greeting })).toEqual({
+          name: 'alice',
+          greeting: 'Hello alice',
+        });
+        return new Response();
+      },
+    });
+  }
+  expect(read).toHaveBeenCalledTimes(2);
 });

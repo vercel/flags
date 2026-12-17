@@ -1,4 +1,4 @@
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 import { cookies, headers } from 'next/headers';
 import Image from 'next/image';
 import { Suspense } from 'react';

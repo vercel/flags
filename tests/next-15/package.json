@@ -10,6 +10,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@flags-sdk/next": "workspace:*",
     "flags": "workspace:*",
     "next": "15.5.29",
     "react": "19.0.0-rc-02c0e824-20241028",

@@ -21,7 +21,7 @@ or as a regular user.
 The example above works by first defining a feature flag.
 
 ```ts title="src/lib/flags.ts"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const showNewDashboard = flag<boolean>({
   key: 'showNewDashboard',

@@ -1,5 +1,5 @@
 import type { ReadonlyHeaders, ReadonlyRequestCookies } from 'flags';
-import { dedupe } from 'flags/next';
+import { dedupe } from 'flags';
 import { nanoid } from 'nanoid';
 import type { NextRequest } from 'next/server';
 

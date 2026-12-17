@@ -1,7 +1,7 @@
 import { firstMarketingABTest, secondMarketingABTest } from '$lib/flags';
 import { marketingFlags } from '$lib/precomputed-flags';
 import type { PageServerLoad } from './$types';
-// import { generatePermutations } from 'flags/sveltekit';
+// import { generatePermutations } from 'flags';
 
 // Use Vercel ISR:
 export const config = {

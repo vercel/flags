@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flag } from '.';
+import { flag } from '..';
 import {
   FlagInCacheError,
   isCacheScopeError,

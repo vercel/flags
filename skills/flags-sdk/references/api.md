@@ -4,8 +4,8 @@
 
 - [flags (core)](#flags-core)
 - [flags/react](#flagsreact)
-- [flags/next](#flagsnext)
-- [flags/sveltekit](#flagssveltekit)
+- [Next.js](#nextjs)
+- [SvelteKit](#sveltekit)
 
 ---
 
@@ -137,7 +137,7 @@ import { FlagDefinitions } from 'flags/react';
 
 ---
 
-## flags/next
+## Next.js
 
 ### `flag`
 
@@ -189,7 +189,7 @@ Evaluate multiple flags in a single call. Prefer this over `Promise.all([flagA()
 | `request` (Optional)| `IncomingMessage \| Request`        | Required outside App Router (Pages Router or routing middleware)     |
 
 ```ts
-import { evaluate } from 'flags/next';
+import { evaluate } from 'flags';
 
 const [a, b] = await evaluate([flagA, flagB]); // positional
 const { a, b } = await evaluate({ a: flagA, b: flagB }); // keyed
@@ -241,7 +241,7 @@ Not available in Pages Router.
 
 ---
 
-## flags/sveltekit
+## SvelteKit
 
 ### `flag`
 

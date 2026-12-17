@@ -6,7 +6,7 @@ description: >
   Connections, wiring a provider adapter (`@flags-sdk/vercel`, Statsig, LaunchDarkly, PostHog, GrowthBook, Global Config,
   OpenFeature, Split, Flagsmith, Reflag, Optimizely, or custom), using `identify`, `dedupe`, or
   `evaluate`, keeping pages static with precompute, setting up Flags Explorer and the Vercel
-  Toolbar, or encrypting flag values. Triggers: `flags/next`, `flags/sveltekit`, `flags/react`,
+  Toolbar, or encrypting flag values. Triggers: `flags`, `flags/react`,
   `@flags-sdk/*`, `vercelAdapter`, precompute. For planning a flag, for Vercel Flags rollouts,
   experiments, and the `vercel flags` CLI, or for other frameworks, use the `vercel-flags` skill.
 ---
@@ -29,7 +29,7 @@ When the user asks to install, configure, or set up the SDK, follow [Set up the 
 Each flag is declared as a function. No string keys at call sites:
 
 ```ts
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const exampleFlag = flag({
   key: 'example-flag',
@@ -48,7 +48,7 @@ Flags evaluate server-side to avoid layout shift, keep pages static, and maintai
 Adapters replace `decide` and `origin` on a flag declaration, connecting your flags to a provider. Vercel Flags (`@flags-sdk/vercel`) is the first-party adapter. Third-party adapters are available for Statsig, LaunchDarkly, PostHog, and others.
 
 ```ts
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
 export const exampleFlag = flag({
@@ -68,7 +68,7 @@ One-time project setup. Run this when the Flags SDK is not installed yet, or whe
 Check the project state to adapt commands and decide which steps you can skip:
 
 - Which lockfile is present (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lockb`)? → Adapt all package manager commands accordingly (`pnpm add`, `npm install`, `yarn add`, `bun add`).
-- Is `flags` in `package.json`? → Skip install (step 1)
+- Are `flags` and the framework plugin installed and configured? → Skip install (step 1)
 - Is the project linked? → Skip `vercel link` in step 2
 - Are local Development credentials already pulled (step 3)? Never read `.env.local` contents into context; run `vercel env pull` during initial SDK setup or if `.env.local` is missing (see [Pull environment variables](#pull-environment-variables))
 - Is `@vercel/toolbar` in `package.json`? → Skip toolbar setup (step 4)
@@ -79,8 +79,9 @@ Check the project state to adapt commands and decide which steps you can skip:
 
 1. **Install packages** (if not already in `package.json`):
    ```bash
-   pnpm i flags @flags-sdk/vercel
+   pnpm i flags @flags-sdk/next @flags-sdk/vercel
    ```
+   Wrap the Next.js configuration with `withFlags` from `@flags-sdk/next/plugin`. For SvelteKit, use the [SvelteKit setup](references/sveltekit.md) instead.
 
 2. **Link the project to Vercel** (required for `vercel env pull` and local OIDC token refresh):
    > **Prerequisite**: The Vercel CLI must be installed and authenticated. If it is not installed, run `pnpm i -g vercel`. For authentication or linking issues, follow the `vercel-cli` skill if it's already available. If it isn't, suggest the user install it with `npx skills add vercel/vercel@vercel-cli` (don't auto-install it) and rely on `vercel <command> --help` in the meantime.
@@ -128,7 +129,7 @@ When a user asks you to create or add a feature flag that does not exist on Verc
 
 4. **Declare the flag in code**: Add it to `flags.ts` (or create the file if it doesn't exist) using `vercelAdapter`:
    ```ts
-   import { flag } from 'flags/next';
+   import { flag } from 'flags';
    import { vercelAdapter } from '@flags-sdk/vercel';
 
    export const myFlag = flag({
@@ -186,7 +187,7 @@ When using Vercel Flags, declare flags with `vercelAdapter` as shown in [Create 
 ### Basic flag
 
 ```ts
-import { flag } from 'flags/next'; // or 'flags/sveltekit'
+import { flag } from 'flags';
 
 export const showBanner = flag<boolean>({
   key: 'show-banner',
@@ -205,7 +206,7 @@ export const showBanner = flag<boolean>({
 Use `identify` to establish who the request is for. The returned entities are passed to `decide`:
 
 ```ts
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 import type { ReadonlyRequestCookies } from 'flags';
 
 interface Entities {
@@ -236,7 +237,7 @@ With `vercelAdapter`, the entity and attribute names in the returned object (`us
 Adapters connect flags to third-party providers. Each adapter replaces `decide` and `origin`:
 
 ```ts
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { statsigAdapter } from '@flags-sdk/statsig';
 
 export const myGate = flag({
@@ -266,7 +267,7 @@ See [references/providers.md](references/providers.md) for all supported adapter
 Wrap shared functions (especially `identify`) in `dedupe` to run them once per request:
 
 ```ts
-import { dedupe } from 'flags/next';
+import { dedupe } from 'flags';
 
 const identify = dedupe(({ cookies }) => {
   return { user: { id: cookies.get('uid')?.value } };
@@ -277,10 +278,10 @@ Note: `dedupe` is not available in Pages Router.
 
 ## Bulk evaluation
 
-To evaluate **multiple** flags at once, call `evaluate()` (from `flags/next`) instead of awaiting flags one at a time or using `Promise.all()`. To evaluate a **single** flag, just call it: `await myFlag()`.
+To evaluate **multiple** flags at once, call `evaluate()` (from `flags`) instead of awaiting flags one at a time or using `Promise.all()`. To evaluate a **single** flag, just call it: `await myFlag()`.
 
 ```ts
-import { evaluate } from 'flags/next';
+import { evaluate } from 'flags';
 import { flagA, flagB } from '../flags';
 
 // avoid: each await blocks the next, so the flags resolve sequentially
@@ -315,7 +316,7 @@ Adapters can opt into batching by implementing the optional `bulkDecide` hook. T
 
 ```ts
 // app/.well-known/vercel/flags/route.ts
-import { createFlagsDiscoveryEndpoint } from 'flags/next';
+import { createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData } from '@flags-sdk/vercel';
 import * as flags from '../../../../flags'; // adjust if flags live under lib/ or src/
 
@@ -332,7 +333,7 @@ When using a third-party provider alongside Vercel Flags, combine their data wit
 
 ```ts
 // src/hooks.server.ts
-import { createHandle } from 'flags/sveltekit';
+import { createHandle } from 'flags';
 import * as flags from '$lib/flags';
 
 export const handle = createHandle({ flags });
@@ -406,4 +407,4 @@ Detailed framework and provider guides are in separate files to keep context lea
 - **[references/nextjs.md](references/nextjs.md)**: Next.js quickstart, toolbar, App Router, Pages Router, middleware/proxy, precompute, dedupe, dashboard pages, marketing pages, suspense fallbacks
 - **[references/sveltekit.md](references/sveltekit.md)**: SvelteKit quickstart, toolbar, hooks setup, precompute with reroute + middleware, dashboard pages, marketing pages
 - **[references/providers.md](references/providers.md)**: All provider adapters — Vercel, Global Config, Statsig, LaunchDarkly, PostHog, GrowthBook, Flagsmith, Reflag, Split, Optimizely, OpenFeature, and custom adapters
-- **[references/api.md](references/api.md)**: Full API reference for `flags`, `flags/react`, `flags/next`, and `flags/sveltekit`
+- **[references/api.md](references/api.md)**: Full API reference for `flags` and `flags/react`

@@ -8,9 +8,9 @@ import {
   SignJWT,
 } from 'jose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHandle, decryptOverrides, encryptFlagValues, flag } from '..';
 import { resetFlagOverridesKeys } from '../lib/flag-overrides-platform';
 import { VERCEL_FLAGS_DISCOVERY_ISSUER } from '../lib/flags-discovery-platform';
-import { createHandle, decryptOverrides, encryptFlagValues, flag } from '.';
 
 vi.hoisted(() => {
   delete process.env.FLAGS_SECRET;
@@ -117,7 +117,7 @@ describe('SvelteKit with variables which are only in $env', () => {
   it('serves the flags discovery endpoint for a token which Vercel signs after vercel env pull', async () => {
     // Without a handle which loaded `$env` before
     vi.resetModules();
-    const { createFlagsDiscoveryEndpoint } = await import('.');
+    const { createFlagsDiscoveryEndpoint } = await import('..');
     const { privateKey, publicKey } = await generateKeyPair('ES256');
     const jwk = { ...(await exportJWK(publicKey)), kid: 'k', alg: 'ES256' };
     vi.stubGlobal(
@@ -161,7 +161,7 @@ describe('SvelteKit precompute with variables which are only in $env', () => {
     }));
     vi.doMock('$env/dynamic/private', () => ({ env: dynamicEnv }));
     vi.resetModules();
-    const { flag, precompute } = await import('.');
+    const { flag, precompute } = await import('..');
     return precompute(
       [flag<boolean>({ key: 'a', decide: () => true })],
       new Request('https://shop.example/'),

@@ -1,5 +1,5 @@
 import type { ReadonlyHeaders, ReadonlyRequestCookies } from 'flags';
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 import { getOrGenerateVisitorId } from './get-or-generate-visitor-id';
 
 interface Entities {

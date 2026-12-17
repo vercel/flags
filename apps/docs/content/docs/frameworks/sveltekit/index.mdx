@@ -5,14 +5,14 @@ description: Using the Flags SDK in SvelteKit
 
 [SvelteKit](https://svelte.dev/docs/kit/introduction) is a framework for building web applications with [Svelte](https://svelte.dev/). The Flags SDK supports SvelteKit out of the box.
 
-<CopyPrompt text="Add Flags SDK to my existing SvelteKit app. Run `vercel env pull`, install and wire the Vercel Toolbar for local development, create a typed flag in `src/lib/flags.ts` using `flags/sveltekit`, add the server hook with `createHandle`, use the flag from server and client code where appropriate, and run the relevant type checks or build when finished.">
-  Add Flags SDK to my existing SvelteKit app. Run `vercel env pull`, install and wire the Vercel Toolbar for local development, create a typed flag in `src/lib/flags.ts` using `flags/sveltekit`, add the server hook with `createHandle`, use the flag from server and client code where appropriate, and run the relevant type checks or build when finished.
+<CopyPrompt text="Add Flags SDK to my existing SvelteKit app. Install `flags` and `@flags-sdk/sveltekit`, configure the Vite plugin, run `vercel env pull`, install and wire the Vercel Toolbar for local development, create a typed flag in `src/lib/flags.ts` using `flags`, add the server hook with `createHandle`, use the flag from server and client code where appropriate, and run the relevant type checks or build when finished.">
+  Add Flags SDK to my existing SvelteKit app. Install `flags` and `@flags-sdk/sveltekit`, configure the Vite plugin, run `vercel env pull`, install and wire the Vercel Toolbar for local development, create a typed flag in `src/lib/flags.ts` using `flags`, add the server hook with `createHandle`, use the flag from server and client code where appropriate, and run the relevant type checks or build when finished.
 </CopyPrompt>
 
 A minimal feature flag declaration for SvelteKit looks like this:
 
 ```ts title="src/lib/flags.ts"
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const exampleFlag = flag<boolean>({
   key: 'example-flag',
@@ -119,8 +119,10 @@ npm i -g vercel@latest
 1. Install the `flags` package:
 
    ```sh
-   npm i flags
+   npm i flags @flags-sdk/sveltekit
    ```
+
+   Keep the toolbar plugin. Add `flags()` from `@flags-sdk/sveltekit/vite` to the plugins in `vite.config.ts`.
 
    If you use an AI coding assistant, we recommend installing the Flags SDK agent skill:
 
@@ -128,10 +130,10 @@ npm i -g vercel@latest
    npx skills add vercel/flags --skill flags-sdk
    ```
 
-2. Create your first feature flag by importing the `flag` method from `flags/sveltekit`:
+2. Create your first feature flag by importing the `flag` method from `flags`:
 
    ```ts title="src/lib/flags.ts"
-   import { flag } from 'flags/sveltekit';
+   import { flag } from 'flags';
 
    export const showDashboard = flag<boolean>({
      key: 'showDashboard',
@@ -148,7 +150,7 @@ npm i -g vercel@latest
 3. Next set up the server hook. This is a one-time setup step which makes the toolbar aware of your application's feature flags:
 
    ```ts title="src/hooks.server.ts"
-   import { createHandle } from 'flags/sveltekit';
+   import { createHandle } from 'flags';
    import * as flags from '$lib/flags';
 
    export const handle = createHandle({ flags });
@@ -218,7 +220,7 @@ This hook intercepts all requests and responds with the application's feature fl
 
 ### Overrides
 
-When you set an override using Vercel Toolbar it will automatically be respected by the feature flags defined through `flags/sveltekit`.
+When you set an override using Vercel Toolbar it will automatically be respected by the feature flags defined through `flags`.
 
 ### Resolved flag values
 

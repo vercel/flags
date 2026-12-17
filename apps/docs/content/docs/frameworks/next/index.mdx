@@ -11,8 +11,8 @@ Add feature flags and A/B tests to your application with the Flags SDK, a free, 
 
 - Compatible with App Router, Pages Router, and Middleware.
 
-<CopyPrompt text="Add Flags SDK with Vercel Flags to my existing Next.js app. Install `flags` and `@flags-sdk/vercel`, link the project with `vercel link`, create a boolean flag with `vercel flags create example-flag --kind boolean`, run `vercel env pull` so `.env.local` has the Vercel OIDC token, create a `flags.ts` file that declares the flag with `vercelAdapter` from `@flags-sdk/vercel`, use the flag in an App Router page or Pages Router page based on my app structure, add the Flags Explorer discovery endpoint at `app/.well-known/vercel/flags/route.ts` with `getProviderData` from `@flags-sdk/vercel`, and run the relevant type checks or build when finished.">
-  Add Flags SDK with Vercel Flags to my existing Next.js app. Install `flags` and `@flags-sdk/vercel`, link the project with `vercel link`, create a boolean flag with `vercel flags create example-flag --kind boolean`, run `vercel env pull` so `.env.local` has the Vercel OIDC token, create a `flags.ts` file that declares the flag with `vercelAdapter` from `@flags-sdk/vercel`, use the flag in an App Router page or Pages Router page based on my app structure, add the Flags Explorer discovery endpoint at `app/.well-known/vercel/flags/route.ts` with `getProviderData` from `@flags-sdk/vercel`, and run the relevant type checks or build when finished.
+<CopyPrompt text="Add Flags SDK with Vercel Flags to my existing Next.js app. Install `flags`, `@flags-sdk/next`, and `@flags-sdk/vercel`, wrap the Next.js config with `withFlags` from `@flags-sdk/next/plugin`, link the project with `vercel link`, create a boolean flag with `vercel flags create example-flag --kind boolean`, run `vercel env pull` so `.env.local` has the Vercel OIDC token, create a `flags.ts` file that declares the flag with `vercelAdapter` from `@flags-sdk/vercel`, use the flag in an App Router page or Pages Router page based on my app structure, add the Flags Explorer discovery endpoint at `app/.well-known/vercel/flags/route.ts` with `getProviderData` from `@flags-sdk/vercel`, and run the relevant type checks or build when finished.">
+  Add Flags SDK with Vercel Flags to my existing Next.js app. Install `flags`, `@flags-sdk/next`, and `@flags-sdk/vercel`, wrap the Next.js config with `withFlags` from `@flags-sdk/next/plugin`, link the project with `vercel link`, create a boolean flag with `vercel flags create example-flag --kind boolean`, run `vercel env pull` so `.env.local` has the Vercel OIDC token, create a `flags.ts` file that declares the flag with `vercelAdapter` from `@flags-sdk/vercel`, use the flag in an App Router page or Pages Router page based on my app structure, add the Flags Explorer discovery endpoint at `app/.well-known/vercel/flags/route.ts` with `getProviderData` from `@flags-sdk/vercel`, and run the relevant type checks or build when finished.
 </CopyPrompt>
 
 ## Installation
@@ -20,7 +20,15 @@ Add feature flags and A/B tests to your application with the Flags SDK, a free, 
 Install the Flags SDK and the Vercel Flags adapter using your preferred package manager:
 
 ```sh title="Terminal"
-npm install flags @flags-sdk/vercel
+npm install flags @flags-sdk/next @flags-sdk/vercel
+```
+
+Wrap the configuration in `next.config.ts` with `withFlags`.
+
+```ts
+import { withFlags } from '@flags-sdk/next/plugin';
+
+export default withFlags({});
 ```
 
 If you use an AI coding assistant, install the agent skills: `flags-sdk` for the code, and `vercel-flags` for planning flags, the `vercel flags` CLI, rollouts, and experiments:
@@ -46,7 +54,7 @@ Vercel Flags authenticates with the Vercel OpenID Connect (OIDC) token of your p
 Create a `flags.ts` file in your project and declare a feature flag there:
 
 ```tsx title="flags.ts#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { vercelAdapter } from '@flags-sdk/vercel';
 
 export const exampleFlag = flag<boolean>({
@@ -60,7 +68,7 @@ This produces an `exampleFlag` function. The `vercelAdapter` evaluates the flag 
 To use the Flags SDK without a provider, replace `adapter` with a `decide` function that returns the value:
 
 ```tsx title="flags.ts#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const exampleFlag = flag({
   key: 'example-flag',
@@ -117,7 +125,7 @@ This is useful when working with feature flags, as you can try out different sta
 To show your flags in Flags Explorer, create a flags discovery endpoint:
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { createFlagsDiscoveryEndpoint } from 'flags/next';
+import { createFlagsDiscoveryEndpoint } from 'flags';
 import { getProviderData } from '@flags-sdk/vercel';
 import * as flags from '../../../../flags';
 
@@ -126,10 +134,10 @@ export const GET = createFlagsDiscoveryEndpoint(async () => {
 });
 ```
 
-If you use `decide` instead of the Vercel adapter, use `getProviderData` from `flags/next`. It lists every flag declared in `flags.ts`:
+If you use `decide` instead of the Vercel adapter, use `getProviderData` from `flags`. It lists every flag declared in `flags.ts`:
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { createFlagsDiscoveryEndpoint, getProviderData } from 'flags/next';
+import { createFlagsDiscoveryEndpoint, getProviderData } from 'flags';
 import * as flags from '../../../../flags';
 
 export const GET = createFlagsDiscoveryEndpoint(async () => {

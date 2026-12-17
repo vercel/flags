@@ -3,7 +3,7 @@ title: Bulk Evaluation
 description: Evaluate multiple feature flags at once with evaluate().
 ---
 
-`evaluate` (from `flags/next`) resolves multiple feature flags in a single call.
+`evaluate` (from `flags`) resolves multiple feature flags in a single call.
 Use it instead of awaiting flags one at a time or resolving them with
 `Promise.all`, both of which add avoidable latency or overhead. To evaluate a
 **single** flag, keep calling it directly with `await myFlag()`.
@@ -47,7 +47,7 @@ group through one call, so it shares work across evaluations and reduces the
 number of parallel promises the runtime has to manage.
 
 ```ts title="example.ts"
-import { evaluate } from "flags/next";
+import { evaluate } from "flags";
 import { flagA, flagB } from "./flags";
 
 // prefer: shares work across the batch

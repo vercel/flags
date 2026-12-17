@@ -7,11 +7,10 @@ function contextFor(request: Request) {
     secret: undefined,
     params: {},
     usedFlags: {},
-    identifiers: new Map(),
   };
 }
 
-describe('the binding of flags/sveltekit', () => {
+describe('the SvelteKit binding', () => {
   it('gives the request of the scope of createHandle', async () => {
     const request = new Request('https://shop.example', {
       headers: { cookie: 'user=alice', 'x-test': '1' },

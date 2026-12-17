@@ -1,5 +1,5 @@
 ---
-title: 'flags/next'
+title: 'Next.js'
 description: APIs for working with feature flags in Next.js.
 ---
 
@@ -23,7 +23,7 @@ A feature flag declared this way will automatically respect overrides set by the
 The `key`, `description`, `origin`, and `options` appear in the Flags Explorer.
 
 ```ts title="flags.ts#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const showSummerSale = flag<boolean>({
   key: 'summer-sale',
@@ -56,7 +56,7 @@ This function automatically calls `verifyAccess` to ensure the request has a val
 | `options.secret`    | `secret`   | The secret used to ensure valid authorization. Defaults to `process.env.FLAGS_SECRET`. Optional on Vercel. |
 
 ```tsx title="app/.well-known/vercel/flags/route.ts#next"
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import * as flags from '../../../../flags'; // your app's flags
 
 export const GET = createFlagsDiscoveryEndpoint(async () => {
@@ -78,7 +78,7 @@ This function is for App Router only and can not be used in Pages Router. If you
 Use `getProviderData` to surface the feature flags defined in code to the Flags Explorer using the Flags Explorer API endpoint.
 
 ```ts title="app/.well-known/vercel/flags/route.ts#next"
-import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags/next';
+import { getProviderData, createFlagsDiscoveryEndpoint } from 'flags';
 import * as flags from '../../../../flags';
 
 export const GET = createFlagsDiscoveryEndpoint(async (request) => {
@@ -118,7 +118,7 @@ This is the recommended way to evaluate multiple feature flags at once. Prefer i
 | `request` (Optional) | `IncomingMessage` \| `NextRequest` \| `Request` | Required outside App Router — pass it in Pages Router or routing middleware.             |
 
 ```ts
-import { evaluate } from 'flags/next';
+import { evaluate } from 'flags';
 import { flagA, flagB } from './flags';
 
 // Array form — positional results
@@ -139,7 +139,7 @@ const { a, b } = await evaluate({ a: flagA, b: flagB });
 | `secret` (Optional) | `string`     | The secret used to sign the returned representation. |
 
 ```js
-import { evaluate, serialize } from 'flags/next';
+import { evaluate, serialize } from 'flags';
 
 const values = await evaluate(precomputeFlags);
 const code = await serialize(precomputeFlags, values);
@@ -165,7 +165,7 @@ The underlying algorithm has special values for boolean values and `null`. If yo
 import {
   getPrecomputed as getPrecomputed,
   precompute as precompute,
-} from 'flags/next';
+} from 'flags';
 
 const precomputeFlags = [
   showSummerBannerFlag,
@@ -187,7 +187,7 @@ const [showSummerBanner, showFreeDeliveryBanner] = await getPrecomputed(
 It is recommended to call the feature flag directly, for example:
 
 ```ts title="flags.ts#next"
-import { flag, precompute } from 'flags/next';
+import { flag, precompute } from 'flags';
 
 const showSummerSale = flag<boolean>({
   key: 'summer-sale',
@@ -227,7 +227,7 @@ const sale = await showSummerSale(code, precomputeFlags);
 Example usage in `generateStaticParams`:
 
 ```ts title="app/[code]/page.tsx#next"
-import { generatePermutations as generatePermutations } from 'flags/next';
+import { generatePermutations as generatePermutations } from 'flags';
 
 export async function generateStaticParams() {
   const codes = await generatePermutations(precomputeFlags);
@@ -248,7 +248,7 @@ Any function wrapped in `dedupe` will only ever run once for the same request wi
 This is particularly useful with the [`identify`](/frameworks/next/evaluation-context#deduplication) function to ensure user identification only happens once per request, even when the same `identify` function is passed to multiple feature flags.
 
 ```tsx title="flags.ts#next"
-import { dedupe, flag } from 'flags/next';
+import { dedupe, flag } from 'flags';
 
 const identify = dedupe(({ cookies }) => {
   const userId = cookies.get('user-id')?.value;

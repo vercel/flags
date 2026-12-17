@@ -1,4 +1,4 @@
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const hasAuthCookieFlag = flag<boolean>({
   key: 'has-auth-cookie',

@@ -5,7 +5,7 @@ import {
   generatePermutations,
   getPrecomputed,
   serialize,
-} from './index';
+} from '..';
 
 const flagA = flag<boolean>({ key: 'a', decide: () => false });
 const group = [flagA];

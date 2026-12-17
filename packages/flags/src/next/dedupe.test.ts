@@ -1,5 +1,5 @@
 import { describe, expect, it, type Mock, vi, vitest } from 'vitest';
-import { clearDedupeCacheForCurrentRequest, dedupe } from './dedupe';
+import { clearDedupeCacheForCurrentRequest, dedupe } from '..';
 
 const mocks = vi.hoisted(() => {
   return {

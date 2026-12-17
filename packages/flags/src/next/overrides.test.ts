@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flag } from '..';
 import { encryptOverrides } from '../lib/crypto';
-import { flag } from '.';
-import { getOverrides } from './overrides';
+import { getOverrides } from '../runtime/overrides';
 
 const secret = 'yuhyxaVI0Zue85SguKlMIUQojvJyBPzm95fFYvOa4Rc';
 const otherSecret = 'oJ2lj1J5UMmvBuiNYzBg4gFkB6ouIWXJSaAI3MC5QhE';

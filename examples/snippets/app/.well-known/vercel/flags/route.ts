@@ -1,5 +1,4 @@
-import { type ApiData, verifyAccess } from 'flags';
-import { getProviderData } from 'flags/next';
+import { type ApiData, getProviderData, verifyAccess } from 'flags';
 import { type NextRequest, NextResponse } from 'next/server';
 import * as topLevelFlags from '../../../../flags';
 import * as adapterFlags from '../../../concepts/adapters/flags';

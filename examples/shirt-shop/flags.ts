@@ -1,4 +1,4 @@
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 import { xxHash32 } from 'js-xxhash';
 import { type EvaluationContext, identify } from './lib/identify';
 

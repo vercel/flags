@@ -1,4 +1,4 @@
-import { generatePermutations } from 'flags/next';
+import { generatePermutations } from 'flags';
 import type {
   GetStaticPaths,
   GetStaticProps,

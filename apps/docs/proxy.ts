@@ -1,5 +1,5 @@
 import { createProxy } from "@vercel/geistdocs/proxy";
-import { precompute } from "flags/next";
+import { precompute } from "flags";
 import { NextResponse } from "next/server";
 import { rootFlags } from "@/flags";
 import { config as geistdocsConfig } from "@/lib/geistdocs/config";

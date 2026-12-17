@@ -17,19 +17,23 @@ export interface FrameworkRequest {
 }
 
 /**
- * How a framework gives the SDK the current request. The framework entries
- * (`flags/next`, `flags/sveltekit`) each have one, e.g. `next/binding.ts`
- * with `headers()` and `cookies()` of `next/headers`.
- *
- * The SDK reads the request only through a binding. This is the seam where a
- * framework, or later a bundler alias of a build plugin, can supply the
- * request instead of the entry.
+ * How a framework gives the SDK the current request. The build plugin
+ * selects the implementation through the `flags/framework` alias.
  *
  * @internal
  */
 export interface FrameworkBinding {
   /** The name of the framework, e.g. `next`. */
   readonly name: string;
+  beforeSyncIO?(): Promise<void>;
+  getPrecomputeSecret?(secret?: string): Promise<string>;
+  unauthorized?(): never;
+  getSecret?(secret?: string): Promise<string | undefined>;
+  recordValue?(headers: ReadonlyHeaders, key: string, value: unknown): void;
+  /** Preserve request-scoped identifiers and error propagation in SvelteKit. */
+  readonly cacheIdentifiers?: boolean;
+  /** Return the provider result unchanged, including rejections and undefined. */
+  readonly preserveDecision?: boolean;
   /**
    * The headers of the current request. Throws outside of a request, with
    * the error of the framework.

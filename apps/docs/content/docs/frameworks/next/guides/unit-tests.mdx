@@ -21,7 +21,7 @@ These tests do not require `FLAGS_SECRET` because the mock replaces flag evaluat
 Declare a boolean flag in a separate file:
 
 ```ts title="src/lib/flags.ts#next"
-import { flag } from 'flags/next';
+import { flag } from 'flags';
 
 export const showNewDashboard = flag<boolean>({
   key: 'show-new-dashboard',

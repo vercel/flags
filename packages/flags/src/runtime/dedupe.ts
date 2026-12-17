@@ -1,4 +1,4 @@
-import { framework } from './binding';
+import { currentHeaders } from './evaluate';
 
 enum Status {
   UNTERMINATED = 0,
@@ -46,11 +46,8 @@ const cacheRegistry = new WeakMap<Function, RequestStore<unknown>>();
  * React.cache should not be used in middleware as it would bring all of react
  * into middleware, thus leading to an unnecessarily large middleware bundle.
  *
- * This function is a polyfill that will eventually land in Next.js itself,
- * at which point it will be removed from `flags/next`.
- *
- * This function will turn any sync function async, since we rely on the
- * headers() API to dedupe, which is async.
+ * The cache uses the headers of the explicit request or the current
+ * framework request. A call always returns a promise.
  */
 export function dedupe<A extends Array<unknown>, T>(
   fn: (...args: A) => T | Promise<T>,
@@ -58,9 +55,7 @@ export function dedupe<A extends Array<unknown>, T>(
   const requestStore: RequestStore<T> = new WeakMap<Headers, CacheNode<T>>();
 
   const dedupedFn = async function (this: unknown, ...args: A): Promise<T> {
-    // The headers of the request identify it. The framework gives them, by
-    // default headers() of next/headers.
-    const h = (await framework().getHeaders()) as unknown as Headers;
+    const h = (await currentHeaders()) as unknown as Headers;
     let cacheNode = requestStore.get(h);
     if (!cacheNode) {
       cacheNode = createCacheNode<T>();
@@ -141,6 +136,6 @@ export async function clearDedupeCacheForCurrentRequest(
   if (!requestStore) {
     throw new Error('dedupe: cache not found');
   }
-  const h = (await framework().getHeaders()) as unknown as Headers;
+  const h = (await currentHeaders()) as unknown as Headers;
   return requestStore.delete(h);
 }

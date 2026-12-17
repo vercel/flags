@@ -15,14 +15,24 @@
 ### Installation
 
 ```sh
-pnpm i flags @vercel/toolbar
+pnpm i flags @flags-sdk/sveltekit @vercel/toolbar
+```
+
+Add `flags()` to the plugins in `vite.config.ts`.
+
+```ts
+import { flags } from '@flags-sdk/sveltekit/vite';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({ plugins: [sveltekit(), flags()] });
 ```
 
 ### Create a flag
 
 ```ts
 // src/lib/flags.ts
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const showDashboard = flag<boolean>({
   key: 'showDashboard',
@@ -41,7 +51,7 @@ One-time setup that makes the toolbar aware of your flags:
 
 ```ts
 // src/hooks.server.ts
-import { createHandle } from 'flags/sveltekit';
+import { createHandle } from 'flags';
 import * as flags from '$lib/flags';
 
 export const handle = createHandle({ flags });
@@ -99,10 +109,11 @@ export const load = async () => {
 // vite.config.ts
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+import { flags } from '@flags-sdk/sveltekit/vite';
 import { vercelToolbar } from '@vercel/toolbar/plugins/vite';
 
 export default defineConfig({
-  plugins: [sveltekit(), vercelToolbar()],
+  plugins: [sveltekit(), flags(), vercelToolbar()],
 });
 ```
 
@@ -128,7 +139,7 @@ export default defineConfig({
 ## Flag Declaration
 
 ```ts
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const showSummerSale = flag<boolean>({
   key: 'summer-sale',
@@ -147,7 +158,7 @@ export const showSummerSale = flag<boolean>({
 Use `identify` to segment users. Headers and cookies are normalized:
 
 ```ts
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 interface Entities {
   user?: { id: string };
@@ -171,7 +182,7 @@ Extract `identify` as a named function and reuse across flags. Calls are deduped
 
 ```ts
 import type { ReadonlyHeaders, ReadonlyRequestCookies } from 'flags';
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 interface Entities {
   visitorId?: string;
@@ -214,7 +225,7 @@ export const flag2 = flag<boolean, Entities>({
 
 ```ts
 // src/lib/flags.ts
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const firstPricingABTest = flag({
   key: 'firstPricingABTest',
@@ -229,7 +240,7 @@ export const secondPricingABTest = flag({
 
 ```ts
 // src/lib/precomputed-flags.ts
-import { precompute } from 'flags/sveltekit';
+import { precompute } from 'flags';
 import { firstPricingABTest, secondPricingABTest } from './flags';
 
 export const pricingFlags = [firstPricingABTest, secondPricingABTest];
@@ -329,7 +340,7 @@ export const config = {
 ### Enable prerendering
 
 ```ts
-import { generatePermutations } from 'flags/sveltekit';
+import { generatePermutations } from 'flags';
 import { pricingFlags } from '$lib/precomputed-flags';
 
 export const prerender = true;
@@ -343,7 +354,7 @@ export async function entries() {
 
 ```ts
 // src/lib/flags.ts
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 export const showNewDashboard = flag<boolean>({
   key: 'showNewDashboard',
@@ -398,7 +409,7 @@ export default async function middleware(request: Request) {
 
 ```ts
 // src/lib/flags.ts
-import { flag } from 'flags/sveltekit';
+import { flag } from 'flags';
 
 interface Entities {
   visitorId?: string;

@@ -33,11 +33,11 @@ vi.mock('../lib/flag-overrides-platform', () => ({
   verifyFlagOverridesFromPlatform: mocks.verify,
 }));
 
-/** `flags/next` with a new module state, as in a new process. */
+/** `flags` with a new module state, as in a new process. */
 async function loadFlag(cache: Record<string, unknown>) {
   vi.resetModules();
   vi.doMock('next/cache', () => cache);
-  const { flag } = await import('.');
+  const { flag } = await import('..');
   return flag<boolean>({ key: 'io-flag', decide: () => false });
 }
 

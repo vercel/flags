@@ -21,6 +21,7 @@
     "@vercel/global-config": "^1.5.1",
     "@vercel/toolbar": "0.2.7",
     "clsx": "^2.1.1",
+    "@flags-sdk/next": "workspace:*",
     "flags": "workspace:*",
     "js-xxhash": "4.0.0",
     "motion": "^12.23.25",

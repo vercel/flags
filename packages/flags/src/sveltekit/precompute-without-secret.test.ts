@@ -1,6 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createHandle, flag, generatePermutations, precompute } from '.';
+import { createHandle, flag, generatePermutations, precompute } from '..';
 
 vi.hoisted(() => {
   delete process.env.FLAGS_SECRET;
