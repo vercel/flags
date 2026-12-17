@@ -82,7 +82,7 @@ describe('VercelProvider', () => {
     });
   });
 
-  it('includes the assignment reason only on request', async () => {
+  it('includes the experiment assignment reason with and without provider options', async () => {
     const evaluate = vi.fn(async () => ({
       value: 'control',
       reason: StandardResolutionReasons.STATIC,
@@ -95,7 +95,6 @@ describe('VercelProvider', () => {
       {},
       undefined,
       {
-        includeResolutionDetails: true,
         experimental_exposureLogging: false,
       },
     );
@@ -113,7 +112,7 @@ describe('VercelProvider', () => {
       'control',
       {},
     );
-    expect(plain).not.toHaveProperty('flagMetadata');
+    expect(plain.flagMetadata).toEqual(details.flagMetadata);
   });
 
   it('defers only the selected flags on a shared provider, including overrides', async () => {
@@ -310,6 +309,7 @@ describe('VercelProvider', () => {
       );
 
       expect(result.value).toBe('variant-a');
+      expect(result).not.toHaveProperty('flagMetadata');
       expect(result.reason).toBe(StandardResolutionReasons.STATIC);
     });
 

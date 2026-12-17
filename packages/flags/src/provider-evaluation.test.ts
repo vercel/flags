@@ -139,13 +139,28 @@ describe('the provider of a source', () => {
       expect.anything(),
       expect.anything(),
       {
-        includeResolutionDetails: true,
         experimental_exposureLogging: false,
       },
     );
   });
 
-  it('requests metadata on demand without replacing the first value', async () => {
+  it('passes the original provider options to both call forms', async () => {
+    const provider = providerOf({ a: true });
+    const providerOptions = Object.freeze({ customOption: 'a' });
+    const a = flag({
+      key: 'a',
+      source: defineSource({ provider }),
+      providerOptions,
+    });
+    await runtime.onInvoke(new Request('https://shop.example/'), async () => {
+      await a();
+      await a.details();
+    });
+    expect(provider.resolve.mock.calls[0]?.[4]).toBe(providerOptions);
+    expect(provider.resolve.mock.calls[1]?.[4]).toBe(providerOptions);
+  });
+
+  it('reads details without replacing the first value', async () => {
     const provider = providerOf({ a: true });
     const a = flag<boolean>({ key: 'a', source: defineSource({ provider }) });
     await runtime.onInvoke(new Request('https://shop.example/'), async () => {
@@ -157,9 +172,7 @@ describe('the provider of a source', () => {
     });
     expect(provider.resolve).toHaveBeenCalledTimes(2);
     expect(provider.resolve.mock.calls[0]).toHaveLength(4);
-    expect(provider.resolve.mock.calls[1]?.[4]).toEqual({
-      includeResolutionDetails: true,
-    });
+    expect(provider.resolve.mock.calls[1]).toHaveLength(4);
   });
 
   it('drops invalid provider metadata and shares the validated fallback', async () => {

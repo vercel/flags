@@ -33,11 +33,8 @@ function evaluationOptions(options?: Readonly<Record<string, unknown>>) {
   return undefined;
 }
 
-function resolutionMetadata(
-  result: EvaluationResult<unknown>,
-  options?: Readonly<Record<string, unknown>>,
-) {
-  if (options?.includeResolutionDetails === true && result.experiment) {
+function resolutionMetadata(result: EvaluationResult<unknown>) {
+  if (result.experiment) {
     return {
       flagMetadata: {
         'vercel.assignmentReason': result.experiment.assignmentReason,
@@ -160,7 +157,7 @@ export function make(
       return {
         value: result.value,
         reason: mapReason(result.reason),
-        ...resolutionMetadata(result, providerOptions),
+        ...resolutionMetadata(result),
       };
     }
 
@@ -199,7 +196,7 @@ export function make(
       return {
         value: result.value,
         reason: mapReason(result.reason),
-        ...resolutionMetadata(result, providerOptions),
+        ...resolutionMetadata(result),
         errorMessage: result.errorMessage,
       };
     }
@@ -239,7 +236,7 @@ export function make(
       return {
         value: result.value,
         reason: mapReason(result.reason),
-        ...resolutionMetadata(result, providerOptions),
+        ...resolutionMetadata(result),
         errorMessage: result.errorMessage,
       };
     }
@@ -270,7 +267,7 @@ export function make(
       return {
         value: result.value,
         reason: mapReason(result.reason),
-        ...resolutionMetadata(result, providerOptions),
+        ...resolutionMetadata(result),
         errorMessage: result.errorMessage,
       };
     }

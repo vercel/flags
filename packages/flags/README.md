@@ -143,8 +143,9 @@ return null;
 ```
 
 The result includes `flagKey`, `value`, `flagMetadata` and, when available,
-`reason`, `variant`, `errorCode` and `errorMessage`. The Vercel provider adds
-the assignment reason for experiments. A custom `decide` supplies only a value.
+`reason`, `variant`, `errorCode` and `errorMessage`. Both call forms pass `providerOptions`
+to the provider unchanged. The Vercel provider includes the assignment reason
+in `flagMetadata` whenever the result includes an experiment. A custom `decide` supplies only a value.
 Errors return the default with reason `ERROR`, or throw if the flag has no default.
 
 Use the same request and input as a normal call. A Toolbar override returns
@@ -160,7 +161,7 @@ This leaves the displayed value alone. It
 does not disable the provider's own targeting rules or exposure logging.
 
 Call `.details()` first if you need both the value and the details. A normal
-read can reuse that value. A value-only read does not request metadata, so
+read can reuse that value. A value-only read discards metadata, so
 a later detailed read can evaluate the provider again. Reads that skip
 overrides have a separate request cache. Precomputed codes contain values only.
 

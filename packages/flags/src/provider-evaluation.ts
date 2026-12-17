@@ -174,9 +174,7 @@ export async function resolveWithProvider(options: {
     options.defaultValue === undefined
       ? PLACEHOLDERS[type]
       : options.defaultValue;
-  const providerOptions = options.capture
-    ? { ...options.providerOptions, includeResolutionDetails: true }
-    : options.providerOptions;
+  const { providerOptions } = options;
   const details = await method.call(
     provider,
     flagKey,
