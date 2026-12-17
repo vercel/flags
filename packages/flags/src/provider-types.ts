@@ -107,6 +107,8 @@ type Resolve<T> = (
   defaultValue: T,
   context: EvaluationContext,
   logger: Logger,
+  /** Flags SDK extension. Not part of OpenFeature. */
+  providerOptions?: Readonly<Record<string, unknown>>,
 ) => Promise<ResolutionDetails<T>> | ResolutionDetails<T>;
 
 /**
@@ -145,5 +147,6 @@ export interface Provider {
     key: string;
     value: unknown;
     context: EvaluationContext;
+    providerOptions?: Readonly<Record<string, unknown>>;
   }): void | Promise<void>;
 }

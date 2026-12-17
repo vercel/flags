@@ -1,6 +1,6 @@
 ---
-"@flags-sdk/vercel": minor
+"flags": minor
 "@vercel/flags-core": minor
 ---
 
-Set `experimental_exposureLogging: false` on `vercelAdapter(options)` or `new VercelProvider(client, options)` to report exposure separately when a user sees the treatment. This also suppresses automatic exposure reports for Toolbar overrides.
+Use `providerOptions` on a TypeScript flag to pass settings to its provider. With the updated VercelProvider, set `providerOptions: { experimental_exposureLogging: false }` to report exposure separately when a user sees the treatment. This also suppresses automatic exposure reports for Toolbar overrides.

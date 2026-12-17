@@ -82,32 +82,69 @@ describe('VercelProvider', () => {
     });
   });
 
-  it('defers exposure for every value type and for overrides', async () => {
+  it('defers only the selected flags on a shared provider, including overrides', async () => {
     const evaluate = vi.fn(async (_key, value) => ({ value }));
     const experimental_reportOverride = vi.fn();
-    const options = { experimental_exposureLogging: false };
+    const providerOptions = { experimental_exposureLogging: false };
     const client = {
       evaluate,
       experimental_reportOverride,
     } as unknown as FlagsClient;
-    const provider = new VercelProvider(client, options);
+    const provider = new VercelProvider(client);
     const context = { targetingKey: 'team' };
-    await provider.resolveBooleanEvaluation('a', true, context);
-    await provider.resolveStringEvaluation('b', 'test', context);
-    await provider.resolveNumberEvaluation('c', 1, context);
-    await provider.resolveObjectEvaluation('d', {}, context);
+    await provider.resolveBooleanEvaluation(
+      'a',
+      true,
+      context,
+      undefined,
+      providerOptions,
+    );
+    await provider.resolveStringEvaluation(
+      'b',
+      'test',
+      context,
+      undefined,
+      providerOptions,
+    );
+    await provider.resolveNumberEvaluation(
+      'c',
+      1,
+      context,
+      undefined,
+      providerOptions,
+    );
+    await provider.resolveObjectEvaluation(
+      'd',
+      {},
+      context,
+      undefined,
+      providerOptions,
+    );
+    await provider.resolveBooleanEvaluation('automatic', false, context);
     expect(evaluate.mock.calls).toEqual([
-      ['a', true, context, options],
-      ['b', 'test', context, options],
-      ['c', 1, context, options],
-      ['d', {}, context, options],
+      ['a', true, context, providerOptions],
+      ['b', 'test', context, providerOptions],
+      ['c', 1, context, providerOptions],
+      ['d', {}, context, providerOptions],
+      ['automatic', false, context, undefined],
     ]);
     await provider.experimental_reportOverride({
       key: 'a',
       value: false,
       context,
+      providerOptions,
     });
-    expect(experimental_reportOverride).not.toHaveBeenCalled();
+    await provider.experimental_reportOverride({
+      key: 'automatic',
+      value: true,
+      context,
+    });
+    expect(experimental_reportOverride).toHaveBeenCalledOnce();
+    expect(experimental_reportOverride).toHaveBeenCalledWith({
+      key: 'automatic',
+      value: true,
+      entities: context,
+    });
   });
 
   describe('constructor', () => {
