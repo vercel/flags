@@ -176,10 +176,15 @@ export function formatDiagnostic(
 export function findSourceModule(
   projectDir: string,
   name: string,
+  folder = 'sources',
 ): string | undefined {
   for (const directory of SOURCE_DIRECTORIES) {
     for (const extension of SOURCE_MODULE_EXTENSIONS) {
-      const file = join(projectDir, directory, `${name}${extension}`);
+      const file = join(
+        projectDir,
+        directory.replace('sources', folder),
+        `${name}${extension}`,
+      );
       if (existsSync(file)) {
         return file;
       }
@@ -320,7 +325,15 @@ function flagCall(
   flag: FlagsFileFlag,
   sourceBinding: string,
   flagBinding: string,
+  bindings: Bindings,
 ): string {
+  if (flag.context !== undefined) {
+    const fn =
+      flag.context === null
+        ? 'undefined'
+        : `${bindings.sources.get(`context:${flag.context}`)?.binding}.getEvaluationContext`;
+    sourceBinding = `{ ...${sourceBinding}, getEvaluationContext: ${fn} }`;
+  }
   const fields = [
     `key: ${JSON.stringify(flag.key)}`,
     `source: ${sourceBinding}`,
@@ -379,7 +392,7 @@ function esModule(
     '',
     ...flags.map((flag) => {
       const binding = bindings.sources.get(flag.source)?.binding as string;
-      return `${jsDocOf(flag)}export const ${flag.name} = ${flagCall(flag, binding, bindings.flag)};`;
+      return `${jsDocOf(flag)}export const ${flag.name} = ${flagCall(flag, binding, bindings.flag, bindings)};`;
     }),
     '',
   ].join('\n');
@@ -448,7 +461,7 @@ function commonJsModule(
     '',
     ...byName.map((flag) => {
       const binding = bindings.sources.get(flag.source)?.binding as string;
-      return `${jsDocOf(flag)}exports.${flag.name} = ${flagCall(flag, binding, bindings.flag)};`;
+      return `${jsDocOf(flag)}exports.${flag.name} = ${flagCall(flag, binding, bindings.flag, bindings)};`;
     }),
     '',
   ].join('\n');
@@ -474,6 +487,23 @@ export function compileFlagsFile(
   // The source modules, in the order of the file
   const sources = new Map<string, SourceImport>();
   for (const flag of document.flags) {
+    if (flag.context && !sources.has(`context:${flag.context}`)) {
+      const file = findSourceModule(projectDir, flag.context, 'contexts');
+      if (!file) {
+        diagnostics.push({
+          severity: 'error',
+          message: `Missing flags/contexts/${flag.context}.ts`,
+          start: flag.nameSpan.start,
+          length: flag.name.length,
+          code: 10,
+        });
+      } else {
+        sources.set(`context:${flag.context}`, {
+          file,
+          binding: freeName(`context_${sources.size}`, taken),
+        });
+      }
+    }
     if (sources.has(flag.source)) {
       continue;
     }
@@ -547,9 +577,11 @@ export function compileFlagsFile(
     ),
     '',
     ...document.flags.map((flag) => {
-      const binding = sources.get(flag.source)?.binding as string;
+      const binding = sources.get(
+        flag.context ? `context:${flag.context}` : flag.source,
+      )?.binding as string;
       const valueType = declaredValueType(flag, valueTypeOf);
-      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<typeof ${binding}, ${valueType}, ${JSON.stringify(flag.key)}>;`;
+      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<${flag.context === null ? '{}' : `typeof ${binding}`}, ${valueType}, ${JSON.stringify(flag.key)}>;`;
     }),
     '',
   ].join('\n');

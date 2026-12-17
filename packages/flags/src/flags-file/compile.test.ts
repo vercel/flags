@@ -932,3 +932,22 @@ export async function page() {
     expect(errors.map((error) => error.fileName)).toEqual(['b.flags']);
   });
 });
+it('selects the file or flag context and permits null', () => {
+  const projectDir = project({
+    'flags/sources/shop.ts': SHOP_SOURCE,
+    'flags/contexts/team.ts': '',
+    'flags/contexts/user.ts': '',
+  });
+  const result = compileFlagsFile(
+    `source shop
+context team
+flag a { defaultValue: false }
+flag b { context: "user", defaultValue: false }
+flag c { context: null, defaultValue: false }`,
+    { projectDir, fileName: join(projectDir, 'test.flags') },
+  );
+  expect(result.code).toContain('getEvaluationContext: undefined');
+  expect(result.declaration).toContain('contexts/team');
+  expect(result.declaration).toContain('contexts/user');
+  expect(result.declaration).toContain('FlagOfSource<{},');
+});
