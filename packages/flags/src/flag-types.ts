@@ -1,5 +1,9 @@
 import type { IncomingMessage } from 'node:http';
-import type { EvaluationContext, OpenFeatureContext } from './provider-types';
+import type {
+  EvaluationContext,
+  OpenFeatureContext,
+  ResolutionDetails,
+} from './provider-types';
 import type { GetEvaluationContextParams, Source } from './source';
 import type { FlagDeclaration, FlagOption, JsonValue } from './types';
 
@@ -36,6 +40,16 @@ export interface FlagCallOptions<InputType> {
   request?: FlagRequest;
 }
 
+export type FlagDetails<T> = ResolutionDetails<T> & {
+  flagKey: string;
+  flagMetadata: NonNullable<ResolutionDetails<T>['flagMetadata']>;
+};
+
+export type FlagDetailsOptions<I> = FlagCallOptions<I> & {
+  /** Skip Toolbar overrides for this evaluation only. */
+  ignoreOverrides?: boolean;
+} & (undefined extends I ? unknown : { input: I });
+
 /**
  * Metadata on a feature flag function
  */
@@ -44,6 +58,12 @@ type FlagMeta<ValueType, EntitiesType, InputType = undefined> = {
    * The key of the feature flag
    */
   key: FlagDeclaration<ValueType, EntitiesType>['key'];
+  /** Evaluate on the server and return the value and its resolution details. */
+  details(
+    ...args: undefined extends InputType
+      ? [options?: FlagDetailsOptions<InputType> | FlagRequest]
+      : [options: FlagDetailsOptions<InputType>]
+  ): Promise<FlagDetails<ValueType>>;
   /**
    * An optional defaultValue which will be used when the flag's `decide` function returns undefined or throws an error. Catches async errors too.
    */

@@ -110,37 +110,31 @@ describe('the provider of a source', () => {
     }
   });
 
-  it.each([
-    'experiment',
-    'not-in-layer',
-  ])('maps a control result for %s once per request', async (reason) => {
+  it('returns provider details once and shares the value with ordinary reads', async () => {
     const provider = providerOf({});
-    provider.resolve.mockResolvedValue({
+    const result = {
       value: 'control',
-      flagMetadata: { 'vercel.assignmentReason': reason },
-    });
-    const postProcess = vi.fn(({ value, flagMetadata }) =>
-      flagMetadata['vercel.assignmentReason'] === 'experiment' ? value : null,
-    );
-    const steps = flag<'control' | 'test' | null>({
+      variant: 'a',
+      reason: 'TARGETING_MATCH',
+      flagMetadata: { 'vercel.assignmentReason': 'experiment' },
+    };
+    provider.resolve.mockResolvedValue(result);
+    const banner = flag<string>({
+      key: 'banner',
       source: defineSource({ provider }),
-      key: 'steps',
-      type: 'json',
-      defaultValue: null,
+      type: 'string',
       providerOptions: { experimental_exposureLogging: false },
-      postProcess,
     });
-    const values = await runtime.onInvoke(
-      new Request('https://shop.example/'),
-      () => Promise.all([steps(), steps()]),
-    );
-    const expected = reason === 'experiment' ? 'control' : null;
-    expect(values).toEqual([expected, expected]);
+    await runtime.onInvoke(new Request('https://shop.example/'), async () => {
+      const [a, b] = await Promise.all([banner.details(), banner.details()]);
+      expect(a).toEqual({ flagKey: 'banner', ...result });
+      expect(b).toEqual(a);
+      expect(await banner()).toBe('control');
+    });
     expect(provider.resolve).toHaveBeenCalledTimes(1);
-    expect(postProcess).toHaveBeenCalledTimes(1);
     expect(provider.resolve).toHaveBeenCalledWith(
-      'steps',
-      null,
+      'banner',
+      expect.anything(),
       expect.anything(),
       expect.anything(),
       {
@@ -150,17 +144,50 @@ describe('the provider of a source', () => {
     );
   });
 
-  it('rejects asynchronous post-processing even for JSON flags', async () => {
-    const source = defineSource({ provider: providerOf({ a: true }) });
+  it('keeps the actual assignment separate from a Toolbar override', async () => {
+    vi.stubEnv('FLAGS_SECRET', secret);
+    const provider = providerOf({ a: false });
+    const a = flag<boolean>({ key: 'a', source: defineSource({ provider }) });
+    const token = await encryptOverrides({ a: true }, secret);
+    await runtime.onInvoke(
+      new Request('https://shop.example/', {
+        headers: { cookie: `flag-overrides=${token}` },
+      }),
+      async () => {
+        expect(await a.details()).toMatchObject({
+          value: true,
+          reason: 'OVERRIDE',
+        });
+        expect(await a.details({ ignoreOverrides: true })).toMatchObject({
+          value: false,
+          reason: 'STATIC',
+        });
+        expect(await a()).toBe(true);
+      },
+    );
+    expect(provider.resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the fallback and provider error code', async () => {
+    const provider = providerOf({});
+    provider.resolve.mockResolvedValue({
+      value: true,
+      errorCode: 'FLAG_NOT_FOUND',
+    });
     const a = flag<boolean>({
       key: 'a',
-      source,
-      type: 'json',
       defaultValue: false,
-      // @ts-expect-error Only synchronous hooks are valid.
-      postProcess: async () => true,
+      source: defineSource({ provider }),
     });
-    expect(await a(new Request('https://shop.example/'))).toBe(false);
+    expect(await a.details(new Request('https://shop.example/'))).toMatchObject(
+      {
+        flagKey: 'a',
+        value: false,
+        reason: 'ERROR',
+        errorCode: 'FLAG_NOT_FOUND',
+        flagMetadata: {},
+      },
+    );
   });
 
   it('isolates provider options from the context and other flags on the same source', async () => {
@@ -210,8 +237,7 @@ describe('the provider of a source', () => {
       getEvaluationContext: () => ({ targetingKey: 'u1', plan: undefined }),
     });
     const providerOptions = { customOption: 'override' };
-    const postProcess = vi.fn(() => false);
-    const a = flag<boolean>({ key: 'a', source, providerOptions, postProcess });
+    const a = flag({ key: 'a', source, providerOptions });
     const overrides = await encryptOverrides({ a: true }, secret);
 
     const value = await runtime.onInvoke(
@@ -222,7 +248,6 @@ describe('the provider of a source', () => {
     );
 
     expect(value).toBe(true);
-    expect(postProcess).not.toHaveBeenCalled();
     expect(experimental_reportOverride).toHaveBeenCalledWith({
       key: 'a',
       value: true,

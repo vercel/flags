@@ -129,38 +129,33 @@ import { evaluate } from 'flags';
 const [banner, checkout] = await evaluate([showBanner, newCheckout]);
 ```
 
-### Process a provider result
+### Read evaluation details
 
-Use `postProcess` on a TypeScript flag when the value alone cannot tell you
-whether a user belongs to an experiment. A `.flags` file cannot declare this
-callback. This example uses a Vercel source.
+Call `.details()` on a server flag to get its value and OpenFeature details.
+This works for TypeScript flags and flags imported from `.flags` files.
 
 ```ts
-export const banner = flag<'control' | 'test' | null>({
-  key: 'shop-banner',
-  source,
-  type: 'json',
-  defaultValue: null,
-  providerOptions: { experimental_exposureLogging: false },
-  postProcess({ value, flagMetadata }) {
-    if (flagMetadata?.['vercel.assignmentReason'] !== 'experiment') {
-      return null;
-    }
-    return value === 'control' || value === 'test' ? value : null;
-  },
-});
+const result = await banner.details();
+if (result.flagMetadata['vercel.assignmentReason'] === 'experiment') {
+  return result.value;
+}
+return null;
 ```
 
-The hook runs synchronously on a successful provider result. The SDK checks
-the final value against the flag type, options and schema before it caches it.
-A thrown error or a promise triggers the usual fallback. Overrides, precomputed
-reads and provider errors bypass the hook. You cannot combine it with `decide`.
+The result includes `flagKey`, `value`, `flagMetadata` and, when available,
+`reason`, `variant`, `errorCode` and `errorMessage`. The Vercel provider adds
+the assignment reason for experiments. A custom `decide` supplies only a value.
+Errors return the default with reason `ERROR`, or throw if the flag has no default.
 
-The SDK uses the same OpenFeature resolution call. For flags with a hook, it
-sets `includeResolutionDetails` in the optional fifth argument to the provider.
-The Vercel provider then includes the assignment reason in `flagMetadata` when
-available. Other providers can supply their own metadata. The hook cannot
-change exposure events that the provider already sent.
+Use the same request and input as a normal call. A Toolbar override returns
+reason `OVERRIDE`. Use `banner.details({ ignoreOverrides: true })` to skip
+the SDK override for this call. This leaves the displayed value alone. It
+does not disable the provider's own targeting rules or exposure logging.
+
+Call `.details()` first if you need both the value and the details. A normal
+read can reuse that value. A value-only read does not request metadata, so
+a later detailed read can evaluate the provider again. Reads that skip
+overrides have a separate request cache. Precomputed codes contain values only.
 
 ### Passing the request
 

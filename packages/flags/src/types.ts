@@ -1,6 +1,5 @@
 import type { FlagType } from './lib/flag-type';
 import type { JsonSchema } from './lib/json-schema';
-import type { ResolutionDetails } from './provider-types';
 import type { EvaluationContextGuard, Source, SourceModule } from './source';
 import type { ReadonlyHeaders } from './spec-extension/adapters/headers';
 import type { ReadonlyRequestCookies } from './spec-extension/adapters/request-cookies';
@@ -242,12 +241,6 @@ export type FlagDeclaration<ValueType, EntitiesType, InputType = undefined> = {
    * Providers must explicitly support this Flags SDK extension.
    */
   providerOptions?: Readonly<Record<string, unknown>>;
-  /**
-   * Synchronously map a successful OpenFeature resolution to the final value.
-   * Runs before options and schema validation. Overrides, fallbacks and
-   * precomputed reads bypass this hook. Use only with a provider.
-   */
-  postProcess?: (details: Readonly<ResolutionDetails<ValueType>>) => ValueType;
   /**
    * Configuration options that can be passed to the flag.
    */

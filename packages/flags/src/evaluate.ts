@@ -2,6 +2,8 @@ import { FlagEvaluationError } from './errors';
 import type {
   AnyFlag,
   FlagCallOptions,
+  FlagDetails,
+  FlagDetailsOptions,
   FlagRequest,
   FlagWithInput,
 } from './flag-types';
@@ -13,7 +15,7 @@ import {
   initializeProvider,
   toOpenFeatureContext,
 } from './provider-evaluation';
-import type { Provider } from './provider-types';
+import type { Provider, ResolutionDetails } from './provider-types';
 import { type RequestScope, runtime } from './runtime';
 import { type AnySource, evaluationContextOf, type Source } from './source';
 import type { Decide, ResolvedFlagDeclaration } from './types';
@@ -279,6 +281,118 @@ async function applyResult<ValueType>(args: {
   }
 
   return decision;
+}
+
+// A value-only evaluation does not ask the provider for metadata. Keep
+// detailed reads separate so a value hit cannot hide the assignment.
+export function getDetails<V, E>(
+  definition: ResolvedFlagDeclaration<V, E>,
+  decide: Decide<V, E> | undefined,
+  provider: (
+    capture: (details: ResolutionDetails<unknown>) => void,
+  ) => Decide<V, E>,
+) {
+  let cache:
+    | WeakMap<RequestScope, Map<string, Promise<FlagDetails<V>>>>
+    | undefined;
+  return async function details(
+    options?: FlagRequest | FlagDetailsOptions<unknown>,
+  ): Promise<FlagDetails<V>> {
+    const call =
+      options && 'headers' in options ? { request: options } : options;
+    const scope = await scopeOf(call?.request);
+    const overrides = call?.ignoreOverrides ? null : await scope.overrides();
+    const { entities, entitiesKey, contextError } = await resolveEntities<E>(
+      definition.source,
+      scope,
+      call?.input,
+    );
+    const flagKey = definition.key;
+    const overridden =
+      hasOverride(overrides, flagKey) &&
+      !definition.validate?.(overrides[flagKey]);
+    const key = call?.ignoreOverrides ? `direct:${entitiesKey}` : entitiesKey;
+    cache ??= new WeakMap();
+    let entries = cache.get(scope);
+    if (!entries) {
+      entries = new Map();
+      cache.set(scope, entries);
+    }
+    const hit = entries.get(key);
+    if (hit) {
+      return hit;
+    }
+    const evaluation = async (): Promise<FlagDetails<V>> => {
+      if (overridden) {
+        const value = await applyResult<V>({
+          definition,
+          scope,
+          entitiesKey,
+          entities,
+          overrides,
+          produce: () => overrides[flagKey] as V,
+        });
+        return { flagKey, value, reason: 'OVERRIDE', flagMetadata: {} };
+      }
+      let resolution: ResolutionDetails<unknown> | undefined;
+      const resolve =
+        decide ??
+        provider((result) => {
+          resolution = result;
+        });
+      try {
+        if (contextError) {
+          throw contextError.error;
+        }
+        const value = await resolve({
+          headers: scope.request.headers,
+          cookies: scope.request.cookies,
+          entities,
+        });
+        const problem =
+          value === undefined ? 'Missing value' : definition.validate?.(value);
+        if (problem) {
+          throw new FlagEvaluationError(flagKey, 'TYPE_MISMATCH', problem);
+        }
+        return {
+          flagKey,
+          value,
+          reason: resolution?.reason,
+          variant: resolution?.variant,
+          flagMetadata: resolution?.flagMetadata ?? {},
+        };
+      } catch (error) {
+        if (isFrameworkSignal(error) || definition.defaultValue === undefined) {
+          throw error;
+        }
+        return {
+          flagKey,
+          value: definition.defaultValue,
+          reason: 'ERROR',
+          errorCode:
+            error instanceof FlagEvaluationError ? error.code : 'GENERAL',
+          errorMessage: error instanceof Error ? error.message : String(error),
+          flagMetadata: {},
+        };
+      }
+    };
+    const pending = evaluation();
+    entries.set(key, pending);
+    if (
+      !overridden &&
+      !call?.ignoreOverrides &&
+      !scope.value(flagKey, entitiesKey)
+    ) {
+      const value = pending.then((result) => result.value);
+      scope.setValue(flagKey, entitiesKey, value);
+      // The details caller handles failures even if no one reads the value.
+      void value.catch(() => {});
+      if (shouldReportValue(definition)) {
+        reportValue(flagKey, (await pending).value);
+      }
+    }
+    return pending;
+  };
 }
 
 type Run<ValueType> = (options: {
