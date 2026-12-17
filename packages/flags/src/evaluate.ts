@@ -16,7 +16,7 @@ import {
   toOpenFeatureContext,
 } from './provider-evaluation';
 import type { Provider, ResolutionDetails } from './provider-types';
-import { type RequestScope, runtime } from './runtime';
+import { RequestScope, runtime } from './runtime';
 import { type AnySource, evaluationContextOf, type Source } from './source';
 import type { Decide, ResolvedFlagDeclaration } from './types';
 
@@ -177,6 +177,7 @@ async function applyResult<ValueType>(args: {
   entitiesKey: string;
   entities?: unknown;
   overrides: Record<string, unknown> | null;
+  ignoreOverrides?: boolean;
   produce: () => ValueType | PromiseLike<ValueType>;
 }): Promise<ValueType> {
   const { definition, scope, entitiesKey, entities, overrides, produce } = args;
@@ -275,12 +276,24 @@ async function applyResult<ValueType>(args: {
 
   const decision = await decisionPromise;
 
-  if (shouldReportValue(definition)) {
+  if (!args.ignoreOverrides && shouldReportValue(definition)) {
     // Overrides return before this point and report with `reason: "override"`.
     reportValue(definition.key, decision);
   }
 
   return decision;
+}
+
+// Direct reads share the original evaluation context, but must never replace
+// the displayed values in getEvaluatedFlagValues or a later Toolbar read.
+const directScopes = new WeakMap<RequestScope, RequestScope>();
+function directScope(scope: RequestScope): RequestScope {
+  let direct = directScopes.get(scope);
+  if (!direct) {
+    direct = new RequestScope(scope.key, scope.request);
+    directScopes.set(scope, direct);
+  }
+  return direct;
 }
 
 // A value-only evaluation does not ask the provider for metadata. Keep
@@ -311,12 +324,13 @@ export function getDetails<V, E>(
     const overridden =
       hasOverride(overrides, flagKey) &&
       !definition.validate?.(overrides[flagKey]);
-    const key = call?.ignoreOverrides ? `direct:${entitiesKey}` : entitiesKey;
+    const valueScope = call?.ignoreOverrides ? directScope(scope) : scope;
+    const key = entitiesKey;
     cache ??= new WeakMap();
-    let entries = cache.get(scope);
+    let entries = cache.get(valueScope);
     if (!entries) {
       entries = new Map();
-      cache.set(scope, entries);
+      cache.set(valueScope, entries);
     }
     const hit = entries.get(key);
     if (hit) {
@@ -378,16 +392,12 @@ export function getDetails<V, E>(
     };
     const pending = evaluation();
     entries.set(key, pending);
-    if (
-      !overridden &&
-      !call?.ignoreOverrides &&
-      !scope.value(flagKey, entitiesKey)
-    ) {
+    if (!overridden && !valueScope.value(flagKey, entitiesKey)) {
       const value = pending.then((result) => result.value);
-      scope.setValue(flagKey, entitiesKey, value);
+      valueScope.setValue(flagKey, entitiesKey, value);
       // The details caller handles failures even if no one reads the value.
       void value.catch(() => {});
-      if (shouldReportValue(definition)) {
+      if (!call?.ignoreOverrides && shouldReportValue(definition)) {
         reportValue(flagKey, (await pending).value);
       }
     }
@@ -395,16 +405,7 @@ export function getDetails<V, E>(
   };
 }
 
-type Run<ValueType> = (options: {
-  /**
-   * For use outside App Router only, e.g. Pages Router or routing middleware
-   */
-  request?: FlagRequest;
-  /**
-   * The input of the call for `getEvaluationContext` of the source
-   */
-  input?: unknown;
-}) => Promise<ValueType>;
+type Run<ValueType> = (options: FlagCallOptions<unknown>) => Promise<ValueType>;
 
 /**
  * Builds the runtime function used by a single flag. Handles Pages Router,
@@ -419,7 +420,7 @@ export function getRun<ValueType, EntitiesType>(
     // The passed request, e.g. in the Pages Router, or else the request of
     // the runtime: of evaluate(), of onInvoke, or of the framework
     const scope = await scopeOf(options.request);
-    const overrides = await scope.overrides();
+    const overrides = options.ignoreOverrides ? null : await scope.overrides();
 
     // The evaluation context of the source
     const { entities, entitiesKey, contextError } =
@@ -431,8 +432,9 @@ export function getRun<ValueType, EntitiesType>(
 
     return applyResult({
       definition,
-      scope,
+      scope: options.ignoreOverrides ? directScope(scope) : scope,
       entitiesKey,
+      ignoreOverrides: options.ignoreOverrides,
       entities,
       overrides,
       produce: () => {
@@ -563,7 +565,7 @@ const tracedEvaluate = trace(evaluateImpl, {
 
 async function evaluateImpl(
   flags: Record<string, AnyFlag> | readonly AnyFlag[],
-  { request, input }: FlagCallOptions<unknown>,
+  { request, input, ignoreOverrides }: FlagCallOptions<unknown>,
 ): Promise<any> {
   // Skip the `next/headers` read when there's nothing to evaluate. This also
   // lets `precompute([])` return `__no_flags__` outside a request scope (e.g.
@@ -578,13 +580,18 @@ async function evaluateImpl(
   // Read the request and the overrides one time for all flags. The flags
   // which run below without a request use the same state.
   const scope = await scopeOf(request);
-  await scope.overrides();
+  if (!ignoreOverrides) {
+    await scope.overrides();
+  }
 
   return runtime.runInScope(scope, async () => {
     const entries = Object.entries(flags);
     const values = await Promise.all(
       entries.map(([, flagFn]) =>
-        (flagFn as FlagWithInput<unknown, unknown, unknown>)({ input }),
+        (flagFn as FlagWithInput<unknown, unknown, unknown>)({
+          input,
+          ignoreOverrides,
+        }),
       ),
     );
     const result: any = Array.isArray(flags) ? new Array(entries.length) : {};

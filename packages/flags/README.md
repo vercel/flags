@@ -148,8 +148,15 @@ the assignment reason for experiments. A custom `decide` supplies only a value.
 Errors return the default with reason `ERROR`, or throw if the flag has no default.
 
 Use the same request and input as a normal call. A Toolbar override returns
-reason `OVERRIDE`. Use `banner.details({ ignoreOverrides: true })` to skip
-the SDK override for this call. This leaves the displayed value alone. It
+reason `OVERRIDE`. Pass `ignoreOverrides: true` to skip SDK overrides for one call.
+
+```ts
+await banner({ ignoreOverrides: true });
+await banner.details({ ignoreOverrides: true });
+await evaluate([banner, layout], { ignoreOverrides: true });
+```
+
+This leaves the displayed value alone. It
 does not disable the provider's own targeting rules or exposure logging.
 
 Call `.details()` first if you need both the value and the details. A normal

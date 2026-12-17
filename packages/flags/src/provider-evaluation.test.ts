@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { providerOf } from './__fixtures__/provider';
+import { evaluate, getEvaluatedFlagValues } from './evaluate';
 import { flag } from './flag';
 import { encryptOverrides } from './lib/crypto';
 import { toOpenFeatureContext } from './provider-evaluation';
@@ -162,10 +163,32 @@ describe('the provider of a source', () => {
           value: false,
           reason: 'STATIC',
         });
+        expect(await a({ ignoreOverrides: true })).toBe(false);
         expect(await a()).toBe(true);
       },
     );
     expect(provider.resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps direct value reads out of the displayed values', async () => {
+    vi.stubEnv('FLAGS_SECRET', secret);
+    const provider = providerOf({ a: false });
+    const a = flag<boolean>({ key: 'a', source: defineSource({ provider }) });
+    const token = await encryptOverrides({ a: true }, secret);
+    await runtime.onInvoke(
+      new Request('https://shop.example/', {
+        headers: { cookie: `flag-overrides=${token}` },
+      }),
+      async () => {
+        expect(await a({ ignoreOverrides: true })).toBe(false);
+        expect(await evaluate([a], { ignoreOverrides: true })).toEqual([false]);
+        expect(await getEvaluatedFlagValues()).toEqual({});
+        expect(await a()).toBe(true);
+        expect(await getEvaluatedFlagValues()).toEqual({ a: true });
+      },
+    );
+    expect(provider.resolve).toHaveBeenCalledTimes(1);
+    expect(provider.resolve.mock.calls[0]).toHaveLength(4);
   });
 
   it('returns the fallback and provider error code', async () => {

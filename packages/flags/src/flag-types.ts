@@ -38,6 +38,8 @@ export interface FlagCallOptions<InputType> {
    * Pages Router of Next.js or in routing middleware.
    */
   request?: FlagRequest;
+  /** Skip Toolbar overrides for this evaluation only. */
+  ignoreOverrides?: boolean;
 }
 
 export type FlagDetails<T> = ResolutionDetails<T> & {
@@ -45,10 +47,8 @@ export type FlagDetails<T> = ResolutionDetails<T> & {
   flagMetadata: NonNullable<ResolutionDetails<T>['flagMetadata']>;
 };
 
-export type FlagDetailsOptions<I> = FlagCallOptions<I> & {
-  /** Skip Toolbar overrides for this evaluation only. */
-  ignoreOverrides?: boolean;
-} & (undefined extends I ? unknown : { input: I });
+export type FlagDetailsOptions<I> = FlagCallOptions<I> &
+  (undefined extends I ? unknown : { input: I });
 
 /**
  * Metadata on a feature flag function

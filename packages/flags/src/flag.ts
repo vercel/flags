@@ -141,8 +141,9 @@ export function flag<
 
         // the options of the call, e.g. flag({ input })
         if (args[0] && typeof args[0] === 'object') {
-          const { input, request } = args[0] as FlagCallOptions<InputType>;
-          return run({ request, input });
+          const { input, request, ignoreOverrides } =
+            args[0] as FlagCallOptions<InputType>;
+          return run({ request, input, ignoreOverrides });
         }
 
         // the flag is being used in app router
