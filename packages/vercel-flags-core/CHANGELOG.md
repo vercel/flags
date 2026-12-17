@@ -1,5 +1,11 @@
 # @vercel/flags-core
 
+## 1.13.0-standard.2
+
+### Minor Changes
+
+- [#739](https://github.com/vercel/flags/pull/739) [`b239270`](https://github.com/vercel/flags/commit/b23927078616026e17b628c1f7716bad0fea9a0f) Thanks [@dferber90](https://github.com/dferber90)! - Use `providerOptions` on a TypeScript flag to pass settings to its provider. With the updated VercelProvider, set `providerOptions: { experimental_exposureLogging: false }` to report exposure separately when a user sees the treatment. This also suppresses automatic exposure reports for Toolbar overrides.
+
 ## 1.13.0-standard.1
 
 ### Patch Changes
