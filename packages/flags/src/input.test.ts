@@ -408,6 +408,17 @@ describe('types', () => {
           input: { slug: 'shoes', locale: 'de' },
         },
       );
+      const pages = [pageFlag];
+      const mixed = [pageFlag, localeFlag];
+      const pageContext = { page: { slug: 'shoes' }, user: { id: 'u1' } };
+      evaluate(pages, { evaluationContext: pageContext });
+      evaluate(mixed, { evaluationContext: { ...pageContext, locale: 'de' } });
+      // @ts-expect-error a non-tuple array still requires the page context
+      evaluate(pages, { evaluationContext: {} });
+      // @ts-expect-error a mixed array also requires the locale
+      evaluate(mixed, { evaluationContext: pageContext });
+      // @ts-expect-error a tuple also requires the locale
+      evaluate([pageFlag, localeFlag], { evaluationContext: pageContext });
       // @ts-expect-error the locale is missing
       evaluate([pageFlag, localeFlag], { input: { slug: 'shoes' } });
       // @ts-expect-error the input is required
