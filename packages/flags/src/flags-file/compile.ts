@@ -346,7 +346,11 @@ function flagCall(
     const moduleName = bindings.sources.get(
       `resolver:${flag.resolver}`,
     )?.binding;
-    fields.push(`decide: (params) => ${moduleName}.resolve(params)`);
+    if (flag.source) {
+      fields.push(`__resolve: (params) => ${moduleName}.resolve(params)`);
+    } else {
+      fields.push(`decide: (params) => ${moduleName}.resolve(params)`);
+    }
   }
   for (const field of ['providerOptions', 'origin'] as const) {
     if (flag[field] !== undefined) {

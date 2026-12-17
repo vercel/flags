@@ -995,3 +995,53 @@ it('runs a local resolver with the selected context', async () => {
     ),
   ).toBe(true);
 });
+it('reads provider details on demand and returns the public value', async () => {
+  const projectDir = project({
+    'flags/resolvers/banner.ts': '',
+    'flags/sources/shop.ts': '',
+  });
+  const { code } = compileFlagsFile(
+    `source shop
+flag banner {resolver:"banner"}
+flag skip {resolver:"banner"}`,
+    {
+      projectDir,
+      fileName: join(projectDir, 'test.flags'),
+      format: 'commonjs',
+    },
+  );
+  const exports: Record<string, () => Promise<boolean>> = {};
+  const sdk = await import('../flag');
+  const resolveBooleanEvaluation = vi.fn(() => ({
+    value: false,
+    variant: 'test',
+  }));
+  const resolve = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockImplementation(async ({ evaluateProvider }) => {
+      const [a, b] = await Promise.all([
+        evaluateProvider(),
+        evaluateProvider(),
+      ]);
+      return a === b && a.variant === 'test';
+    });
+  const load = (id: string) => {
+    if (id === 'flags') {
+      return sdk;
+    }
+    if (id.includes('sources')) {
+      return {
+        provider: { metadata: { name: 'shop' }, resolveBooleanEvaluation },
+      };
+    }
+    return { resolve };
+  };
+  new Function('exports', 'require', code)(exports, load);
+  await runtime.onInvoke(new Request('https://example.com'), async () => {
+    expect(await exports.skip!()).toBe(false);
+    expect(resolveBooleanEvaluation).not.toHaveBeenCalled();
+    expect(await exports.banner!()).toBe(true);
+    expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(1);
+  });
+});
