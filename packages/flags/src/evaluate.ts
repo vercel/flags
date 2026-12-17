@@ -462,13 +462,11 @@ type InputsOfRecord<T> = {
  * The arguments of `evaluate()` after the flags: a request or options, and
  * the options with `input` when a flag needs an input.
  */
-type Contexts<T> = IntersectParams<
-  {
-    [K in keyof T]: (
-      context: T[K] extends { source?: Source<infer E, any> } ? E : unknown,
-    ) => void;
-  }[keyof T]
->;
+// Distribute over flag unions before intersecting their context requirements.
+type ContextParameter<F> = F extends { source?: Source<infer E, any> }
+  ? (context: E) => void
+  : (context: unknown) => void;
+type Contexts<F> = IntersectParams<ContextParameter<F>>;
 type EvaluateArgs<I, E> = undefined extends I
   ? [requestOrOptions?: EvaluateRequest | FlagDetailsOptions<I, E>]
   : [options: FlagDetailsOptions<I, E>];
@@ -512,14 +510,11 @@ function optionsOf(
  */
 export function evaluate<const T extends readonly AnyFlag[]>(
   flags: T,
-  ...args: EvaluateArgs<
-    EvaluateInput<InputsOfArray<T>>,
-    Contexts<Omit<T, keyof any[]>>
-  >
+  ...args: EvaluateArgs<EvaluateInput<InputsOfArray<T>>, Contexts<T[number]>>
 ): Promise<{ [K in keyof T]: BulkValue<T[K]> }>;
 export function evaluate<T extends Record<string, AnyFlag>>(
   flags: T,
-  ...args: EvaluateArgs<EvaluateInput<InputsOfRecord<T>>, Contexts<T>>
+  ...args: EvaluateArgs<EvaluateInput<InputsOfRecord<T>>, Contexts<T[keyof T]>>
 ): Promise<{ [K in keyof T]: BulkValue<T[K]> }>;
 export function evaluate(
   flags: Record<string, AnyFlag> | readonly AnyFlag[],
