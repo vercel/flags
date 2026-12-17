@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import jestTransformer from '../jest-transform';
 import { createManifest } from '../manifest';
 import { runtime } from '../runtime';
 import {
@@ -1044,4 +1045,15 @@ flag skip {resolver:"banner"}`,
     expect(await exports.banner!()).toBe(true);
     expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(1);
   });
+});
+
+it('compiles a Jest module relative to the configured project root', () => {
+  const rootDir = project({ 'flags/sources/shop.ts': SHOP_SOURCE });
+  const { code } = jestTransformer.process(
+    'source shop\n\nflag banner\n',
+    join(rootDir, 'app', 'shop.flags'),
+    { config: { rootDir } },
+  );
+  expect(code).toContain('../flags/sources/shop.ts');
+  expect(code).toContain('exports.banner = flag(');
 });

@@ -653,3 +653,15 @@ The manifest of the flags is a public contract too. `flags/tooling` has `isFlags
 There is a lot more to the Flags SDK than shown in the examples above.
 
 See the full documentation and examples on [flags-sdk.dev](https://flags-sdk.dev/).
+
+## Jest
+
+Add this entry to the `transform` section of your Jest configuration. Keep the existing transforms for JavaScript and TypeScript.
+
+```js
+transform: {
+  '\\.flags$': 'flags/tooling/jest-transform',
+},
+```
+
+Set the Jest project root (`rootDir`) to the directory that contains `flags/`. The transformer generates CommonJS modules.
