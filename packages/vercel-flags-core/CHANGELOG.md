@@ -1,5 +1,11 @@
 # @vercel/flags-core
 
+## 1.12.2
+
+### Patch Changes
+
+- [#738](https://github.com/vercel/flags/pull/738) [`d7bb636`](https://github.com/vercel/flags/commit/d7bb636efc36ff352f0a61060a09aadfdc77911d) Thanks [@cramforce](https://github.com/cramforce)! - Update `@vercel/oidc` to 6.0.3 so local project token refresh uses the Vercel CLI for DPoP logins. This version of `@vercel/oidc` requires Node.js 22 or later.
+
 ## 1.12.1
 
 ### Patch Changes
