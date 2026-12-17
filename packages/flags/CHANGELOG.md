@@ -1,5 +1,13 @@
 # @vercel/flags
 
+## 4.7.0
+
+### Minor Changes
+
+- [#661](https://github.com/vercel/flags/pull/661) [`301c9e0`](https://github.com/vercel/flags/commit/301c9e0418e7b8b5a6fab2c7e1908811e7c399d0) Thanks [@luismeyer](https://github.com/luismeyer)! - Experimental: precompute can sign with a key derived from `VERCEL_PROJECT_KEY`.
+  
+  This only takes effect when Vercel provides `VERCEL_PROJECT_KEY` to a deployment, which currently requires an internal Vercel flag to be enabled for the team. Without it, nothing changes: precompute falls back to `VERCEL_DEPLOYMENT_KEY` as before, and a `secret`, `FLAGS_SECRET` or `FLAGS_PRECOMPUTE_SECRET` still wins over both. The behavior may change and is not documented yet.
+
 ## 4.6.1
 
 ### Patch Changes

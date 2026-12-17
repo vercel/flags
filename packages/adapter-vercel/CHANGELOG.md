@@ -1,5 +1,13 @@
 # @flags-sdk/vercel
 
+## 1.6.4
+
+### Patch Changes
+
+- Updated dependencies [[`d7bb636`](https://github.com/vercel/flags/commit/d7bb636efc36ff352f0a61060a09aadfdc77911d), [`301c9e0`](https://github.com/vercel/flags/commit/301c9e0418e7b8b5a6fab2c7e1908811e7c399d0)]:
+  - @vercel/flags-core@1.12.2
+  - flags@4.7.0
+
 ## 1.6.3
 
 ### Patch Changes
