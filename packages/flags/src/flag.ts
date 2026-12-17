@@ -80,11 +80,57 @@ export function flag<
     validate: validatorOf(definition),
   };
 
+  // Only the flags file compiler supplies this hook.
+  type Details = import('./provider-types').ResolutionDetails<unknown>;
+  const resolver = (
+    definition as {
+      __resolve?: (
+        params: Parameters<Decide<ValueType, EntitiesType>>[0] & {
+          evaluateProvider: () => Promise<Details>;
+        },
+      ) => ValueType | Promise<ValueType>;
+    }
+  ).__resolve;
   const { run, details } = getRun<ValueType, EntitiesType>(
     resolvedDefinition,
-    (capture) =>
-      definition.decide ??
-      providerDecide<ValueType, EntitiesType>(source, definition, capture),
+    (capture) => {
+      if (definition.decide) {
+        return definition.decide;
+      }
+      if (!resolver) {
+        return providerDecide<ValueType, EntitiesType>(
+          source,
+          definition,
+          capture,
+        );
+      }
+      return (params) => {
+        let pending: Promise<Details> | undefined;
+        async function read() {
+          let result: Details | undefined;
+          const decide = providerDecide<ValueType, EntitiesType>(
+            source,
+            definition,
+            (details) => {
+              result = details;
+              capture?.(details);
+            },
+          );
+          await decide(params);
+          if (!result) {
+            throw new Error('Missing provider details');
+          }
+          return result;
+        }
+        return resolver({
+          ...params,
+          evaluateProvider: () => {
+            pending ??= read();
+            return pending;
+          },
+        });
+      };
+    },
   );
   const origin = getOrigin(resolvedDefinition);
   const options = normalizeOptions<ValueType>(definition.options);
