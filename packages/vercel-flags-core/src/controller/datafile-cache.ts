@@ -280,6 +280,11 @@ export class DatafileCache {
     );
   }
 
+  /** The held datafile, without serving policy; callers must not mutate it. */
+  peek(): TaggedData | undefined {
+    return this.data;
+  }
+
   /** The serving boundary for both snapshot and policy-driven reads. */
   read(): TaggedData | undefined {
     if (!this.data) return undefined;

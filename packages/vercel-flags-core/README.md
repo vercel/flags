@@ -262,6 +262,11 @@ namespace disables client diagnostics, including for existing clients. Diagnosti
 are verbose, including an event for each read, and event names/fields are internal
 rather than a stable API. Configure your log collector to include `console.debug` output.
 
+## Validating stream patches
+
+The stream client sends `x-vercel-flags-accept-patch: 1` and applies the patches the server sends. To check a rollout, run `FLAGS_SDK_KEY=vf_... node scripts/verify-stream-patches.mjs` (optional `FLAGS_URL`, Node 22.18+).
+It applies each patch and compares the result with `/v1/datafile`, printing OK or MISMATCH and exiting non-zero on the first mismatch.
+
 ## Documentation
 
 - [Core Library Docs](https://vercel.com/docs/flags/vercel-flags/sdks/core)

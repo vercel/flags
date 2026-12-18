@@ -1,4 +1,5 @@
 import type { DatafileInput } from '../types';
+import type { PatchMessage } from './apply-patch';
 import type { CacheAssessment, CacheMetadata } from './datafile-cache';
 import { debug } from './debug';
 import type { NormalizedOptions } from './normalized-options';
@@ -40,10 +41,18 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
   /** While set, connections send no X-Revision, so the server sends a full datafile. */
   private revisionWithheld = false;
 
-  constructor(options: NormalizedOptions, revision: () => number | undefined) {
+  /** Applies a patch to the held datafile; returns false when it does not fit. */
+  private applyPatch: ((message: PatchMessage) => boolean) | undefined;
+
+  constructor(
+    options: NormalizedOptions,
+    revision: () => number | undefined,
+    applyPatch?: (message: PatchMessage) => boolean,
+  ) {
     super();
     this.options = options;
     this.revision = revision;
+    this.applyPatch = applyPatch;
   }
 
   /** Age after which reads report the cache as stale. */
@@ -129,6 +138,18 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
             this.emit('primed', message);
             this.emit('connected');
           },
+          onPatch: (message) => {
+            // Without a handler no datafile can be patched.
+            const applied = this.applyPatch?.(message) ?? false;
+            if (!applied) {
+              this.reconnectWithoutRevision('patch-not-applied');
+              return false;
+            }
+            // Like a datafile: it was stored, so revisions are trustworthy again.
+            this.revisionWithheld = false;
+            this.emit('connected');
+            return true;
+          },
           onPing: () => this.emit('ping'),
           onDisconnect: () => {
             this.emit('disconnected');
@@ -150,8 +171,8 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
 
   /**
    * Used when the base the stream was told about is not what the server
-   * thinks (a `primed` message for another project or environment, later a
-   * `patch` with another base): reconnects once, immediately, without the
+   * thinks (a `primed` message for another project or environment, or a
+   * `patch` that does not fit the held datafile): reconnects once, immediately, without the
    * X-Revision header, so the server sends a full datafile. Revisions stay
    * withheld until a datafile from the stream was stored, so this cannot
    * loop. Returns false when it is already in effect or there is no

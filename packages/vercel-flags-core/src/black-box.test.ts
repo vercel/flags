@@ -110,6 +110,7 @@ const streamRequestHeaders = Object.freeze({
   Authorization: 'Bearer vf_server_fake',
   'User-Agent': `VercelFlagsCore/${version}`,
   'X-Retry-Attempt': '0',
+  'x-vercel-flags-accept-patch': '1',
   'X-Vercel-Env': 'production',
 });
 

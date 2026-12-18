@@ -1180,4 +1180,132 @@ describe('connectStream', () => {
       vi.useRealTimers();
     });
   });
+
+  describe('patch message', () => {
+    const patchMsg = {
+      type: 'patch' as const,
+      projectId: 'prj',
+      environment: 'production',
+      baseRevision: 1,
+      revision: 2,
+      data: { set: { revision: 2 } },
+    };
+
+    it('should send the accept-patch header on every connection', async () => {
+      fetchMock
+        .mockImplementationOnce(() => ndjsonResponse([datafileMsg()]))
+        .mockImplementation(() => ndjsonResponse([datafileMsg()]));
+      const abortController = new AbortController();
+      await connectStream(
+        {
+          host: HOST,
+          resolveToken: () => Promise.resolve('vf_key'),
+          abortController,
+          fetch: fetchMock,
+        },
+        { onDatafile: vi.fn() },
+      );
+      await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBe(2), {
+        timeout: 3000,
+      });
+      for (const call of fetchMock.mock.calls) {
+        const headers = call[1]!.headers as Record<string, string>;
+        expect(headers['x-vercel-flags-accept-patch']).toBe('1');
+      }
+      abortController.abort();
+    });
+
+    it('should pass patches to onPatch and treat an applied one as data', async () => {
+      fetchMock.mockImplementation(() =>
+        ndjsonResponse([patchMsg], { keepOpen: true }),
+      );
+      const onPatch = vi.fn(() => true);
+      const abortController = new AbortController();
+      await connectStream(
+        {
+          host: HOST,
+          resolveToken: () => Promise.resolve('vf_key'),
+          abortController,
+          fetch: fetchMock,
+        },
+        { onDatafile: vi.fn(), onPatch },
+      );
+      expect(onPatch).toHaveBeenCalledExactlyOnceWith(patchMsg);
+      abortController.abort();
+    });
+
+    it('should parse a patch split across chunks', async () => {
+      const line = `${JSON.stringify(patchMsg)}\n`;
+      const cut = Math.floor(line.length / 2);
+      const encoder = new TextEncoder();
+      fetchMock.mockImplementation(() =>
+        streamResponse(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(line.slice(0, cut)));
+              setTimeout(() => {
+                controller.enqueue(encoder.encode(line.slice(cut)));
+              }, 5);
+            },
+          }),
+        ),
+      );
+      const onPatch = vi.fn(() => true);
+      const abortController = new AbortController();
+      await connectStream(
+        {
+          host: HOST,
+          resolveToken: () => Promise.resolve('vf_key'),
+          abortController,
+          fetch: fetchMock,
+        },
+        { onDatafile: vi.fn(), onPatch },
+      );
+      expect(onPatch).toHaveBeenCalledExactlyOnceWith(patchMsg);
+      abortController.abort();
+    });
+
+    it('should not resolve init for a patch that was not applied', async () => {
+      fetchMock.mockImplementation(() =>
+        ndjsonResponse([patchMsg], { keepOpen: true }),
+      );
+      const onPatch = vi.fn(() => false);
+      const abortController = new AbortController();
+      const settled = vi.fn();
+      void connectStream(
+        {
+          host: HOST,
+          resolveToken: () => Promise.resolve('vf_key'),
+          abortController,
+          fetch: fetchMock,
+        },
+        { onDatafile: vi.fn(), onPatch },
+      ).then(settled, () => {});
+      await vi.waitFor(() => expect(onPatch).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(settled).not.toHaveBeenCalled();
+      abortController.abort();
+    });
+
+    it('should ignore a patch without an onPatch callback and unknown types', async () => {
+      fetchMock.mockImplementation(() =>
+        ndjsonResponse([patchMsg, { type: 'future' }, datafileMsg()], {
+          keepOpen: true,
+        }),
+      );
+      const onDatafile = vi.fn();
+      const abortController = new AbortController();
+      await connectStream(
+        {
+          host: HOST,
+          resolveToken: () => Promise.resolve('vf_key'),
+          abortController,
+          fetch: fetchMock,
+        },
+        { onDatafile },
+      );
+      expect(onDatafile).toHaveBeenCalledTimes(1);
+      abortController.abort();
+    });
+  });
 });
