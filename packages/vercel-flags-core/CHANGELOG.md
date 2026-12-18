@@ -1,5 +1,15 @@
 # @vercel/flags-core
 
+## 1.12.3
+
+### Patch Changes
+
+- [#769](https://github.com/vercel/flags/pull/769) [`30a3cad`](https://github.com/vercel/flags/commit/30a3cade2c6f0edd65d4560e6f1f40516abea8b4) Thanks [@Melkeydev](https://github.com/Melkeydev)! - Update `@vercel/oidc` to 6.0.4 for the smaller bundle without the transitive `zod` import.
+
+- [#734](https://github.com/vercel/flags/pull/734) [`a20e978`](https://github.com/vercel/flags/commit/a20e978894cce20bcb2165e2720c4a08f044d593) Thanks [@luismeyer](https://github.com/luismeyer)! - Read OIDC bundled definitions by project id and environment, and replace cached data when the stream names another project or environment.
+  
+  The environment comes from `VERCEL_ENV` when it is `production`, `preview` or `development`, which needs no token as before, and otherwise from the `environment` claim of the OIDC token (custom environments count as `preview`). When neither names it, the bundle is read by project id alone, as before. Bundles from older CLI versions are still used when they belong to the same project and environment. When the stream answers `primed` for another project or environment than the cached datafile, the SDK reconnects once without `X-Revision` and the full datafile replaces the cache, even if it is not newer.
+
 ## 1.12.2
 
 ### Patch Changes
