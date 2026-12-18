@@ -185,7 +185,7 @@ function exhaustivenessCheck(_: never): never {
 
 function getProperty(obj: any, pathArray: PathArray): any {
   return pathArray.reduce((acc: any, key: string | number) => {
-    if (acc && key in acc) {
+    if (typeof acc === 'object' && acc !== null && Object.hasOwn(acc, key)) {
       return acc[key];
     }
     return undefined; // Return undefined if the property is not found
@@ -352,28 +352,14 @@ function matchConditions<T>(
         case Comparator.CONTAINS_ALL_OF: {
           if (!Array.isArray(rhs) || !Array.isArray(lhs)) return false;
 
-          const lhsSet = new Set(lhs.filter(isString));
-
-          // try to use a set if the lhs is a list of strings - O(1)
-          // otherwise we need to iterate over the values - O(n)
-          if (lhsSet.size === lhs.length) {
-            return rhs.filter(isString).every((item) => lhsSet.has(item));
-          }
-
-          // this shouldn't happen since we only allow string[] on the lhs
-          return rhs.every((item) => lhs.includes(item));
+          const lhsSet = new Set<unknown>(lhs);
+          return rhs.every((item) => lhsSet.has(item));
         }
         case Comparator.CONTAINS_ANY_OF: {
           if (!Array.isArray(rhs) || !Array.isArray(lhs)) return false;
 
-          const rhsSet = new Set(rhs.filter(isString));
-          return lhs.some(
-            rhsSet.size === rhs.length
-              ? // try to use a set if the rhs is a list of strings - O(1)
-                (item) => rhsSet.has(item)
-              : // otherwise we need to iterate over the values - O(n)
-                (item) => rhs.includes(item),
-          );
+          const rhsSet = new Set<unknown>(rhs);
+          return lhs.some((item) => rhsSet.has(item));
         }
         case Comparator.CONTAINS_NONE_OF: {
           // if the rhs is not an array something went wrong and we should not match
@@ -382,14 +368,8 @@ function matchConditions<T>(
           // if it's not an array it doesn't contain any of the values
           if (!Array.isArray(lhs)) return true;
 
-          const rhsSet = new Set(rhs.filter(isString));
-          return lhs.every(
-            rhsSet.size === rhs.length
-              ? // try to use a set if the rhs is a list of strings - O(1)
-                (item) => !rhsSet.has(item)
-              : // otherwise we need to iterate over the values - O(n)
-                (item) => !rhs.includes(item),
-          );
+          const rhsSet = new Set<unknown>(rhs);
+          return lhs.every((item) => !rhsSet.has(item));
         }
         case Comparator.STARTS_WITH:
           return isString(lhs) && isString(rhs) && lhs.startsWith(rhs);
