@@ -2,6 +2,7 @@ import { version } from '../../package.json';
 import type { BundledDefinitions } from '../types';
 import { isBun } from '../utils/runtime';
 import { sleep } from '../utils/sleep';
+import type { PatchMessage } from './apply-patch';
 import { authHeaders, unauthorizedMessage } from './auth';
 import { debug } from './debug';
 
@@ -15,6 +16,7 @@ export type PrimedMessage = {
 export type StreamMessage =
   | { type: 'datafile'; data: BundledDefinitions }
   | PrimedMessage
+  | PatchMessage
   | { type: 'ping' };
 
 const MAX_RETRY_COUNT = 15;
@@ -51,6 +53,12 @@ class TokenResolutionError extends Error {
 export type StreamCallbacks = {
   onDatafile: (data: BundledDefinitions) => void;
   onPrimed?: (message: PrimedMessage) => void;
+  /**
+   * Applies a patch to the held datafile. Returns whether it was applied; when
+   * it was not, the callback is responsible for reconnecting (see
+   * `StreamSource.reconnectWithoutRevision`).
+   */
+  onPatch?: (message: PatchMessage) => boolean;
   onPing?: () => void;
   onDisconnect?: () => void;
   onError?: (error: Error) => void;
@@ -84,7 +92,8 @@ export async function connectStream(
   callbacks: StreamCallbacks,
 ): Promise<void> {
   const { host, abortController, fetch: fetchFn = globalThis.fetch } = config;
-  const { onDatafile, onPrimed, onPing, onDisconnect, onError } = callbacks;
+  const { onDatafile, onPrimed, onPatch, onPing, onDisconnect, onError } =
+    callbacks;
   let retryCount = 0;
   let lastAttemptTime = 0;
 
@@ -166,6 +175,8 @@ export async function connectStream(
           ...authHeaders(token, config.sourceProjectId),
           'User-Agent': `VercelFlagsCore/${version}`,
           'X-Retry-Attempt': String(retryCount),
+          // Lets the server send patches instead of full datafiles.
+          'x-vercel-flags-accept-patch': '1',
         };
         // The stream is long-lived NDJSON; the server flushes the compressor
         // after every message. Bun's fetch negotiates br/gzip by default but
@@ -258,6 +269,17 @@ export async function connectStream(
 
               if (message.type === 'datafile') {
                 onDatafile(message.data);
+                retryCount = 0;
+                if (!initialDataReceived) {
+                  initialDataReceived = true;
+                  resolveInit!();
+                }
+                resetPingTimeout();
+              }
+
+              // A patch counts as a datafile only when it was applied. The
+              // server never sends one before the first message.
+              if (message.type === 'patch' && onPatch?.(message)) {
                 retryCount = 0;
                 if (!initialDataReceived) {
                   initialDataReceived = true;

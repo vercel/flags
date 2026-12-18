@@ -11,6 +11,7 @@ import { hasRequestHeaders } from '../utils/request-context';
 import type { TrackReadOptions } from '../utils/usage/flags-config-read';
 import type { TrackEvaluationOptions } from '../utils/usage/flags-evaluation';
 import { UsageTracker } from '../utils/usage-tracker';
+import { applyDatafilePatch, type PatchMessage } from './apply-patch';
 import { OidcTokenError, unauthorizedMessage } from './auth';
 import { BundledSource } from './bundled-source';
 import { type CacheReadPolicy, DatafileCache } from './datafile-cache';
@@ -47,6 +48,26 @@ function isUnauthorizedError(error: unknown): boolean {
   return (
     error.message.includes('401') || ('status' in error && error.status === 401)
   );
+}
+
+/** Why a patch does not fit the held datafile, or undefined when it does. */
+function patchMismatch(
+  base: DatafileInput | undefined,
+  message: PatchMessage,
+): string | undefined {
+  if (!base) {
+    return 'no-data';
+  }
+  if (base.projectId !== message.projectId) {
+    return 'project-mismatch';
+  }
+  if (base.environment !== message.environment) {
+    return 'environment-mismatch';
+  }
+  if (base.revision !== message.baseRevision) {
+    return 'base-revision-mismatch';
+  }
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -172,6 +193,7 @@ export class Controller implements ControllerInterface {
     this.streamSource = new StreamSource(
       this.options,
       () => this.cache.revision,
+      this.onStreamPatch,
     );
 
     this.pollingSource = new PollingSource({
@@ -229,6 +251,45 @@ export class Controller implements ControllerInterface {
     }));
     this.unauthorized = false;
     this.cache.updateFromSource(data, 'stream');
+  };
+  /**
+   * Applies a patch only to the datafile it was made for; anything else
+   * leaves the cache untouched and returns false.
+   */
+  private onStreamPatch = (message: PatchMessage): boolean => {
+    const base = this.cache.peek();
+    const reason = patchMismatch(base, message);
+    let next: DatafileInput | undefined;
+    let failure = reason;
+    if (base && !reason) {
+      try {
+        next = applyDatafilePatch(base, message);
+      } catch {
+        failure = 'apply-failed';
+      }
+    }
+    debug(this.options.clientName, 'stream.patch', () => ({
+      ...this.debugState(),
+      baseRevision: message.baseRevision,
+      incomingRevision: message.revision,
+      applied: next !== undefined,
+      failure,
+    }));
+    if (!next) {
+      return false;
+    }
+    this.onStreamData(next);
+    // The cache keeps its data when its version guard rejects the update (a
+    // configUpdatedAt that is not newer). Then the patch was not stored, and
+    // the next one would not fit: ask for a full datafile instead.
+    const stored = this.cache.peek()?.revision === next.revision;
+    if (!stored) {
+      debug(this.options.clientName, 'stream.patch.not-stored', () => ({
+        ...this.debugState(),
+        incomingRevision: next.revision,
+      }));
+    }
+    return stored;
   };
   private onStreamPrimed = (message: PrimedMessage) => {
     this.unauthorized = false;
