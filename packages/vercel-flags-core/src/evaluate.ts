@@ -222,6 +222,21 @@ function isArray(input: unknown): input is unknown[] {
   return Array.isArray(input);
 }
 
+/**
+ * The string to hash for a split or rollout, or `undefined` when the base
+ * value cannot be bucketed. A finite number hashes as its string form, so
+ * `42` and `'42'` get the same bucket.
+ */
+function getBucketingKey(base: unknown): string | undefined {
+  if (typeof base === 'string') {
+    return base;
+  }
+  if (typeof base === 'number' && Number.isFinite(base)) {
+    return String(base);
+  }
+  return undefined;
+}
+
 function lower<T>(input: T): T {
   if (typeof input === 'string') return input.toLowerCase() as T;
   if (Array.isArray(input)) return input.map(lower) as T;
@@ -482,10 +497,10 @@ function handleSegmentOutcome<T>(
 
   switch (outcome.type) {
     case 'split': {
-      const lhs = access(outcome.base, params);
+      const lhs = getBucketingKey(access(outcome.base, params));
 
-      // exclude from segment if the lhs is not a string
-      if (typeof lhs !== 'string') return false;
+      // exclude from segment if the lhs cannot be bucketed
+      if (lhs === undefined) return false;
 
       // bypass hashing for common values and edges
       if (outcome.passPromille <= 0) return false;
@@ -535,9 +550,9 @@ function getWeightedVariantIndex<T>(
   assignment: WeightedAssignment,
   seed: number | undefined,
 ): Packed.VariantIndex {
-  const lhs = access(assignment.base, params);
+  const lhs = getBucketingKey(access(assignment.base, params));
 
-  if (typeof lhs !== 'string') return assignment.defaultVariant;
+  if (lhs === undefined) return assignment.defaultVariant;
 
   const bucket = hashInput(lhs, seed);
   const boundaries = getSplitBoundaries(assignment);
@@ -640,6 +655,7 @@ function resolveOutcome<T>(
         ),
       });
 
+      // Unlike splits and rollouts, experiments enroll string units only.
       if (typeof unitValue !== 'string') {
         return assignment(defaultVariant, 'not-enrolled');
       }
@@ -677,14 +693,14 @@ function resolveOutcome<T>(
       return assignment(getVariant<T>(params.definition, index), 'experiment');
     }
     case 'rollout': {
-      const lhs = access(outcome.base, params);
+      const lhs = getBucketingKey(access(outcome.base, params));
       const defaultOutcome = getVariant<T>(
         params.definition,
         outcome.defaultVariant,
       );
 
-      // serve the default variant if the lhs is not a string
-      if (typeof lhs !== 'string') {
+      // serve the default variant if the lhs cannot be bucketed
+      if (lhs === undefined) {
         return { ...defaultOutcome, outcomeType: OutcomeType.ROLLOUT };
       }
 

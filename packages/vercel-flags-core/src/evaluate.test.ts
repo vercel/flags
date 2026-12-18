@@ -9,6 +9,24 @@ import {
   ResolutionReason,
 } from './types';
 
+const nonBucketableBases: { name: string; base: unknown }[] = [
+  { name: 'null', base: null },
+  { name: 'NaN', base: Number.NaN },
+  { name: 'Infinity', base: Number.POSITIVE_INFINITY },
+  { name: '-Infinity', base: Number.NEGATIVE_INFINITY },
+  { name: 'a boolean', base: true },
+  { name: 'an object', base: { id: '42' } },
+  { name: 'an array', base: ['42'] },
+];
+
+// Integers, a negative number, a fraction, and a number in exponent notation.
+const numberBases = [
+  ...Array.from({ length: 1000 }, (_, i) => i),
+  -7,
+  1.5,
+  1e21,
+];
+
 describe('evaluate', () => {
   it('should evaluate active flags', () => {
     expect(
@@ -669,6 +687,48 @@ describe('evaluate', () => {
       // both should be close to 9900 (99% of 10k)
       expect(trueCount).toBe(9903);
       expect(falseCount).toBe(97);
+    });
+
+    describe('segment splits on a base that is not a string', () => {
+      const matches = (id: unknown, passPromille: number) =>
+        evaluate({
+          definition,
+          environment: 'production',
+          entities: { user: { id } },
+          segments: {
+            segment1: {
+              rules: [
+                {
+                  conditions: [],
+                  outcome: {
+                    type: 'split',
+                    base: ['user', 'id'],
+                    passPromille,
+                  },
+                },
+              ],
+            },
+          },
+        }).value;
+
+      it('should include a number base', () => {
+        expect(matches(42, 100_000)).toBe(true);
+      });
+
+      it('should treat a number base like its string form', () => {
+        const results = new Set<unknown>();
+        for (const id of numberBases) {
+          expect(matches(id, 50_000)).toBe(matches(String(id), 50_000));
+          results.add(matches(id, 50_000));
+        }
+        expect(results).toEqual(new Set([false, true]));
+      });
+
+      it.each(nonBucketableBases)('should exclude when the base is $name', ({
+        base,
+      }) => {
+        expect(matches(base, 100_000)).toBe(false);
+      });
     });
   });
 
@@ -2193,6 +2253,19 @@ describe('evaluate', () => {
         result: true,
       },
       {
+        name: 'splits when the base is a number',
+        seed: 7,
+        split: {
+          type: 'split',
+          base: ['user', 'id'],
+          defaultVariant: 0,
+          weights: [0, 10000],
+        },
+        variants: [false, true],
+        entities: { user: { id: 42 } },
+        result: true,
+      },
+      {
         name: 'splits to last when there are many buckets',
         seed: 7,
         split: {
@@ -2261,6 +2334,60 @@ describe('evaluate', () => {
         reason: ResolutionReason.FALLTHROUGH,
         outcomeType: OutcomeType.SPLIT,
       });
+    });
+
+    it('assigns a number base the same variant as its string form', () => {
+      const valueFor = (id: unknown) =>
+        evaluate({
+          definition: {
+            environments: {
+              production: {
+                fallthrough: {
+                  type: 'split',
+                  base: ['user', 'id'],
+                  defaultVariant: 0,
+                  weights: [5000, 5000],
+                },
+              },
+            },
+            seed: 7,
+            variants: [false, true],
+          } satisfies Packed.FlagDefinition,
+          environment: 'production',
+          entities: { user: { id } },
+        }).value;
+
+      const values = new Set<unknown>();
+      for (const id of numberBases) {
+        expect(valueFor(id)).toBe(valueFor(String(id)));
+        values.add(valueFor(id));
+      }
+      expect(values).toEqual(new Set([false, true]));
+    });
+
+    it.each(nonBucketableBases)('shows the default when the base is $name', ({
+      base,
+    }) => {
+      expect(
+        evaluate({
+          definition: {
+            environments: {
+              production: {
+                fallthrough: {
+                  type: 'split',
+                  base: ['user', 'id'],
+                  defaultVariant: 0,
+                  weights: [0, 10000],
+                },
+              },
+            },
+            seed: 7,
+            variants: [false, true],
+          } satisfies Packed.FlagDefinition,
+          environment: 'production',
+          entities: { user: { id: base } },
+        }).value,
+      ).toBe(false);
     });
 
     it('distributes more or less evenly with 10k evaluations regardless of weights', () => {
@@ -2456,6 +2583,44 @@ describe('evaluate', () => {
         variantId: null,
         reason: ResolutionReason.FALLTHROUGH,
         outcomeType: OutcomeType.ROLLOUT,
+      });
+    });
+
+    describe('a base that is not a string', () => {
+      const valueFor = (id: unknown, elapsed: number) => {
+        vi.setSystemTime(startTimestamp + elapsed);
+        return evaluate({
+          definition: {
+            environments: {
+              production: { fallthrough: makeRollout({ defaultVariant: 2 }) },
+            },
+            seed: 7,
+            variants: ['from', 'to', 'default'],
+          },
+          environment: 'production',
+          entities: { user: { id } },
+        }).value;
+      };
+
+      it('rolls out to a number base', () => {
+        expect(valueFor(42, 0)).toBe('from');
+        expect(valueFor(42, 12 * HOUR)).toBe('to');
+      });
+
+      it('assigns a number base the same variant as its string form', () => {
+        const values = new Set<unknown>();
+        for (const id of numberBases) {
+          // 50% slot
+          expect(valueFor(id, 6 * HOUR)).toBe(valueFor(String(id), 6 * HOUR));
+          values.add(valueFor(id, 6 * HOUR));
+        }
+        expect(values).toEqual(new Set(['from', 'to']));
+      });
+
+      it.each(
+        nonBucketableBases,
+      )('serves defaultVariant when the base is $name', ({ base }) => {
+        expect(valueFor(base, 12 * HOUR)).toBe('default');
       });
     });
 
@@ -2783,6 +2948,19 @@ describe('experiment metadata', () => {
         rampPercentage: 100,
         assignmentReason: 'not-enrolled',
       },
+    });
+  });
+
+  it('marks a number experiment base as not enrolled', () => {
+    expect(
+      evaluate({
+        definition,
+        environment: 'production',
+        entities: { user: { key: 123, country: 'DE' } },
+      }),
+    ).toMatchObject({
+      value: 'control',
+      experiment: { assignmentReason: 'not-enrolled' },
     });
   });
 
