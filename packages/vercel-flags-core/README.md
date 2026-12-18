@@ -33,6 +33,22 @@ export default app;
 
 Outside Vercel, pass an SDK key explicitly: `createClient(process.env.FLAGS)`.
 
+### Load entities only when a flag needs them
+
+When the entities are expensive to build (for example, they need a database read), pass a function that returns them instead of the entities:
+
+```ts
+const result = await client.evaluate('new-checkout', false, async () => ({
+  team: await getTeam(teamId),
+}));
+```
+
+The client reads the flag's definition from its datafile and calls the function only when the definition can read entities. It does not call the function for a paused flag, for an active flag that serves one variant without targets or rules, or for a flag that is not defined. It always calls the function for a flag that is linked to an experiment, because exposure reports include the entities. If the function rejects, `evaluate()` rejects.
+
+`bulkEvaluate()` accepts a function too. It calls the function once, and only when one or more of the flags can read entities.
+
+The check uses the same datafile read as the evaluation. When the flag needs the entities, the client loads them and reads the datafile again from memory, so no additional network request is made in the common case.
+
 ### Read a connected project's flags
 
 Grant your project access from the source project's **Flags → Connections** page, then create a client with the source project's ID:

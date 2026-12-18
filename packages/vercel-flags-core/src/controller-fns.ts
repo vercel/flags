@@ -1,6 +1,7 @@
 import {
   type BulkEvaluationInput,
   bulkEvaluate as bulkEvalFlags,
+  dependsOnEntities,
   evaluate as evalFlag,
 } from './evaluate';
 import { internalReportValue } from './lib/report-value';
@@ -73,6 +74,38 @@ export async function evaluate<T, E = Record<string, unknown>>(
   defaultValue?: T,
   entities?: E,
 ): Promise<EvaluationResult<T>> {
+  return (await evaluateFlag(
+    id,
+    flagKey,
+    defaultValue,
+    entities,
+    false,
+  )) as EvaluationResult<T>;
+}
+
+/**
+ * Evaluates the flag without entities when its definition cannot read them.
+ *
+ * Returns null, without reporting or tracking an evaluation, when the
+ * definition can read entities. The caller then loads the entities and calls
+ * evaluate(). The check and the evaluation use the same datafile read, so a
+ * datafile update cannot make a flag that reads entities evaluate without them.
+ */
+export async function evaluateWithoutEntities<T>(
+  id: number,
+  flagKey: string,
+  defaultValue?: T,
+): Promise<EvaluationResult<T> | null> {
+  return evaluateFlag(id, flagKey, defaultValue, undefined, true);
+}
+
+async function evaluateFlag<T, E = Record<string, unknown>>(
+  id: number,
+  flagKey: string,
+  defaultValue: T | undefined,
+  entities: E | undefined,
+  skipIfEntitiesNeeded: boolean,
+): Promise<EvaluationResult<T> | null> {
   const controller = getInstance(id).controller as EvaluationTrackingController;
 
   let datafile: Datafile;
@@ -135,6 +168,13 @@ export async function evaluate<T, E = Record<string, unknown>>(
     return result;
   }
 
+  if (
+    skipIfEntitiesNeeded &&
+    dependsOnEntities(flagDefinition, datafile.environment)
+  ) {
+    return null;
+  }
+
   const evalStartTime = Date.now();
   const result = evalFlag<T>({
     defaultValue,
@@ -182,6 +222,31 @@ export async function bulkEvaluate<T, E = Record<string, unknown>>(
   flags: BulkEvaluateInput<T>[],
   entities?: E,
 ): Promise<Record<string, EvaluationResult<T>>> {
+  return (await bulkEvaluateFlags(id, flags, entities, false)) as Record<
+    string,
+    EvaluationResult<T>
+  >;
+}
+
+/**
+ * Evaluates the flags without entities when no definition can read them.
+ *
+ * Returns null, without reporting or tracking evaluations, when one or more
+ * definitions can read entities. See evaluateWithoutEntities().
+ */
+export async function bulkEvaluateWithoutEntities<T>(
+  id: number,
+  flags: BulkEvaluateInput<T>[],
+): Promise<Record<string, EvaluationResult<T>> | null> {
+  return bulkEvaluateFlags(id, flags, undefined, true);
+}
+
+async function bulkEvaluateFlags<T, E = Record<string, unknown>>(
+  id: number,
+  flags: BulkEvaluateInput<T>[],
+  entities: E | undefined,
+  skipIfEntitiesNeeded: boolean,
+): Promise<Record<string, EvaluationResult<T>> | null> {
   const controller = getInstance(id).controller as EvaluationTrackingController;
 
   let datafile: Datafile;
@@ -215,6 +280,21 @@ export async function bulkEvaluate<T, E = Record<string, unknown>>(
     connectionState: datafile.metrics.connectionState,
     mode: datafile.metrics.mode,
   };
+
+  if (
+    skipIfEntitiesNeeded &&
+    flags.some((flag) => {
+      const definition = datafile.definitions[flag.key] as
+        | Packed.FlagDefinition
+        | undefined;
+      return (
+        definition !== undefined &&
+        dependsOnEntities(definition, datafile.environment)
+      );
+    })
+  ) {
+    return null;
+  }
 
   const projectId = datafile.projectId;
   const results: Record<string, EvaluationResult<T>> = {};
