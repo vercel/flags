@@ -20,6 +20,7 @@ import {
   verifyAccess,
   version,
 } from '..';
+import { ensureAdapterInitialized } from '../lib/ensure-adapter-initialized';
 import {
   isFlagOverridesFromPlatform,
   verifyFlagOverridesFromPlatform,
@@ -32,6 +33,7 @@ import type {
   Decide,
   FlagDeclaration,
   FlagOverridesType,
+  FlagParamsType,
   FlagValuesType,
   Identify,
   ResolvedFlagDeclaration,
@@ -102,6 +104,21 @@ function getIdentify<ValueType, EntitiesType>(
   if (typeof definition.adapter?.identify === 'function') {
     return definition.adapter.identify;
   }
+}
+
+/**
+ * Deduplicates calls to identify per request, key being the function itself
+ */
+function getEntities<EntitiesType>(
+  identify: Identify<EntitiesType>,
+  store: FlagsRequestContext,
+  params: FlagParamsType,
+): ReturnType<Identify<EntitiesType>> {
+  if (!store.identifiers.has(identify)) {
+    store.identifiers.set(identify, identify(params));
+  }
+
+  return store.identifiers.get(identify) as ReturnType<Identify<EntitiesType>>;
 }
 
 /**
@@ -193,6 +210,21 @@ export function flag<
         setSpanAttribute('method', 'override');
         reportValue(definition.key, value);
         store.usedFlags[definition.key] = Promise.resolve(value as JsonValue);
+        try {
+          if (adapter?.experimental_reportOverride) {
+            const entities = identify
+              ? await getEntities(identify, store, { headers, cookies })
+              : undefined;
+            await ensureAdapterInitialized(adapter);
+            await adapter.experimental_reportOverride({
+              key: definition.key,
+              value,
+              entities,
+            });
+          }
+        } catch (error) {
+          console.error('flags: Failed to report flag override', error);
+        }
         return value;
       }
     }
@@ -200,16 +232,7 @@ export function flag<
     setSpanAttribute('method', 'decided');
     let entities: EntitiesType | undefined;
     if (identify) {
-      // Deduplicate calls to identify, key being the function itself
-      if (!store.identifiers.has(identify)) {
-        const entities = identify({
-          headers,
-          cookies,
-        });
-        store.identifiers.set(identify, entities);
-      }
-
-      entities = (await store.identifiers.get(identify)) as EntitiesType;
+      entities = await getEntities(identify, store, { headers, cookies });
     }
 
     const valuePromise = decide({
