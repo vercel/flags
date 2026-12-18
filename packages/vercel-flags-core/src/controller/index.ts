@@ -279,7 +279,17 @@ export class Controller implements ControllerInterface {
       return false;
     }
     this.onStreamData(next);
-    return true;
+    // The cache keeps its data when its version guard rejects the update (a
+    // configUpdatedAt that is not newer). Then the patch was not stored, and
+    // the next one would not fit: ask for a full datafile instead.
+    const stored = this.cache.peek()?.revision === next.revision;
+    if (!stored) {
+      debug(this.options.clientName, 'stream.patch.not-stored', () => ({
+        ...this.debugState(),
+        incomingRevision: next.revision,
+      }));
+    }
+    return stored;
   };
   private onStreamPrimed = (message: PrimedMessage) => {
     this.unauthorized = false;

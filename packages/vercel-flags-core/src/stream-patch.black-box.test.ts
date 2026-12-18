@@ -263,6 +263,29 @@ it('reconnects without X-Revision for a patch when no datafile is held', async (
   expect(await instance.getDatafile()).toMatchObject({ revision: 2 });
 });
 
+it('reconnects for a full datafile when the cache does not store the patch result', async () => {
+  const first = stream();
+  const second = stream();
+  streamFetch
+    .mockResolvedValueOnce(first.response)
+    .mockResolvedValueOnce(second.response);
+  const instance = client({ polling: false });
+  const initial = instance.initialize();
+  first.push(primed(1));
+  await initial;
+
+  // The same configUpdatedAt: the cache's version guard keeps revision 1.
+  first.push(patch({ data: { set: { revision: 2, configUpdatedAt: 1 } } }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(streamFetch).toHaveBeenCalledTimes(2);
+  expect(revisionHeader(1)).toBeNull();
+
+  second.push({ type: 'datafile', data: data(2, false) });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await instance.getDatafile()).toMatchObject({ revision: 2 });
+  expect(streamFetch).toHaveBeenCalledTimes(2);
+});
+
 it('is unaffected by a server that never sends patches', async () => {
   const live = stream();
   streamFetch.mockResolvedValueOnce(live.response);

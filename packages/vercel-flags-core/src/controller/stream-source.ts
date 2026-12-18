@@ -142,7 +142,13 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
             // Without a handler no datafile can be patched.
             const applied = this.applyPatch?.(message) ?? false;
             if (!applied) {
-              this.reconnectWithoutRevision('patch-not-applied');
+              if (!this.reconnectWithoutRevision('patch-not-applied')) {
+                // Already waiting for a full datafile, or not connected to
+                // reconnect: this patch is dropped, the next datafile fixes it.
+                debug(this.options.clientName, 'stream.patch.dropped', () => ({
+                  revisionWithheld: this.revisionWithheld,
+                }));
+              }
               return false;
             }
             // Like a datafile: it was stored, so revisions are trustworthy again.
