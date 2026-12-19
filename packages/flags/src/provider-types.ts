@@ -117,6 +117,19 @@ type Resolve<T> = (
  * booleans: a flag of a type without its method fails.
  */
 export interface Provider {
+  /** Experimental SDK extension. Return one result per item in input order. */
+  experimental_resolveBulkEvaluation?(
+    items: readonly {
+      key: string;
+      type: 'boolean' | 'string' | 'number' | 'json';
+      defaultValue: unknown;
+      providerOptions?: Readonly<Record<string, unknown>>;
+    }[],
+    context: EvaluationContext,
+    logger: Logger,
+  ):
+    | readonly ResolutionDetails<unknown>[]
+    | Promise<readonly ResolutionDetails<unknown>[]>;
   readonly metadata: ProviderMetadata;
   /**
    * Called one time before the first evaluation. The SDK shares one call

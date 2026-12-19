@@ -183,6 +183,16 @@ export async function resolveWithProvider(options: {
     logger,
     ...(providerOptions ? ([providerOptions] as const) : ([] as const)),
   );
+  const value = checkedValue(flagKey, type, details);
+  options.capture?.(details);
+  return value;
+}
+
+function checkedValue(
+  flagKey: string,
+  type: SourceFlagType,
+  details: ResolutionDetails<unknown>,
+) {
   if (details.errorCode) {
     throw new FlagEvaluationError(
       flagKey,
@@ -197,6 +207,46 @@ export async function resolveWithProvider(options: {
       `The provider returned ${JSON.stringify(details.value)}, but the flag has the type ${type}.`,
     );
   }
-  options.capture?.(details);
   return details.value;
+}
+
+type BulkMethod = NonNullable<Provider['experimental_resolveBulkEvaluation']>;
+type Item = Parameters<BulkMethod>[0][number];
+
+// All callers waiting on the same context resume together. Collect their
+// cache misses before starting one provider call in the next microtask.
+export function providerBatch(
+  provider: Provider,
+  method: BulkMethod,
+  entities: unknown,
+) {
+  const items: Item[] = [];
+  const pending = Promise.resolve().then(async () => {
+    const context = toOpenFeatureContext(entities);
+    if (provider.initialize) {
+      await initializeProvider(provider, context);
+    }
+    return method.call(provider, items, context, logger);
+  });
+  return (item: Item) => {
+    const index =
+      items.push({
+        ...item,
+        defaultValue:
+          item.defaultValue === undefined
+            ? PLACEHOLDERS[item.type]
+            : item.defaultValue,
+      }) - 1;
+    return pending.then((results) => {
+      const details = results[index];
+      if (!details) {
+        throw new FlagEvaluationError(
+          item.key,
+          'GENERAL',
+          'Missing bulk evaluation result',
+        );
+      }
+      return checkedValue(item.key, item.type, details);
+    });
+  };
 }

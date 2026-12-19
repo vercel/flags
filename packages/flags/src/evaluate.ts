@@ -13,6 +13,8 @@ import { internalReportValue, reportValue } from './lib/report-value';
 import { setSpanAttribute, setSpanError, trace } from './lib/tracing';
 import {
   initializeProvider,
+  providerBatch,
+  type SourceFlagType,
   toOpenFeatureContext,
 } from './provider-evaluation';
 import type { Provider, ResolutionDetails } from './provider-types';
@@ -324,10 +326,23 @@ function directScope(scope: RequestScope): RequestScope {
 
 type Capture = (details: Partial<ResolutionDetails<unknown>>) => void;
 
+// Keep batch state private to the call options created by evaluate().
+type Batch = {
+  scope: RequestScope;
+  overrides: Record<string, unknown> | null;
+  contexts: Map<unknown, Promise<ResolvedEntities<unknown>>>;
+  providers: Map<
+    ResolvedEntities<unknown>,
+    Map<Provider, ReturnType<typeof providerBatch>>
+  >;
+};
+const batches = new WeakMap<object, Batch>();
+
 /** Both call forms use the same request, targeting and decision pipeline. */
 export function getRun<V, E>(
   definition: ResolvedFlagDeclaration<V, E>,
   createDecide: (capture?: Capture) => Decide<V, E>,
+  bulkType?: SourceFlagType,
 ) {
   const decide = createDecide();
   let cache:
@@ -349,17 +364,40 @@ export function getRun<V, E>(
     ) {
       throw new TypeError('Use input or evaluationContext');
     }
-    const requestScope = await scopeOf(options.request);
+    const batch = batches.get(options);
+    const requestScope = batch?.scope ?? (await scopeOf(options.request));
     const scope = options.ignoreOverrides
       ? directScope(requestScope)
       : requestScope;
-    const overrides = options.ignoreOverrides ? null : await scope.overrides();
-    const { entities, entitiesKey, contextError } = await resolveEntities<E>(
-      definition.source,
-      requestScope,
-      options.input,
-      options.evaluationContext,
-    );
+    let overrides: Batch['overrides'];
+    let resolved: ResolvedEntities<E>;
+    if (batch) {
+      overrides = batch.overrides;
+      const key =
+        options.evaluationContext === undefined
+          ? definition.source.getEvaluationContext
+          : undefined;
+      let context = batch.contexts.get(key);
+      if (!context) {
+        context = resolveEntities(
+          definition.source,
+          requestScope,
+          options.input,
+          options.evaluationContext,
+        );
+        batch.contexts.set(key, context);
+      }
+      resolved = (await context) as ResolvedEntities<E>;
+    } else {
+      overrides = options.ignoreOverrides ? null : await scope.overrides();
+      resolved = await resolveEntities<E>(
+        definition.source,
+        requestScope,
+        options.input,
+        options.evaluationContext,
+      );
+    }
+    const { entities, entitiesKey, contextError } = resolved;
 
     function evaluate(capture?: Capture) {
       return applyResult({
@@ -373,6 +411,33 @@ export function getRun<V, E>(
         produce: () => {
           if (contextError) {
             throw contextError.error;
+          }
+          const provider = definition.source.provider;
+          if (
+            batch &&
+            bulkType &&
+            typeof provider.experimental_resolveBulkEvaluation === 'function'
+          ) {
+            let group = batch.providers.get(resolved);
+            if (!group) {
+              group = new Map();
+              batch.providers.set(resolved, group);
+            }
+            let enqueue = group.get(provider);
+            if (!enqueue) {
+              enqueue = providerBatch(
+                provider,
+                provider.experimental_resolveBulkEvaluation,
+                entities,
+              );
+              group.set(provider, enqueue);
+            }
+            return enqueue({
+              key: definition.key,
+              type: bulkType,
+              defaultValue: definition.defaultValue,
+              providerOptions: definition.providerOptions,
+            }) as Promise<V>;
           }
           const resolve = capture ? createDecide(capture) : decide;
           return resolve({
@@ -487,8 +552,8 @@ function optionsOf(
  * Resolves a set of flags in a single call.
  *
  * Pre-reads headers, cookies, and the override cookie once for the whole
- * batch. Then the provider of the source evaluates each flag. The flags of a
- * source share one evaluation context.
+ * batch. Direct flags with the same provider and context share one call
+ * when the provider implements experimental_resolveBulkEvaluation.
  *
  * Accepts either an array of flags (positional results) or an object whose
  * values are flags (keyed results).
@@ -559,24 +624,34 @@ async function evaluateImpl(
   // Read the request and the overrides one time for all flags. The flags
   // which run below without a request use the same state.
   const scope = await scopeOf(request);
-  if (!ignoreOverrides) {
-    await scope.overrides();
-  }
+  const overrides = ignoreOverrides ? null : await scope.overrides();
 
   return runtime.runInScope(scope, async () => {
     if (input !== undefined && evaluationContext !== undefined) {
       throw new TypeError('Use input or evaluationContext');
     }
     const entries = Object.entries(flags);
+    const batch: Batch = {
+      scope,
+      overrides,
+      contexts: new Map(),
+      providers: new Map(),
+    };
     const values = await Promise.all(
-      entries.map(([, flagFn]) =>
-        (flagFn as FlagWithInput<unknown, unknown, unknown>)({
+      entries.map(([, flagFn]) => {
+        const options = {
           ...(evaluationContext === undefined
             ? { input }
             : { evaluationContext }),
           ignoreOverrides,
-        }),
-      ),
+        };
+        batches.set(options, batch);
+        try {
+          return (flagFn as FlagWithInput<unknown, unknown, unknown>)(options);
+        } finally {
+          batches.delete(options);
+        }
+      }),
     );
     const result: any = Array.isArray(flags) ? new Array(entries.length) : {};
     entries.forEach(([name], i) => {

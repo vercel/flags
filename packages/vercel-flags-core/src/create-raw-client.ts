@@ -229,7 +229,12 @@ export function createCreateRawClient(fns: {
           const exposures: experimental_Exposure[] = [];
           const seen = new Set<string>();
           for (const flag of flags) {
-            if (seen.has(flag.key)) continue;
+            if (
+              flag.options?.experimental_exposureLogging === false ||
+              seen.has(flag.key)
+            ) {
+              continue;
+            }
             seen.add(flag.key);
             const result = results[flag.key];
             if (!result) continue;

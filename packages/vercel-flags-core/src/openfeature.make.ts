@@ -60,6 +60,43 @@ function mapReason(reason: Reason): ResolutionReason {
   }
 }
 
+type BulkItem = {
+  key: string;
+  type: 'boolean' | 'string' | 'number' | 'json';
+  defaultValue: unknown;
+  providerOptions?: Readonly<Record<string, unknown>>;
+};
+
+function resolution<T>(
+  flagKey: string,
+  type: BulkItem['type'],
+  defaultValue: T,
+  result?: EvaluationResult<T>,
+): ResolutionDetails<T> {
+  if (!result || result.reason === Reason.ERROR) {
+    return {
+      value: defaultValue,
+      reason: StandardResolutionReasons.ERROR,
+      errorCode: ErrorCode.GENERAL,
+      errorMessage: result?.errorMessage,
+    };
+  }
+  if (type !== 'json' && typeof result.value !== type) {
+    return {
+      value: defaultValue,
+      reason: StandardResolutionReasons.ERROR,
+      errorCode: ErrorCode.TYPE_MISMATCH,
+      errorMessage: `Expected ${type} value for flag "${flagKey}"`,
+    };
+  }
+  return {
+    value: result.value as T,
+    reason: mapReason(result.reason),
+    ...resolutionMetadata(result),
+    ...(type === 'boolean' ? {} : { errorMessage: result.errorMessage }),
+  };
+}
+
 export function make(
   createClient: (sdkKeyOrConnectionString: string) => FlagsClient,
   defaultFlagsClient: FlagsClient,
@@ -122,6 +159,24 @@ export function make(
       });
     }
 
+    /** Experimental Flags SDK extension. Results follow input order. */
+    async experimental_resolveBulkEvaluation(
+      items: readonly BulkItem[],
+      context: EvaluationContext,
+    ): Promise<ResolutionDetails<unknown>[]> {
+      const results = await this.client.bulkEvaluate<unknown>(
+        items.map(({ key, defaultValue, providerOptions }) => ({
+          key,
+          defaultValue,
+          options: evaluationOptions(providerOptions),
+        })),
+        context,
+      );
+      return items.map(({ key, type, defaultValue }) =>
+        resolution(key, type, defaultValue, results[key]),
+      );
+    }
+
     async resolveBooleanEvaluation(
       flagKey: string,
       defaultValue: boolean,
@@ -136,29 +191,7 @@ export function make(
         evaluationOptions(providerOptions),
       );
 
-      if (result.reason === Reason.ERROR) {
-        return {
-          value: defaultValue,
-          reason: StandardResolutionReasons.ERROR,
-          errorCode: ErrorCode.GENERAL,
-          errorMessage: result.errorMessage,
-        };
-      }
-
-      if (typeof result.value !== 'boolean') {
-        return {
-          value: defaultValue,
-          reason: StandardResolutionReasons.ERROR,
-          errorCode: ErrorCode.TYPE_MISMATCH,
-          errorMessage: `Expected boolean value for flag "${flagKey}"`,
-        };
-      }
-
-      return {
-        value: result.value,
-        reason: mapReason(result.reason),
-        ...resolutionMetadata(result),
-      };
+      return resolution(flagKey, 'boolean', defaultValue, result);
     }
 
     async resolveStringEvaluation(
@@ -175,30 +208,7 @@ export function make(
         evaluationOptions(providerOptions),
       );
 
-      if (result.reason === Reason.ERROR) {
-        return {
-          value: defaultValue,
-          reason: StandardResolutionReasons.ERROR,
-          errorCode: ErrorCode.GENERAL,
-          errorMessage: result.errorMessage,
-        };
-      }
-
-      if (typeof result.value !== 'string') {
-        return {
-          value: defaultValue,
-          reason: StandardResolutionReasons.ERROR,
-          errorCode: ErrorCode.TYPE_MISMATCH,
-          errorMessage: `Expected string value for flag "${flagKey}"`,
-        };
-      }
-
-      return {
-        value: result.value,
-        reason: mapReason(result.reason),
-        ...resolutionMetadata(result),
-        errorMessage: result.errorMessage,
-      };
+      return resolution(flagKey, 'string', defaultValue, result);
     }
 
     async resolveNumberEvaluation(
@@ -215,30 +225,7 @@ export function make(
         evaluationOptions(providerOptions),
       );
 
-      if (result.reason === Reason.ERROR) {
-        return {
-          value: defaultValue,
-          reason: StandardResolutionReasons.ERROR,
-          errorCode: ErrorCode.GENERAL,
-          errorMessage: result.errorMessage,
-        };
-      }
-
-      if (typeof result.value !== 'number') {
-        return {
-          value: defaultValue,
-          reason: StandardResolutionReasons.ERROR,
-          errorCode: ErrorCode.TYPE_MISMATCH,
-          errorMessage: `Expected number value for flag "${flagKey}"`,
-        };
-      }
-
-      return {
-        value: result.value,
-        reason: mapReason(result.reason),
-        ...resolutionMetadata(result),
-        errorMessage: result.errorMessage,
-      };
+      return resolution(flagKey, 'number', defaultValue, result);
     }
 
     async resolveObjectEvaluation<T extends JsonValue>(
@@ -255,21 +242,7 @@ export function make(
         evaluationOptions(providerOptions),
       );
 
-      if (result.reason === Reason.ERROR) {
-        return {
-          value: defaultValue,
-          reason: StandardResolutionReasons.ERROR,
-          errorCode: ErrorCode.GENERAL,
-          errorMessage: result.errorMessage,
-        };
-      }
-
-      return {
-        value: result.value,
-        reason: mapReason(result.reason),
-        ...resolutionMetadata(result),
-        errorMessage: result.errorMessage,
-      };
+      return resolution(flagKey, 'json', defaultValue, result);
     }
   };
 }

@@ -133,6 +133,7 @@ export function flag<
         });
       };
     },
+    !definition.decide && !resolver ? sourceFlagTypeOf(definition) : undefined,
   );
   const origin = getOrigin(resolvedDefinition);
   const options = normalizeOptions<ValueType>(definition.options);

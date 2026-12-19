@@ -494,3 +494,36 @@ describe('VercelProvider', () => {
     });
   });
 });
+
+it('passes individual defaults and exposure settings in one client call', async () => {
+  const bulkEvaluate = vi.fn().mockResolvedValue({
+    a: { value: true, reason: 'fallthrough' },
+    b: { value: 'bad', reason: 'fallthrough' },
+  });
+  const provider = new VercelProvider({
+    bulkEvaluate,
+  } as unknown as FlagsClient);
+  const options = { experimental_exposureLogging: false };
+  const results = await provider.experimental_resolveBulkEvaluation(
+    [
+      {
+        key: 'a',
+        type: 'boolean',
+        defaultValue: false,
+        providerOptions: options,
+      },
+      { key: 'b', type: 'number', defaultValue: 7 },
+    ],
+    { targetingKey: 'user' },
+  );
+  expect(bulkEvaluate).toHaveBeenCalledOnce();
+  expect(bulkEvaluate).toHaveBeenCalledWith(
+    [
+      { key: 'a', defaultValue: false, options },
+      { key: 'b', defaultValue: 7 },
+    ],
+    { targetingKey: 'user' },
+  );
+  expect(results[0]?.value).toBe(true);
+  expect(results[1]).toMatchObject({ value: 7, errorCode: 'TYPE_MISMATCH' });
+});

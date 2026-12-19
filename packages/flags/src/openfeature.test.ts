@@ -11,6 +11,7 @@ import type {
 } from '@openfeature/server-sdk';
 import { InMemoryProvider } from '@openfeature/server-sdk';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { evaluate } from './evaluate';
 import { flag } from './flag';
 import type { EvaluationContext, Logger, Provider } from './provider-types';
 import { runtime } from './runtime';
@@ -73,4 +74,59 @@ describe('a provider of the OpenFeature server SDK', () => {
     // An unknown flag is FLAG_NOT_FOUND: the flag returns its defaultValue
     expect(values).toEqual([true, 'Sale', true]);
   });
+});
+
+it('shares bulk reads by context and isolates failures and cached values', async () => {
+  const bulk = vi.fn<
+    NonNullable<Provider['experimental_resolveBulkEvaluation']>
+  >((items) =>
+    items.map((item) => ({ value: item.key === 'failed' ? 123 : true })),
+  );
+  const provider = {
+    metadata: { name: 'test' },
+    resolveBooleanEvaluation: vi.fn(),
+    experimental_resolveBulkEvaluation: bulk,
+    initialize: vi.fn(),
+  };
+  const source = defineSource({ provider });
+  const providerOptions = { experimental_exposureLogging: false };
+  const first = flag({ key: 'first', source, providerOptions });
+  const failed = flag({
+    key: 'failed',
+    source,
+    type: 'string',
+    defaultValue: 'fallback',
+  });
+  const other = flag({
+    key: 'other',
+    source: defineSource({
+      provider,
+      getEvaluationContext: () => ({ targetingKey: 'other' }),
+    }),
+  });
+  await runtime.onInvoke(new Request('https://example.com'), async () => {
+    expect(await evaluate([first, failed, first, other])).toEqual([
+      true,
+      'fallback',
+      true,
+      true,
+    ]);
+    expect(await first()).toBe(true);
+  });
+  expect(provider.initialize).toHaveBeenCalledOnce();
+  expect(provider.resolveBooleanEvaluation).not.toHaveBeenCalled();
+  expect(bulk).toHaveBeenCalledTimes(2);
+  expect(bulk).toHaveBeenCalledWith(
+    [
+      { key: 'first', type: 'boolean', defaultValue: false, providerOptions },
+      { key: 'failed', type: 'string', defaultValue: 'fallback' },
+    ],
+    {},
+    expect.anything(),
+  );
+  expect(bulk).toHaveBeenCalledWith(
+    [expect.objectContaining({ key: 'other' })],
+    { targetingKey: 'other' },
+    expect.anything(),
+  );
 });
