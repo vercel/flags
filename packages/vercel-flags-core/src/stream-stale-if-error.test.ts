@@ -168,6 +168,78 @@ afterEach(async () => {
 
 describe('stream stale-if-error through the public API', () => {
   it.each([
+    { projectId: 'prj_other' },
+    { environment: 'development' },
+  ])('reconnects once without X-Revision when primed names another identity %j', async (override) => {
+    const { instance, stream } = await start({ staleIfError: 0 });
+    const snapshot = await instance.getDatafile();
+    const reconnect = mockStream();
+    streamFetch.mockResolvedValueOnce(reconnect.response);
+
+    stream.push(primed(override));
+    await vi.advanceTimersByTimeAsync(0);
+
+    // One immediate reconnect, no X-Revision, and the current data keeps serving.
+    expect(streamFetch).toHaveBeenCalledTimes(2);
+    const headers = new Headers(streamFetch.mock.calls[1]![1]?.headers);
+    expect(headers.has('X-Revision')).toBe(false);
+    expect((await instance.getDatafile()).definitions).toBe(
+      snapshot.definitions,
+    );
+
+    // The full datafile replaces the cache although it is not newer.
+    reconnect.push({
+      type: 'datafile',
+      data: data({
+        ...override,
+        configUpdatedAt: 5,
+        revision: 3,
+        definitions: {
+          flagA: {
+            environments: { production: 0, development: 0 },
+            variants: [false, true],
+          },
+        },
+      }),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const replaced = await instance.getDatafile();
+    expect(replaced).toMatchObject({ ...override, revision: 3 });
+    expect(await instance.evaluate('flagA')).toMatchObject({ value: false });
+
+    // Later reconnects send the new revision again.
+    reconnect.close();
+    const third = mockStream();
+    streamFetch.mockResolvedValueOnce(third.response);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(streamFetch).toHaveBeenCalledTimes(3);
+    const thirdHeaders = new Headers(streamFetch.mock.calls[2]![1]?.headers);
+    expect(thirdHeaders.get('X-Revision')).toBe('3');
+  });
+
+  it('does not reconnect again while a full datafile is awaited', async () => {
+    const { stream } = await start({ staleIfError: 0 });
+    const reconnect = mockStream();
+    streamFetch.mockResolvedValueOnce(reconnect.response);
+    stream.push(primed({ environment: 'development' }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(streamFetch).toHaveBeenCalledTimes(2);
+
+    // A repeated mismatch before any data must not start a loop.
+    reconnect.push(primed({ environment: 'development' }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(streamFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not reconnect when primed has the same identity and another revision', async () => {
+    const { instance, stream } = await start({ staleIfError: 0 });
+    stream.push(primed({ revision: 8 }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(streamFetch).toHaveBeenCalledTimes(1);
+    expect((await instance.evaluate('flagA')).value).toBe(true);
+  });
+
+  it.each([
     'ping',
     'primed',
   ] as const)('resets stream freshness on %s without changing the fetched snapshot', async (type) => {
@@ -208,8 +280,8 @@ describe('stream stale-if-error through the public API', () => {
     await vi.advanceTimersByTimeAsync(60_001);
     for (const override of [
       { revision: 6 },
-      { projectId: 'other' },
-      { environment: 'preview' },
+      { projectId: undefined },
+      { environment: undefined },
     ]) {
       stream.push(primed(override));
       await vi.advanceTimersByTimeAsync(0);
@@ -335,7 +407,10 @@ describe('stream stale-if-error through the public API', () => {
         configUpdatedAt: configUpdatedAt as number,
         revision: 8,
         definitions: {
-          flagA: { environments: { production: 0 }, variants: [false, true] },
+          flagA: {
+            environments: { production: 0, development: 0 },
+            variants: [false, true],
+          },
         },
       }),
     });
@@ -392,7 +467,7 @@ describe('stream stale-if-error through the public API', () => {
     expectRequests(['0', '1']);
   });
 
-  it('rejects old, unequal, malformed, missing, nonfinite, or wrong-identity primed confirmations', async () => {
+  it('rejects old, unequal, malformed, missing, nonfinite, or malformed primed confirmations', async () => {
     const { instance, stream } = await start({ staleIfError: 0 });
     const snapshot = await instance.getDatafile();
     const reconnect = mockStream();
@@ -407,9 +482,7 @@ describe('stream stale-if-error through the public API', () => {
       { revision: 'invalid' },
       { revision: null },
       { revision: undefined },
-      { projectId: 'other' },
       { projectId: undefined },
-      { environment: 'preview' },
       { environment: undefined },
     ]) {
       reconnect.push(primed(override));
@@ -472,8 +545,6 @@ describe('stream stale-if-error through the public API', () => {
 
   it.each([
     { configUpdatedAt: 9 },
-    { projectId: 'other' },
-    { environment: 'preview' },
   ])('recovers on rejected stream data %j without replacing the snapshot', async (override) => {
     const { instance, stream } = await start({ staleIfError: 0 });
     const snapshot = await instance.getDatafile();

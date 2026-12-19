@@ -748,14 +748,50 @@ describe('DatafileCache', () => {
       expect(incoming).toEqual(snapshot);
     });
 
+    it.each([
+      ['another project', { projectId: 'prj_other' }],
+      ['another environment', { environment: 'preview' }],
+    ])('replaces the stored data with a response for %s even if it is not newer', (_, overrides) => {
+      const cache = new DatafileCache(unexpectedFetch, 100);
+      const original = Object.freeze({
+        ...data('bundled'),
+        configUpdatedAt: 5,
+        revision: 42,
+      });
+      cache.seed(original);
+      expect(cache.differsInIdentity(response(overrides))).toBe(true);
+      expect(cache.differsInIdentity(response())).toBe(false);
+
+      const incoming = Object.freeze(
+        response({ ...overrides, configUpdatedAt: 1, revision: 7 }),
+      );
+      cache.updateFromSource(incoming, 'stream');
+
+      expect(cache.read()).toMatchObject({
+        ...overrides,
+        revision: 7,
+        _origin: 'stream',
+      });
+      expect(cache.revision).toBe(7);
+    });
+
+    it('keeps requiring a newer version within the same identity', () => {
+      const cache = new DatafileCache(unexpectedFetch, 100);
+      const original = Object.freeze({
+        ...data('bundled'),
+        configUpdatedAt: 5,
+      });
+      cache.seed(original);
+      cache.updateFromSource(response({ configUpdatedAt: 1 }), 'stream');
+      expect(cache.read()).toBe(original);
+    });
+
     describe.each([
       0, 100,
     ])('rejected responses with policy %s', (staleIfErrorMs) => {
       it.each([
         ['older version', { configUpdatedAt: 0 }],
         ['older numeric string', { configUpdatedAt: '0' }],
-        ['wrong project', { projectId: 'prj_other' }],
-        ['wrong environment', { environment: 'preview' }],
         ['numeric NaN', { configUpdatedAt: NaN }],
         ['negative Infinity', { configUpdatedAt: -Infinity }],
         ['string negative Infinity', { configUpdatedAt: '-Infinity' }],

@@ -275,7 +275,11 @@ describe('UsageTracker', () => {
           resolveToken: () => Promise.resolve('primary-oidc-token'),
           getStaticBundledDefinitionsLookup: () => undefined,
           resolveBundledDefinitionsLookup: () =>
-            Promise.resolve({ type: 'project-id', projectId: 'prj_123' }),
+            Promise.resolve({
+              type: 'project-id',
+              projectId: 'prj_123',
+              environment: 'production',
+            }),
         },
         host: 'https://example.com',
         fetch: fetchMock,
@@ -1378,7 +1382,11 @@ describe('runtime ingest transport', () => {
         resolveToken,
         getStaticBundledDefinitionsLookup: () => undefined,
         resolveBundledDefinitionsLookup: () =>
-          Promise.resolve({ type: 'project-id' as const, projectId: 'prj_1' }),
+          Promise.resolve({
+            type: 'project-id' as const,
+            projectId: 'prj_1',
+            environment: 'production',
+          }),
       },
       host: 'https://example.com',
       fetch: fetchMock,
@@ -1529,6 +1537,7 @@ describe('runtime ingest transport', () => {
           Promise.resolve({
             type: 'project-id' as const,
             projectId: 'prj_source',
+            environment: 'production',
           }),
       },
       host: 'https://example.com',

@@ -22,6 +22,7 @@ const options = {
     resolveBundledDefinitionsLookup: async () => ({
       type: 'project-id' as const,
       projectId: 'prj_test',
+      environment: 'production',
     }),
   },
   fetch: transport,

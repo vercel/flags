@@ -35,6 +35,10 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
   private revision: () => number | undefined;
   private abortController: AbortController | undefined;
   private promise: Promise<void> | undefined;
+  /** Reconnects the current connection immediately, while one is open. */
+  private reconnect: (() => void) | undefined;
+  /** While set, connections send no X-Revision, so the server sends a full datafile. */
+  private revisionWithheld = false;
 
   constructor(options: NormalizedOptions, revision: () => number | undefined) {
     super();
@@ -105,11 +109,20 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
           sourceProjectId: this.options.auth.sourceProjectId,
           abortController,
           fetch: this.options.fetch,
-          revision: this.revision,
+          revision: () => (this.revisionWithheld ? undefined : this.revision()),
+          onReconnectControl: (reconnect) => {
+            // A stopped connection ends asynchronously and must not clear the
+            // control of the connection that replaced it.
+            if (this.abortController === abortController) {
+              this.reconnect = reconnect;
+            }
+          },
         },
         {
           onDatafile: (newData) => {
             this.emit('data', newData);
+            // The datafile is stored by now, so revisions are trustworthy again.
+            this.revisionWithheld = false;
             this.emit('connected');
           },
           onPrimed: (message) => {
@@ -136,9 +149,30 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
   }
 
   /**
+   * Used when the base the stream was told about is not what the server
+   * thinks (a `primed` message for another project or environment, later a
+   * `patch` with another base): reconnects once, immediately, without the
+   * X-Revision header, so the server sends a full datafile. Revisions stay
+   * withheld until a datafile from the stream was stored, so this cannot
+   * loop. Returns false when it is already in effect or there is no
+   * connection to renew.
+   */
+  reconnectWithoutRevision(reason: string): boolean {
+    if (this.revisionWithheld || !this.reconnect) return false;
+    debug(this.options.clientName, 'stream.reconnect.without-revision', () => ({
+      reason,
+    }));
+    this.revisionWithheld = true;
+    this.reconnect();
+    return true;
+  }
+
+  /**
    * Stop the stream connection.
    */
   stop(): void {
+    this.revisionWithheld = false;
+    this.reconnect = undefined;
     if (this.abortController) {
       debug(this.options.clientName, 'stream.stop');
     }

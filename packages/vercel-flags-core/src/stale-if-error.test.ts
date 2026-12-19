@@ -294,8 +294,6 @@ describe('polling stale-if-error through the public API', () => {
 
   it.each([
     { configUpdatedAt: 9 },
-    { projectId: 'other' },
-    { environment: 'preview' },
   ])('renews polling freshness for a rejected response %j without replacing the snapshot', async (override) => {
     const instance = client({
       polling: { intervalMs: 45_000, initTimeoutMs: 3_000 },
@@ -447,8 +445,6 @@ describe('polling stale-if-error through the public API', () => {
 
   it.each([
     { configUpdatedAt: 9 },
-    { projectId: 'other' },
-    { environment: 'preview' },
     { configUpdatedAt: NaN },
     { configUpdatedAt: -Infinity },
   ])('recovers on rejected data %j without replacing the snapshot', async (override) => {
