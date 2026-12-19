@@ -1,5 +1,11 @@
 # @vercel/flags
 
+## 5.0.0-standard.9
+
+### Patch Changes
+
+- [#772](https://github.com/vercel/flags/pull/772) [`e27cc65`](https://github.com/vercel/flags/commit/e27cc651cca10a4086c40f767d06a6d2fb27f4e3) Thanks [@dferber90](https://github.com/dferber90)! - Use the optional experimental_resolveBulkEvaluation method in evaluate() to share a Vercel provider read across flags with the same context. Each flag keeps its default value and exposure settings.
+
 ## 5.0.0-standard.8
 
 ### Minor Changes
