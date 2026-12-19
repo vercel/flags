@@ -141,6 +141,7 @@ export type Source = {
 export type BulkEvaluateInput<T = Value> = {
   key: string;
   defaultValue?: T;
+  options?: experimental_EvaluationOptions;
 };
 
 /** Options that control side effects of an evaluation call. */

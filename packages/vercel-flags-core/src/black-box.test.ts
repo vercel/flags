@@ -5019,6 +5019,19 @@ describe('Controller (black-box)', () => {
         entity,
       );
 
+      reportExposures.mockClear();
+      await client.bulkEvaluate(
+        [
+          { key: 'flagA', options: { experimental_exposureLogging: false } },
+          { key: 'flagB' },
+        ],
+        entity,
+      );
+      expect(reportExposures).toHaveBeenCalledWith(
+        [expect.objectContaining({ flagKey: 'flagB' })],
+        entity,
+      );
+
       await client.shutdown();
     });
 
