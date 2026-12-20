@@ -600,6 +600,36 @@ Commit the declaration files. Then the type check works in a new clone, in CI an
 
 When the content mappers of TypeScript are stable, TypeScript reads the flags files itself, and the declaration files are not necessary any more.
 
+### Check for unused flags
+
+Run `npx flags check --unused` in the application directory, or specify it with `--dir`.
+The command reads the files without running the application or generating declarations.
+It exits with code 1 if a flag in a `.flags` file has no named value import.
+It reports the file, line and export name.
+
+```ts
+import { banner as showBanner } from './shop.flags'; // Counts as a use of banner.
+import type { checkout } from './shop.flags'; // Only uses the type.
+import * as flags from './shop.flags'; // Discovery alone does not count.
+```
+
+The check scans JavaScript and TypeScript, including JSX and TSX. It resolves relative
+paths and path aliases from the project’s `tsconfig.json` or `jsconfig.json`.
+It skips tests, stories, scripts, declaration files and build output.
+It checks direct imports only. Namespace access, re-exports, dynamic imports and
+imports in component files such as `.svelte` do not count. A named import counts
+even if the application never calls the flag.
+
+For a flag that must stay available without a named import, specify the project-relative
+file and export name. Repeat `--ignore` for each exception.
+
+```sh
+npx flags check --unused --ignore 'src/shop.flags#checkout'
+```
+
+The check also fails if an ignored flag gains an import or its declaration is removed.
+Remove the obsolete exception to make the check pass.
+
 ## Upgrading from v4
 
 - Import `flag`, `evaluate`, `dedupe`, `precompute`, `generatePermutations` and `getPrecomputed` from `flags`. `flags/next` and `flags/sveltekit` are removed.

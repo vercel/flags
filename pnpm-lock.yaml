@@ -1367,6 +1367,9 @@ importers:
       '@arethetypeswrong/cli':
         specifier: 0.18.5
         version: 0.18.5
+      '@babel/parser':
+        specifier: 7.29.7
+        version: 7.29.7
       '@openfeature/core':
         specifier: 1.9.1
         version: 1.9.1
@@ -1388,6 +1391,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.0.4
         version: 6.0.4(vite@8.1.7(@types/node@22.14.0)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
+      get-tsconfig:
+        specifier: 4.13.6
+        version: 4.13.6
       msw:
         specifier: 2.6.4
         version: 2.6.4(@types/node@22.14.0)(typescript@5.9.3)

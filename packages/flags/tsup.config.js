@@ -24,6 +24,8 @@ const defaultConfig = {
   minify: false,
   clean: true,
   skipNodeModulesBundle: true,
+  // Only the CLI uses these parsers. Applications need no extra dependencies.
+  noExternal: ['@babel/parser', 'get-tsconfig', 'resolve-pkg-maps'],
   dts: true,
   external: [/^node:.*/, 'node_modules'],
   esbuildPlugins: [keepFrameworkImport],

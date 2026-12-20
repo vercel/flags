@@ -83,7 +83,7 @@ function idOf(projectDir: string, path: string): string {
  * for each directory, `dir` included. Reads only the directories, and does
  * not follow symbolic links.
  */
-function walk(
+export function walk(
   dir: string,
   visit: (path: string) => void,
   enter?: (dir: string) => void,

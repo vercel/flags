@@ -14,7 +14,37 @@ import {
   generateFlagsFileTypes,
   resolveFlagsFileTypeConflicts,
 } from './flags-file/typegen';
+import { checkUnusedFlags } from './flags-file/unused';
 import { FlagsModuleConflictError } from './lib/find-flags-modules';
+
+const CHECK_USAGE = `Usage: flags check --unused [--dir <directory>] [--ignore <file.flags#export>]
+
+Report flags without a named value import in application JavaScript or TypeScript.
+Repeat --ignore for each exception. An obsolete exception also fails the check.`;
+
+function check(args: string[]): number {
+  const { values } = parseArgs({
+    args,
+    options: {
+      unused: { type: 'boolean' },
+      dir: { type: 'string' },
+      ignore: { type: 'string', multiple: true },
+      help: { type: 'boolean' },
+    },
+  });
+  if (values.help || !values.unused) {
+    console.log(CHECK_USAGE);
+    return values.help ? 0 : 2;
+  }
+  const issues = checkUnusedFlags(
+    resolve(values.dir ?? process.cwd()),
+    values.ignore,
+  );
+  for (const issue of issues) {
+    console.error(issue);
+  }
+  return issues.length ? 1 : 0;
+}
 
 const USAGE = `Usage: flags typegen [--check | --resolve] [--dir <directory>]
 
@@ -102,11 +132,14 @@ function typegen(args: string[]): number {
 
 function main(argv: string[]): number {
   const [command, ...rest] = argv;
+  if (command === 'check') {
+    return check(rest);
+  }
   if (command === 'typegen') {
     return typegen(rest);
   }
   if (command === undefined || command === '--help' || command === 'help') {
-    console.log(USAGE);
+    console.log(`${USAGE}\n\n${CHECK_USAGE}`);
     return command === undefined ? 2 : 0;
   }
   console.error(`flags: Unknown command "${command}".\n\n${USAGE}`);
