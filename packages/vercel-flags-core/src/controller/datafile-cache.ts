@@ -170,8 +170,9 @@ export class DatafileCache {
 
   /**
    * Same as updateFromSource, and reports whether the message was resolved:
-   * stored, an exact match of the held snapshot, or legacy (untagged) data.
-   * False means a snapshot-aware message was rejected and confirmed nothing.
+   * stored, an exact match of the held snapshot, or legacy (untagged) data
+   * that is not a protected lower revision. False means the message was
+   * rejected and confirmed nothing.
    */
   applyFromSource(incoming: DatafileInput, origin: DataOrigin): boolean {
     const exact = this.isExactHeld(incoming);
@@ -187,19 +188,19 @@ export class DatafileCache {
       debug(this.clientName, 'cache.update.accepted', this.debugState);
       return true;
     }
-    // A snapshot-aware message that is neither stored nor the exact held
-    // snapshot proves nothing about the held data, so it confirms nothing.
-    const unresolved =
-      protectedLower || (!exact && this.isRejectedSnapshot(incoming));
-    if (!unresolved) this.confirm(origin);
+    // One decision for both confirming and reporting: a message that was not
+    // stored is resolved only when it is the exact held snapshot or legacy
+    // (untagged) data, and never when a lower revision was protected.
+    const resolved =
+      !protectedLower && (exact || !isSnapshotTag(incoming.snapshotTag));
+    if (resolved) this.confirm(origin);
     debug(this.clientName, 'cache.update.ignored', () => ({
       ...this.debugState(),
       incomingOrigin: origin,
       incomingRevision: incoming.revision,
       incomingConfigUpdatedAt: parseConfigUpdatedAt(incoming.configUpdatedAt),
     }));
-    // Legacy (untagged) messages stay resolved: no snapshot to validate.
-    return exact || !isSnapshotTag(incoming.snapshotTag);
+    return resolved;
   }
 
   /** Same identity, same positive revision and the same valid tag as held. */
@@ -212,18 +213,6 @@ export class DatafileCache {
       incoming.revision === held.revision &&
       isSnapshotTag(incoming.snapshotTag) &&
       incoming.snapshotTag === this.snapshotTag
-    );
-  }
-
-  /** A tagged message of the held revision, for the held identity, that was not stored. */
-  private isRejectedSnapshot(incoming: DatafileInput): boolean {
-    const held = this.data;
-    return (
-      held !== undefined &&
-      !this.differsInIdentity(incoming) &&
-      isPositiveRevision(held.revision) &&
-      incoming.revision === held.revision &&
-      isSnapshotTag(incoming.snapshotTag)
     );
   }
 

@@ -517,3 +517,44 @@ it('keeps hints withheld and unconfirmed when the full snapshot is rejected, unt
   expect(streamFetch).toHaveBeenCalledTimes(4);
   void fourth;
 });
+
+it('keeps hints withheld and unconfirmed when a lower untagged resync follows a mismatch and a ping', async () => {
+  const first = stream();
+  const second = stream();
+  const third = stream();
+  const fourth = stream();
+  streamFetch
+    .mockResolvedValueOnce(first.response)
+    .mockResolvedValueOnce(second.response)
+    .mockResolvedValueOnce(third.response)
+    .mockResolvedValueOnce(fourth.response);
+  const instance = client(held('rev8', {}, fixture.rev8Twin.tag));
+  await vi.advanceTimersByTimeAsync(0);
+  first.push(JSON.parse(fixture.primedLine));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(streamFetch).toHaveBeenCalledTimes(2);
+
+  const status = await cacheStatusAfterSilence(instance, () =>
+    second.push(fullMessage('rev7', null), { type: 'ping' }),
+  );
+  expect(status).toBe('STALE');
+  expect((await instance.getDatafile()).revision).toBe(8);
+
+  second.close();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(streamFetch).toHaveBeenCalledTimes(3);
+  expect(requestHeaders(2)['X-Revision']).toBeUndefined();
+  expect(requestHeaders(2)['x-vercel-flags-snapshot-tag']).toBeUndefined();
+
+  // Valid recovery: a stored full snapshot restores the hints.
+  const newer = Number(body('rev8').configUpdatedAt) + 1_000;
+  third.push(fullMessage('rev8', fixture.rev8.tag, { configUpdatedAt: newer }));
+  await vi.advanceTimersByTimeAsync(0);
+  third.close();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(requestHeaders(3)['X-Revision']).toBe('8');
+  expect(requestHeaders(3)['x-vercel-flags-snapshot-tag']).toBe(
+    fixture.rev8.tag,
+  );
+  void fourth;
+});

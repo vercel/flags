@@ -1122,5 +1122,35 @@ describe('DatafileCache snapshot tags', () => {
         ),
       ).toBe(true);
     });
+
+    it('does not resolve or confirm a lower untagged revision against a held tag', () => {
+      const cache = cacheWith({
+        revision: 9,
+        snapshotTag: A,
+        configUpdatedAt: T,
+      });
+      expect(cache.applyFromSource(response({ revision: 8 }), 'stream')).toBe(
+        false,
+      );
+      expect(cache.revision).toBe(9);
+      expect(cache.ageMs).toBe(Infinity);
+    });
+
+    it('does not confirm a tagged newer revision rejected by the freshness guard', () => {
+      const cache = cacheWith({
+        revision: 8,
+        snapshotTag: A,
+        configUpdatedAt: T,
+      });
+      expect(
+        cache.applyFromSource(
+          response({ revision: 9, snapshotTag: B, configUpdatedAt: T - 1 }),
+          'stream',
+        ),
+      ).toBe(false);
+      expect(cache.revision).toBe(8);
+      expect(cache.snapshotTag).toBe(A);
+      expect(cache.ageMs).toBe(Infinity);
+    });
   });
 });
