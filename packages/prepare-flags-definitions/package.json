@@ -38,8 +38,8 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "check": "biome check",
     "test": "vitest --run",
     "test:watch": "vitest",
@@ -47,7 +47,7 @@
   },
   "devDependencies": {
     "@types/node": "22.14.0",
-    "tsup": "8.5.1",
+    "tsdown": "0.23.11",
     "typescript": "^5.9.3",
     "vite": "8.1.7",
     "vitest": "4.1.12"
