@@ -71,8 +71,8 @@
   ],
   "scripts": {
     "attw": "attw --pack .",
-    "build": "tsup",
-    "dev": "tsup --watch --clean=false",
+    "build": "tsdown",
+    "dev": "tsdown --watch --no-clean",
     "check": "biome check",
     "test": "vitest --run",
     "test:watch": "vitest",
@@ -92,7 +92,7 @@
     "@vitejs/plugin-react": "6.0.4",
     "msw": "2.6.4",
     "next": "16.4.6",
-    "tsup": "8.5.1",
+    "tsdown": "0.23.11",
     "typescript": "^5.9.3",
     "vite": "8.1.7",
     "vitest": "4.1.12"
