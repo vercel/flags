@@ -468,3 +468,52 @@ it('keeps supplied data tagless when it has no tag and never invents one', async
   await vi.advanceTimersByTimeAsync(0);
   expect((await instance.getDatafile()).snapshotTag).toBeUndefined();
 });
+
+it('keeps hints withheld and unconfirmed when the full snapshot is rejected, until one is stored', async () => {
+  const first = stream();
+  const second = stream();
+  const third = stream();
+  const fourth = stream();
+  streamFetch
+    .mockResolvedValueOnce(first.response)
+    .mockResolvedValueOnce(second.response)
+    .mockResolvedValueOnce(third.response)
+    .mockResolvedValueOnce(fourth.response);
+  // The held twin is newer than the full snapshot, which is therefore rejected.
+  const newer = Number(body('rev8').configUpdatedAt) + 1_000;
+  const instance = client(
+    held('rev8', { configUpdatedAt: newer }, fixture.rev8Twin.tag),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  first.push(JSON.parse(fixture.primedLine));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(streamFetch).toHaveBeenCalledTimes(2);
+
+  // Rejected full, then a ping: nothing may confirm the stale held data.
+  const status = await cacheStatusAfterSilence(instance, () =>
+    second.push(fullMessage('rev8'), { type: 'ping' }),
+  );
+  expect(status).toBe('STALE');
+  expect((await instance.getDatafile()).snapshotTag).toBe(fixture.rev8Twin.tag);
+
+  // Further connections stay withheld and do not reconnect-loop.
+  second.close();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(streamFetch).toHaveBeenCalledTimes(3);
+  expect(requestHeaders(2)['X-Revision']).toBeUndefined();
+  expect(requestHeaders(2)['x-vercel-flags-snapshot-tag']).toBeUndefined();
+
+  // A stored full snapshot restores the hints.
+  third.push(
+    fullMessage('rev8', fixture.rev8.tag, { configUpdatedAt: newer + 1 }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  third.close();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(requestHeaders(3)['X-Revision']).toBe('8');
+  expect(requestHeaders(3)['x-vercel-flags-snapshot-tag']).toBe(
+    fixture.rev8.tag,
+  );
+  expect(streamFetch).toHaveBeenCalledTimes(4);
+  void fourth;
+});

@@ -1035,4 +1035,92 @@ describe('DatafileCache snapshot tags', () => {
       });
     });
   });
+
+  describe('updateFromSource snapshot protection', () => {
+    const T = 1000;
+    it.each([
+      ['a missing configUpdatedAt', { configUpdatedAt: undefined }],
+      ['a newer configUpdatedAt', { configUpdatedAt: T + 500 }],
+    ])('keeps a higher tagged revision against a lower one with %s', (_k, extra) => {
+      const cache = cacheWith({
+        revision: 9,
+        snapshotTag: A,
+        configUpdatedAt: T,
+      });
+      const resolved = cache.applyFromSource(
+        response({ revision: 8, snapshotTag: B, ...extra } as never),
+        'stream',
+      );
+      expect(resolved).toBe(false);
+      expect(cache.revision).toBe(9);
+      expect(cache.snapshotTag).toBe(A);
+      expect(cache.ageMs).toBe(Infinity);
+    });
+
+    it('protects a held tag against a lower untagged revision (polling)', () => {
+      const cache = cacheWith({
+        revision: 9,
+        snapshotTag: A,
+        configUpdatedAt: T,
+      });
+      cache.applyFromSource(
+        response({ revision: 8, configUpdatedAt: T + 500 }),
+        'fetched',
+      );
+      expect(cache.revision).toBe(9);
+      expect(cache.snapshotTag).toBe(A);
+    });
+
+    it('keeps legacy-only timestamp semantics for lower untagged revisions', () => {
+      const cache = cacheWith({ revision: 9, configUpdatedAt: T });
+      cache.applyFromSource(
+        response({ revision: 8, configUpdatedAt: T + 500 }),
+        'fetched',
+      );
+      expect(cache.revision).toBe(8);
+    });
+
+    it('reports a same-revision tag mismatch at an older timestamp as unresolved, unconfirmed', () => {
+      const cache = cacheWith({ snapshotTag: A, configUpdatedAt: T });
+      const resolved = cache.applyFromSource(
+        response({ revision: 8, snapshotTag: B, configUpdatedAt: T - 1 }),
+        'stream',
+      );
+      expect(resolved).toBe(false);
+      expect(cache.snapshotTag).toBe(A);
+      expect(cache.ageMs).toBe(Infinity);
+    });
+
+    it('resolves a legitimate equal-timestamp correction as stored', () => {
+      const cache = cacheWith({ snapshotTag: A, configUpdatedAt: T });
+      expect(
+        cache.applyFromSource(
+          response({ revision: 8, snapshotTag: B, configUpdatedAt: T }),
+          'stream',
+        ),
+      ).toBe(true);
+      expect(cache.snapshotTag).toBe(B);
+    });
+
+    it('resolves and confirms an exact duplicate', () => {
+      const cache = cacheWith({ snapshotTag: A, configUpdatedAt: T });
+      expect(
+        cache.applyFromSource(
+          response({ revision: 8, snapshotTag: A, configUpdatedAt: T }),
+          'stream',
+        ),
+      ).toBe(true);
+      expect(cache.ageMs).not.toBe(Infinity);
+    });
+
+    it('resolves an untagged full from a legacy server', () => {
+      const cache = cacheWith({ snapshotTag: A, configUpdatedAt: T });
+      expect(
+        cache.applyFromSource(
+          response({ revision: 8, configUpdatedAt: T - 1 }),
+          'stream',
+        ),
+      ).toBe(true);
+    });
+  });
 });

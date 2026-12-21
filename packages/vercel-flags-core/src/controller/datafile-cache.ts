@@ -165,23 +165,83 @@ export class DatafileCache {
    * so it renews cache age and clears the failure either way.
    */
   updateFromSource(incoming: DatafileInput, origin: DataOrigin): void {
+    this.applyFromSource(incoming, origin);
+  }
+
+  /**
+   * Same as updateFromSource, and reports whether the message was resolved:
+   * stored, an exact match of the held snapshot, or legacy (untagged) data.
+   * False means a snapshot-aware message was rejected and confirmed nothing.
+   */
+  applyFromSource(incoming: DatafileInput, origin: DataOrigin): boolean {
+    const exact = this.isExactHeld(incoming);
+    const protectedLower = !exact && this.isLowerSnapshotRevision(incoming);
     if (
-      this.differsInIdentity(incoming) ||
-      this.isNewerData(incoming) ||
-      this.isTagCorrection(incoming)
+      !protectedLower &&
+      (this.differsInIdentity(incoming) ||
+        this.isNewerData(incoming) ||
+        this.isTagCorrection(incoming))
     ) {
       this.data = tagData({ ...incoming, fetchedAt: Date.now() }, origin);
       this.confirm(origin);
       debug(this.clientName, 'cache.update.accepted', this.debugState);
-      return;
+      return true;
     }
-    this.confirm(origin);
+    // A snapshot-aware message that is neither stored nor the exact held
+    // snapshot proves nothing about the held data, so it confirms nothing.
+    const unresolved =
+      protectedLower || (!exact && this.isRejectedSnapshot(incoming));
+    if (!unresolved) this.confirm(origin);
     debug(this.clientName, 'cache.update.ignored', () => ({
       ...this.debugState(),
       incomingOrigin: origin,
       incomingRevision: incoming.revision,
       incomingConfigUpdatedAt: parseConfigUpdatedAt(incoming.configUpdatedAt),
     }));
+    // Legacy (untagged) messages stay resolved: no snapshot to validate.
+    return exact || !isSnapshotTag(incoming.snapshotTag);
+  }
+
+  /** Same identity, same positive revision and the same valid tag as held. */
+  private isExactHeld(incoming: DatafileInput): boolean {
+    const held = this.data;
+    return (
+      held !== undefined &&
+      !this.differsInIdentity(incoming) &&
+      isPositiveRevision(held.revision) &&
+      incoming.revision === held.revision &&
+      isSnapshotTag(incoming.snapshotTag) &&
+      incoming.snapshotTag === this.snapshotTag
+    );
+  }
+
+  /** A tagged message of the held revision, for the held identity, that was not stored. */
+  private isRejectedSnapshot(incoming: DatafileInput): boolean {
+    const held = this.data;
+    return (
+      held !== undefined &&
+      !this.differsInIdentity(incoming) &&
+      isPositiveRevision(held.revision) &&
+      incoming.revision === held.revision &&
+      isSnapshotTag(incoming.snapshotTag)
+    );
+  }
+
+  /**
+   * A lower positive revision of the same identity never replaces a higher
+   * held one when either side is snapshot-aware (tagged), whatever the
+   * timestamps say. Legacy-only data keeps timestamp semantics.
+   */
+  private isLowerSnapshotRevision(incoming: DatafileInput): boolean {
+    const held = this.data;
+    return (
+      held !== undefined &&
+      !this.differsInIdentity(incoming) &&
+      isPositiveRevision(held.revision) &&
+      isPositiveRevision(incoming.revision) &&
+      incoming.revision < held.revision &&
+      (isSnapshotTag(incoming.snapshotTag) || this.snapshotTag !== undefined)
+    );
   }
 
   /**

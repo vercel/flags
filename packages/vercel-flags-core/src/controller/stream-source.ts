@@ -48,6 +48,8 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
     options: NormalizedOptions,
     revision: () => number | undefined,
     snapshotTag: () => string | undefined = () => undefined,
+    /** Whether the datafile just emitted was stored or exactly matched the held one. */
+    private datafileResolved: () => boolean = () => true,
   ) {
     super();
     this.options = options;
@@ -132,8 +134,9 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
         {
           onDatafile: (newData) => {
             this.emit('data', newData);
-            // The datafile is stored by now, so revisions are trustworthy again.
-            this.revisionWithheld = false;
+            // Revisions are trustworthy again once the datafile was stored (or
+            // exactly matched). A rejected snapshot keeps them withheld.
+            if (this.datafileResolved()) this.revisionWithheld = false;
             this.emit('connected');
           },
           onPrimed: (message, tagsGranted) => {

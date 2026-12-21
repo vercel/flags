@@ -149,6 +149,7 @@ export class Controller implements ControllerInterface {
   private unauthorized = false;
   /** The last primed message did not confirm the held data; pings must not either. */
   private primedUnconfirmed = false;
+  private lastStreamDataResolved = true;
 
   constructor(options: ControllerOptions) {
     this.options = normalizeOptions(options);
@@ -175,6 +176,7 @@ export class Controller implements ControllerInterface {
       this.options,
       () => this.cache.revision,
       () => this.cache.snapshotTag,
+      () => this.lastStreamDataResolved,
     );
 
     this.pollingSource = new PollingSource({
@@ -231,8 +233,10 @@ export class Controller implements ControllerInterface {
       configUpdatedAt: Number(data.configUpdatedAt),
     }));
     this.unauthorized = false;
-    this.primedUnconfirmed = false;
-    this.cache.updateFromSource(data, 'stream');
+    const resolved = this.cache.applyFromSource(data, 'stream');
+    this.lastStreamDataResolved = resolved;
+    // A rejected snapshot leaves the held data unconfirmed, also for pings.
+    this.primedUnconfirmed = !resolved;
   };
   private onStreamPrimed = (message: PrimedMessage, tagsGranted = false) => {
     this.unauthorized = false;
