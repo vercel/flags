@@ -1400,11 +1400,9 @@ describe('snapshot tags', () => {
           },
           () => {},
         );
-        for (let i = 0; i < 10; i++) {
-          await vi.advanceTimersByTimeAsync(0);
-          await turn();
-        }
-        expect(onRejectedDatafile).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => {
+          expect(onRejectedDatafile).toHaveBeenCalledTimes(1);
+        });
         expect(onDatafile).not.toHaveBeenCalled();
         expect(resolved).toBe(false);
         abortController.abort();
@@ -1439,15 +1437,11 @@ describe('snapshot tags', () => {
           },
         },
       );
-      for (let i = 0; i < 20; i++) {
-        await turn();
-      }
-      expect(events).toEqual(['primed:start']);
+      await vi.waitFor(() => expect(events).toEqual(['primed:start']));
       release();
-      for (let i = 0; i < 20; i++) {
-        await turn();
-      }
-      expect(events).toEqual(['primed:start', 'primed:end', 'datafile']);
+      await vi.waitFor(() => {
+        expect(events).toEqual(['primed:start', 'primed:end', 'datafile']);
+      });
       abortController.abort();
     });
 
