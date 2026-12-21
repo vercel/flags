@@ -1,0 +1,53 @@
+{
+  "rev7": {
+    "tag": "v1:ct-ADFTOwKV0qS0qNjhP5Q",
+    "body": "{\"configUpdatedAt\":1766300000000,\"definitions\":{\"checkout\":{\"variants\":[false,true]},\"legacy\":{\"variants\":[1]}},\"environment\":\"production\",\"projectId\":\"prj_fixture\",\"revision\":7,\"segments\":{}}"
+  },
+  "rev8": {
+    "tag": "v1:4A4Zw3Q380YOhNM2kRp4IA",
+    "body": "{\"configUpdatedAt\":1766300060000,\"definitions\":{\"checkout\":{\"variants\":[true,false]},\"new-flag\":{\"variants\":[\"a\"]}},\"environment\":\"production\",\"projectId\":\"prj_fixture\",\"revision\":8,\"segments\":{}}"
+  },
+  "rev8Twin": {
+    "tag": "v1:bIu4c6qdiN73ker1qeK1ww",
+    "body": "{\"configUpdatedAt\":1766300060000,\"definitions\":{\"checkout\":{\"variants\":[false,true]},\"new-flag\":{\"variants\":[\"a\"]}},\"environment\":\"production\",\"projectId\":\"prj_fixture\",\"revision\":8,\"segments\":{}}"
+  },
+  "primedLine": "{\"type\":\"primed\",\"revision\":8,\"projectId\":\"prj_fixture\",\"environment\":\"production\",\"snapshotTag\":\"v1:4A4Zw3Q380YOhNM2kRp4IA\"}",
+  "handshake": [
+    {
+      "granted": true,
+      "xRevision": 8,
+      "tag": "rev8",
+      "first": "primed"
+    },
+    {
+      "granted": true,
+      "xRevision": 8,
+      "tag": "rev8Twin",
+      "first": "datafile"
+    },
+    {
+      "granted": true,
+      "xRevision": 8,
+      "tag": null,
+      "first": "datafile"
+    },
+    {
+      "granted": true,
+      "xRevision": 7,
+      "tag": "rev7",
+      "first": "datafile"
+    },
+    {
+      "granted": true,
+      "xRevision": 9,
+      "tag": "rev8Twin",
+      "first": "primed"
+    },
+    {
+      "granted": false,
+      "xRevision": 8,
+      "tag": "rev8Twin",
+      "first": "primedUntagged"
+    }
+  ]
+}

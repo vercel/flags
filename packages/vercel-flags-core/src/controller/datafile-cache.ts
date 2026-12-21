@@ -1,4 +1,5 @@
 import type { DatafileInput, Metrics, WaitUntil } from '../types';
+import { isSnapshotTag } from '../utils/snapshot-tag';
 import { debug } from './debug';
 import { type DataOrigin, type TaggedData, tagData } from './tagged-data';
 
@@ -55,6 +56,10 @@ function parseConfigUpdatedAt(value: unknown): number | undefined {
   return undefined;
 }
 
+function isPositiveRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 /** Storage, serving policy, and fetching driven by source callbacks. */
 export class DatafileCache {
   private data: TaggedData | undefined;
@@ -97,6 +102,12 @@ export class DatafileCache {
   /** Retained revisions remain available for reconnecting after serving expires. */
   get revision(): number | undefined {
     return this.data?.revision;
+  }
+
+  /** Tag of the held data, when it is a valid one; sent along with `revision`. */
+  get snapshotTag(): string | undefined {
+    const tag = this.data?.snapshotTag;
+    return isSnapshotTag(tag) ? tag : undefined;
   }
 
   /** Time since the latest freshness evidence, if known. */
@@ -154,7 +165,11 @@ export class DatafileCache {
    * so it renews cache age and clears the failure either way.
    */
   updateFromSource(incoming: DatafileInput, origin: DataOrigin): void {
-    if (this.differsInIdentity(incoming) || this.isNewerData(incoming)) {
+    if (
+      this.differsInIdentity(incoming) ||
+      this.isNewerData(incoming) ||
+      this.isTagCorrection(incoming)
+    ) {
       this.data = tagData({ ...incoming, fetchedAt: Date.now() }, origin);
       this.confirm(origin);
       debug(this.clientName, 'cache.update.accepted', this.debugState);
@@ -181,6 +196,47 @@ export class DatafileCache {
       (this.data.projectId !== incoming.projectId ||
         this.data.environment !== incoming.environment)
     );
+  }
+
+  /**
+   * Judges a primed message that carried a snapshot tag. Only the same
+   * identity, the same revision and the same non-empty tag confirm. A pod that
+   * is behind the held revision is not a mismatch: the held data is newer, so
+   * it stays unconfirmed and untouched. Everything else needs a full snapshot.
+   */
+  confirmPrimed(
+    message: Pick<Confirmation, 'projectId' | 'environment' | 'revision'> & {
+      snapshotTag?: string;
+    },
+  ): 'confirmed' | 'behind' | 'mismatch' {
+    const held = this.data;
+    if (
+      !held ||
+      held.projectId !== message.projectId ||
+      held.environment !== message.environment ||
+      !isPositiveRevision(held.revision) ||
+      !isPositiveRevision(message.revision)
+    ) {
+      return 'mismatch';
+    }
+    if (message.revision < held.revision) {
+      return 'behind';
+    }
+    const heldTag = this.snapshotTag;
+    if (
+      message.revision === held.revision &&
+      isSnapshotTag(message.snapshotTag) &&
+      heldTag === message.snapshotTag
+    ) {
+      this.confirm('stream');
+      debug(this.clientName, 'cache.confirmed', () => ({
+        version: 'revision+tag',
+        source: 'stream',
+        ...this.debugState(),
+      }));
+      return 'confirmed';
+    }
+    return 'mismatch';
   }
 
   /** Confirms a same-version message without replacing stored data. */
@@ -260,6 +316,31 @@ export class DatafileCache {
     }
 
     return incomingTs > currentTs;
+  }
+
+  /**
+   * An authoritative full message for the held revision whose tag differs
+   * from (or is new to) the held one replaces it, even at an equal
+   * configUpdatedAt: two snapshots of one revision can evaluate differently.
+   * Older messages never qualify, so an ahead client is not regressed.
+   */
+  private isTagCorrection(incoming: DatafileInput): boolean {
+    const held = this.data;
+    if (
+      !held ||
+      !isSnapshotTag(incoming.snapshotTag) ||
+      incoming.snapshotTag === this.snapshotTag ||
+      !isPositiveRevision(held.revision) ||
+      incoming.revision !== held.revision
+    ) {
+      return false;
+    }
+    const heldTs = parseConfigUpdatedAt(held.configUpdatedAt);
+    const incomingTs = parseConfigUpdatedAt(incoming.configUpdatedAt);
+    if (heldTs === undefined || incomingTs === undefined) {
+      return false;
+    }
+    return incomingTs >= heldTs;
   }
 
   fail(error: Error): void {

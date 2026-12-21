@@ -899,3 +899,140 @@ describe('DatafileCache', () => {
     });
   });
 });
+
+describe('DatafileCache snapshot tags', () => {
+  const A = 'v1:4A4Zw3Q380YOhNM2kRp4IA';
+  const B = 'v1:bIu4c6qdiN73ker1qeK1ww';
+  const primed = (overrides = {}) => ({
+    projectId: 'prj_test',
+    environment: 'production',
+    revision: 8,
+    snapshotTag: A,
+    ...overrides,
+  });
+  function cacheWith(overrides: Partial<DatafileInput>) {
+    const cache = new DatafileCache(unexpectedFetch);
+    cache.seed({
+      ...response({ revision: 8, ...overrides }),
+      _origin: 'provided',
+    });
+    return cache;
+  }
+
+  it('exposes only a valid held tag', () => {
+    expect(cacheWith({ snapshotTag: A }).snapshotTag).toBe(A);
+    expect(cacheWith({ snapshotTag: 'v1:bad' }).snapshotTag).toBeUndefined();
+    expect(cacheWith({}).snapshotTag).toBeUndefined();
+  });
+
+  describe('confirmPrimed', () => {
+    it('confirms an exact identity, revision and tag match', () => {
+      expect(cacheWith({ snapshotTag: A }).confirmPrimed(primed())).toBe(
+        'confirmed',
+      );
+    });
+
+    it.each([
+      ['another tag', { snapshotTag: B }],
+      ['no tag', { snapshotTag: undefined }],
+      ['an empty tag', { snapshotTag: '' }],
+      ['another project', { projectId: 'prj_other' }],
+      ['another environment', { environment: 'preview' }],
+      ['a newer pod', { revision: 9 }],
+      ['no revision', { revision: undefined }],
+      ['revision zero', { revision: 0 }],
+    ])('mismatches on %s', (_kind, overrides) => {
+      const cache = cacheWith({ snapshotTag: A });
+      expect(cache.confirmPrimed(primed(overrides))).toBe('mismatch');
+    });
+
+    it('mismatches when the held data has no tag or no data is held', () => {
+      expect(cacheWith({}).confirmPrimed(primed())).toBe('mismatch');
+      expect(new DatafileCache(unexpectedFetch).confirmPrimed(primed())).toBe(
+        'mismatch',
+      );
+    });
+
+    it('keeps a pod behind the held revision unconfirmed and untouched', () => {
+      const cache = cacheWith({ revision: 9, snapshotTag: B });
+      expect(cache.confirmPrimed(primed())).toBe('behind');
+      expect(cache.ageMs).toBe(Infinity);
+      expect(cache.snapshotTag).toBe(B);
+    });
+  });
+
+  describe('updateFromSource tag corrections', () => {
+    it('accepts a changed tag for the same revision at an equal configUpdatedAt', () => {
+      const cache = cacheWith({
+        snapshotTag: A,
+        definitions: { a: 1 } as never,
+      });
+      cache.updateFromSource(
+        response({
+          revision: 8,
+          snapshotTag: B,
+          definitions: { a: 2 } as never,
+        }),
+        'stream',
+      );
+      expect(cache.read()).toMatchObject({
+        snapshotTag: B,
+        definitions: { a: 2 },
+      });
+    });
+
+    it('accepts a first tag for the same revision', () => {
+      const cache = cacheWith({});
+      cache.updateFromSource(response({ revision: 8, snapshotTag: A }), 'poll');
+      expect(cache.snapshotTag).toBe(A);
+    });
+
+    it.each([
+      ['the same tag', { revision: 8, snapshotTag: A }],
+      ['no tag', { revision: 8 }],
+      ['an invalid tag', { revision: 8, snapshotTag: 'v1:bad' }],
+      ['an older revision', { revision: 7, snapshotTag: B }],
+      [
+        'a newer revision at an older configUpdatedAt',
+        { revision: 9, snapshotTag: B, configUpdatedAt: 0 },
+      ],
+      [
+        'an older configUpdatedAt',
+        { revision: 8, snapshotTag: B, configUpdatedAt: 0 },
+      ],
+      ['a missing revision', { snapshotTag: B }],
+    ])('keeps the held data and tag for %s', (_kind, incoming) => {
+      const cache = cacheWith({
+        snapshotTag: A,
+        definitions: { a: 1 } as never,
+      });
+      cache.updateFromSource(response(incoming), 'stream');
+      expect(cache.read()).toMatchObject({
+        snapshotTag: A,
+        definitions: { a: 1 },
+        revision: 8,
+      });
+    });
+
+    it('does not treat revision zero as a correction', () => {
+      const cache = cacheWith({ revision: 0, snapshotTag: A });
+      cache.updateFromSource(
+        response({ revision: 0, snapshotTag: B }),
+        'stream',
+      );
+      expect(cache.snapshotTag).toBe(A);
+    });
+
+    it('still replaces data of another identity with its own tag', () => {
+      const cache = cacheWith({ snapshotTag: A });
+      cache.updateFromSource(
+        response({ projectId: 'prj_other', revision: 1, snapshotTag: B }),
+        'stream',
+      );
+      expect(cache.read()).toMatchObject({
+        projectId: 'prj_other',
+        snapshotTag: B,
+      });
+    });
+  });
+});

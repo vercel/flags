@@ -2,6 +2,13 @@ import { version } from '../../package.json';
 import type { BundledDefinitions } from '../types';
 import { isBun } from '../utils/runtime';
 import { sleep } from '../utils/sleep';
+import {
+  isSnapshotTag,
+  SNAPSHOT_TAG_CAPABILITY,
+  SNAPSHOT_TAG_HEADER,
+  STREAM_CAPABILITIES_HEADER,
+  withTransportSnapshotTag,
+} from '../utils/snapshot-tag';
 import { authHeaders, unauthorizedMessage } from './auth';
 import { debug } from './debug';
 
@@ -10,10 +17,12 @@ export type PrimedMessage = {
   revision: number;
   projectId: string;
   environment: string;
+  /** Tag of the pod's snapshot. Only present when the server granted snapshot tags. */
+  snapshotTag?: string;
 };
 
 export type StreamMessage =
-  | { type: 'datafile'; data: BundledDefinitions }
+  | { type: 'datafile'; snapshotTag?: unknown; data: BundledDefinitions }
   | PrimedMessage
   | { type: 'ping' };
 
@@ -50,7 +59,12 @@ class TokenResolutionError extends Error {
 
 export type StreamCallbacks = {
   onDatafile: (data: BundledDefinitions) => void;
-  onPrimed?: (message: PrimedMessage) => void;
+  /**
+   * `tagsGranted` is only passed when this attempt's response echoed the
+   * snapshot-tag capability. Without it the server is a legacy one and the message has no
+   * tag, whatever its body says.
+   */
+  onPrimed?: (message: PrimedMessage, tagsGranted?: true) => void;
   onPing?: () => void;
   onDisconnect?: () => void;
   onError?: (error: Error) => void;
@@ -63,6 +77,8 @@ export type StreamConfig = {
   fetch?: typeof globalThis.fetch;
   /** Returns the current revision number to send as X-Revision header */
   revision?: () => number | undefined;
+  /** Returns the tag of the held data; sent only together with a revision. */
+  snapshotTag?: () => string | undefined;
   resolveToken: () => Promise<string>;
   /** Sent as X-Vercel-Flags-Project-Id when reading another project's flags */
   sourceProjectId?: string;
@@ -166,6 +182,7 @@ export async function connectStream(
           ...authHeaders(token, config.sourceProjectId),
           'User-Agent': `VercelFlagsCore/${version}`,
           'X-Retry-Attempt': String(retryCount),
+          [STREAM_CAPABILITIES_HEADER]: SNAPSHOT_TAG_CAPABILITY,
         };
         // The stream is long-lived NDJSON; the server flushes the compressor
         // after every message. Bun's fetch negotiates br/gzip by default but
@@ -184,6 +201,10 @@ export async function connectStream(
         const revision = config.revision?.();
         if (revision !== undefined) {
           headers['X-Revision'] = String(revision);
+          const heldTag = config.snapshotTag?.();
+          if (isSnapshotTag(heldTag)) {
+            headers[SNAPSHOT_TAG_HEADER] = heldTag;
+          }
         }
         const response = await fetchFn(`${host}/v1/stream`, {
           headers,
@@ -212,6 +233,13 @@ export async function connectStream(
         if (!response.body) {
           throw new Error('stream body was not present');
         }
+
+        // Granted per attempt: a reconnect may reach another server version.
+        const tagsGranted = (
+          response.headers?.get(STREAM_CAPABILITIES_HEADER) ?? ''
+        )
+          .split(',')
+          .some((token) => token.trim() === SNAPSHOT_TAG_CAPABILITY);
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -257,7 +285,10 @@ export async function connectStream(
               }
 
               if (message.type === 'datafile') {
-                onDatafile(message.data);
+                // Only the transport tag (outside data) is trusted.
+                onDatafile(
+                  withTransportSnapshotTag(message.data, message.snapshotTag),
+                );
                 retryCount = 0;
                 if (!initialDataReceived) {
                   initialDataReceived = true;
@@ -270,7 +301,18 @@ export async function connectStream(
               // so no full datafile is needed. Treat it like initial data
               // for init resolution purposes.
               if (message.type === 'primed') {
-                onPrimed?.(message);
+                const { snapshotTag: primedTag, ...primed } = message;
+                if (tagsGranted) {
+                  onPrimed?.(
+                    isSnapshotTag(primedTag)
+                      ? { ...primed, snapshotTag: primedTag }
+                      : primed,
+                    true,
+                  );
+                } else {
+                  // Legacy servers: no tag, whatever the message claims.
+                  onPrimed?.(primed);
+                }
                 retryCount = 0;
                 if (!initialDataReceived) {
                   initialDataReceived = true;

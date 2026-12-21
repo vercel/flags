@@ -302,3 +302,38 @@ describe('fetchDatafile', () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('fetchDatafile snapshot tags', () => {
+  const tag = 'v1:4A4Zw3Q380YOhNM2kRp4IA';
+
+  it('copies the response header tag into the data and leaves the body as is', async () => {
+    transport.mockImplementation(async () =>
+      Response.json(data, { headers: { 'x-vercel-flags-snapshot-tag': tag } }),
+    );
+    expect(await fetchDatafile(options)).toEqual({
+      ...data,
+      snapshotTag: tag,
+    });
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['malformed', 'v1:short'],
+    ['padded', 'v1:4A4Zw3Q380YOhNM2kRp4I='],
+    ['an unknown version', 'v2:4A4Zw3Q380YOhNM2kRp4IA'],
+    ['empty', ''],
+  ])('omits the tag when the header is %s, even if the body has one', async (_kind, header) => {
+    transport.mockImplementation(async () =>
+      Response.json(
+        { ...data, snapshotTag: 'v1:ct-ADFTOwKV0qS0qNjhP5Q' },
+        {
+          headers:
+            header === undefined
+              ? {}
+              : { 'x-vercel-flags-snapshot-tag': header },
+        },
+      ),
+    );
+    expect(await fetchDatafile(options)).toEqual(data);
+  });
+});

@@ -15,6 +15,10 @@ const FETCH_RETRY_BASE_DELAY_MS = 200;
 /** Upper bound for the best-effort connections lookup. */
 const CONNECTED_SOURCES_TIMEOUT_MS = 5_000;
 
+/** Header carrying the opaque tag the server issued for a datafile response. */
+const SNAPSHOT_TAG_HEADER = 'x-vercel-flags-snapshot-tag';
+const SNAPSHOT_TAG_REGEX = /^v1:[A-Za-z0-9_-]{22}$/;
+
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -201,8 +205,17 @@ async function fetchDatafile(
     if (res.ok) {
       // No fetch time is embedded, so the output only changes when the
       // datafile does and builds stay deterministic.
-      const { fetchedAt: _fetchedAt, ...definitions } =
-        (await res.json()) as BundledDefinitions;
+      // The tag comes from the response header only and is bundled verbatim,
+      // never recomputed. A tag in the body or a malformed header is dropped.
+      const {
+        fetchedAt: _fetchedAt,
+        snapshotTag: _bodyTag,
+        ...definitions
+      } = (await res.json()) as BundledDefinitions;
+      const snapshotTag = res.headers?.get(SNAPSHOT_TAG_HEADER);
+      if (snapshotTag && SNAPSHOT_TAG_REGEX.test(snapshotTag)) {
+        return { ...definitions, snapshotTag };
+      }
       return definitions;
     }
 

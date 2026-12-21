@@ -43,6 +43,12 @@ export type DatafileInput = Packed.Data & {
   fetchedAt?: number;
   /** Version number of the data */
   revision?: number;
+  /**
+   * Opaque identifier of the filtered view the server issued this data as
+   * (`v1:` plus 22 base64url characters). Compare it as a string; it never
+   * describes later changes made by the client.
+   */
+  snapshotTag?: string;
 };
 
 /** Datafile with metrics attached (returned by the client) */

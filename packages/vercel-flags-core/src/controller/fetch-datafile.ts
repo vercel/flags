@@ -1,6 +1,10 @@
 import { version } from '../../package.json';
 import type { BundledDefinitions } from '../types';
 import {
+  SNAPSHOT_TAG_HEADER,
+  withTransportSnapshotTag,
+} from '../utils/snapshot-tag';
+import {
   type Auth,
   authHeaders,
   OidcTokenError,
@@ -102,7 +106,11 @@ export async function fetchDatafile(options: {
       );
     }
 
-    const data = (await res.json()) as BundledDefinitions;
+    // The body is unchanged; the tag only travels in a response header.
+    const data = withTransportSnapshotTag(
+      (await res.json()) as BundledDefinitions,
+      res.headers?.get(SNAPSHOT_TAG_HEADER),
+    );
     signal.throwIfAborted();
     debug(options.clientName, 'datafile.fetch.complete', () => ({
       attempt,

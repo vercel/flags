@@ -1181,3 +1181,140 @@ describe('connectStream', () => {
     });
   });
 });
+
+describe('snapshot tags', () => {
+  const TAG = 'v1:4A4Zw3Q380YOhNM2kRp4IA';
+  const primed = {
+    type: 'primed',
+    revision: 8,
+    projectId: 'prj_fixture',
+    environment: 'production',
+    snapshotTag: TAG,
+  };
+
+  function echo(value: string | null, messages: object[]) {
+    return Promise.resolve(
+      new Response(createNdjsonStream(messages), {
+        headers:
+          value === null ? {} : { 'x-vercel-flags-stream-capabilities': value },
+      }),
+    );
+  }
+
+  async function run(
+    config: Partial<Parameters<typeof connectStream>[0]> = {},
+  ) {
+    const abortController = new AbortController();
+    const onPrimed = vi.fn();
+    const onDatafile = vi.fn();
+    await connectStream(
+      {
+        host: HOST,
+        resolveToken: () => Promise.resolve('vf_key'),
+        abortController,
+        fetch: fetchMock,
+        ...config,
+      },
+      { onDatafile, onPrimed },
+    );
+    abortController.abort();
+    return { onPrimed, onDatafile };
+  }
+
+  const headersOf = (call: number) =>
+    fetchMock.mock.calls[call]![1]!.headers as Record<string, string>;
+
+  it('always announces the capability, without a revision', async () => {
+    fetchMock.mockImplementation(() => ndjsonResponse([datafileMsg()]));
+    await run();
+    expect(headersOf(0)['x-vercel-flags-stream-capabilities']).toBe(
+      'snapshot-tag',
+    );
+    expect(headersOf(0)['X-Revision']).toBeUndefined();
+  });
+
+  it('sends the held tag only together with a revision', async () => {
+    fetchMock.mockImplementation(() => ndjsonResponse([datafileMsg()]));
+    await run({ revision: () => 8, snapshotTag: () => TAG });
+    expect(headersOf(0)['X-Revision']).toBe('8');
+    expect(headersOf(0)['x-vercel-flags-snapshot-tag']).toBe(TAG);
+
+    fetchMock.mockClear();
+    await run({ revision: () => undefined, snapshotTag: () => TAG });
+    expect(headersOf(0)['x-vercel-flags-snapshot-tag']).toBeUndefined();
+  });
+
+  it('does not send an invalid held tag', async () => {
+    fetchMock.mockImplementation(() => ndjsonResponse([datafileMsg()]));
+    await run({ revision: () => 8, snapshotTag: () => 'v1:bad' });
+    expect(headersOf(0)['X-Revision']).toBe('8');
+    expect(headersOf(0)['x-vercel-flags-snapshot-tag']).toBeUndefined();
+  });
+
+  it.each([
+    ['snapshot-tag', true],
+    ['other, snapshot-tag', true],
+    ['snapshot-tag,other', true],
+    [' snapshot-tag ', true],
+    ['snapshot-tags', false],
+    ['xsnapshot-tag', false],
+    ['', false],
+    [null, false],
+  ])('reads the capability echo %j as granted=%s', async (value, granted) => {
+    fetchMock.mockImplementation(() => echo(value, [primed]));
+    const { onPrimed } = await run();
+    expect(onPrimed).toHaveBeenCalledTimes(1);
+    expect(onPrimed.mock.calls[0]![1]).toBe(granted ? true : undefined);
+    expect(onPrimed.mock.calls[0]![0].snapshotTag).toBe(
+      granted ? TAG : undefined,
+    );
+  });
+
+  it('judges the echo per attempt', async () => {
+    const abortController = new AbortController();
+    const onPrimed = vi.fn();
+    fetchMock
+      .mockImplementationOnce(() => echo('snapshot-tag', [primed]))
+      .mockImplementationOnce(() => echo(null, [primed]));
+    vi.useFakeTimers();
+    try {
+      await connectStream(
+        {
+          host: HOST,
+          resolveToken: async () => 'k',
+          abortController,
+          fetch: fetchMock,
+        },
+        { onDatafile: vi.fn(), onPrimed },
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+    } finally {
+      abortController.abort();
+      vi.useRealTimers();
+    }
+    expect(onPrimed.mock.calls.map((call) => call[1])).toEqual([
+      true,
+      undefined,
+    ]);
+  });
+
+  it('takes the tag of a full message from the transport, not from data', async () => {
+    const stale = 'v1:ct-ADFTOwKV0qS0qNjhP5Q';
+    const messages = [
+      {
+        type: 'datafile',
+        snapshotTag: TAG,
+        data: { projectId: 'p', snapshotTag: stale },
+      },
+      { type: 'datafile', data: { projectId: 'p', snapshotTag: stale } },
+      { type: 'datafile', snapshotTag: 'nope', data: { projectId: 'p' } },
+    ];
+    const seen: unknown[] = [];
+    for (const message of messages) {
+      fetchMock.mockImplementationOnce(() => ndjsonResponse([message]));
+      const { onDatafile } = await run();
+      seen.push(onDatafile.mock.calls[0]![0].snapshotTag);
+    }
+    expect(seen).toEqual([TAG, undefined, undefined]);
+  });
+});

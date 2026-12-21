@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   lstat,
   mkdir,
@@ -935,5 +936,140 @@ describe('prepareFlagsDefinitions', () => {
 
       export const version = "1.0.1";"
     `);
+  });
+});
+
+describe('snapshot tags', () => {
+  // Shared with the producer; body strings are exact server responses.
+  const fixture = {
+    ...(JSON.parse(
+      readFileSync(
+        new URL(
+          '../../vercel-flags-core/src/controller/__fixtures__/snapshot-tags.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ) as Record<'rev8' | 'rev8Twin', { tag: string; body: string }>),
+    rev7Tag: 'v1:ct-ADFTOwKV0qS0qNjhP5Q',
+  };
+
+  function tagged(body: string, tag: string | null) {
+    return vi.fn().mockResolvedValue(
+      new Response(body, {
+        status: 200,
+        headers: tag === null ? {} : { 'x-vercel-flags-snapshot-tag': tag },
+      }),
+    );
+  }
+
+  async function prepareWith(
+    cwd: string,
+    env: Record<string, string>,
+    fetchFn: typeof fetch,
+    snapshotsDir?: string,
+  ) {
+    await prepareFlagsDefinitions({ cwd, env, fetch: fetchFn, snapshotsDir });
+    const url = pathToFileURL(
+      join(cwd, 'node_modules/@vercel/flags-definitions/index.js'),
+    ).href;
+    return import(/* @vite-ignore */ `${url}?${Math.random()}`);
+  }
+
+  it('copies the response header tag next to the unchanged body', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'flags-tag-'));
+    try {
+      const bundle = await prepareWith(
+        cwd,
+        { FLAGS: 'vf_server_tag' },
+        tagged(fixture.rev8.body, fixture.rev8.tag),
+      );
+      expect(bundle.get(hashSdkKey('vf_server_tag'))).toEqual({
+        ...JSON.parse(fixture.rev8.body),
+        snapshotTag: fixture.rev8.tag,
+      });
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the tag under both OIDC keys and in the snapshot file', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'flags-tag-oidc-'));
+    const snapshotsDir = join(cwd, 'snapshots');
+    try {
+      const bundle = await prepareWith(
+        cwd,
+        { VERCEL_OIDC_TOKEN: createOidcToken('prj_fixture') },
+        mockFetchWithSources(
+          () =>
+            Promise.resolve(
+              new Response(fixture.rev8.body, {
+                headers: { 'x-vercel-flags-snapshot-tag': fixture.rev8.tag },
+              }),
+            ),
+          [],
+        ) as unknown as typeof fetch,
+        snapshotsDir,
+      );
+      expect(bundle.get('prj_fixture').snapshotTag).toBe(fixture.rev8.tag);
+      expect(bundle.get('prj_fixture:production').snapshotTag).toBe(
+        fixture.rev8.tag,
+      );
+      const snapshot = JSON.parse(
+        await readFile(join(snapshotsDir, 'prj_fixture.json'), 'utf8'),
+      );
+      expect(snapshot.snapshotTag).toBe(fixture.rev8.tag);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('writes identical output for identical responses and different output for a twin', async () => {
+    const outputs: string[] = [];
+    for (const entry of [fixture.rev8, fixture.rev8, fixture.rev8Twin]) {
+      const cwd = await mkdtemp(join(tmpdir(), 'flags-tag-det-'));
+      try {
+        await prepareWith(
+          cwd,
+          { FLAGS: 'vf_server_tag' },
+          tagged(entry.body, entry.tag),
+        );
+        outputs.push(
+          await readFile(
+            join(cwd, 'node_modules/@vercel/flags-definitions/index.js'),
+            'utf8',
+          ),
+        );
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    }
+    expect(outputs[0]).toBe(outputs[1]);
+    expect(outputs[0]).not.toBe(outputs[2]);
+  });
+
+  it.each([
+    ['absent', null],
+    ['malformed', 'v1:short'],
+    ['wrong version', 'v2:4A4Zw3Q380YOhNM2kRp4IA'],
+    ['padded', 'v1:4A4Zw3Q380YOhNM2kRp4I=='],
+  ])('omits the tag when the header is %s, even with a stale body tag', async (_name, header) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'flags-tag-bad-'));
+    try {
+      const body = JSON.stringify({
+        ...JSON.parse(fixture.rev8.body),
+        snapshotTag: fixture.rev7Tag,
+      });
+      const bundle = await prepareWith(
+        cwd,
+        { FLAGS: 'vf_server_tag' },
+        tagged(body, header),
+      );
+      expect(bundle.get(hashSdkKey('vf_server_tag'))).toEqual(
+        JSON.parse(fixture.rev8.body),
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
   });
 });
