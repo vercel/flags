@@ -20,7 +20,7 @@ export function setTracerProvider(tracer: TracerProvider): void {
   Reflect.set(globalThis, vercelFlagsTraceSymbol, tracer);
 }
 
-function getTracer(): Tracer | undefined {
+export function getTracer(): Tracer | undefined {
   const maybeTraceApi = Reflect.get(globalThis, vercelFlagsTraceSymbol) as
     | undefined
     | TracerProvider;

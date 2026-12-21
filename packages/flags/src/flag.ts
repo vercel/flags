@@ -1,4 +1,4 @@
-import { getRun } from './evaluate';
+import { getRun, registerBulkFlag } from './evaluate';
 import type {
   Flag,
   FlagCallOptions,
@@ -237,6 +237,9 @@ export function flag<
     api.schema = definition.schema;
   }
 
+  if (!definition.decide && !resolver) {
+    registerBulkFlag(api, resolvedDefinition, sourceFlagTypeOf(definition));
+  }
   return api;
 }
 

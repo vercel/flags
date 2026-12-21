@@ -8,9 +8,14 @@ import type {
   FlagWithInput,
 } from './flag-types';
 import { isFrameworkSignal } from './lib/framework';
-import { setEvaluationError } from './lib/logging';
+import { getLogger, setEvaluationError } from './lib/logging';
 import { internalReportValue, reportValue } from './lib/report-value';
-import { setSpanAttribute, setSpanError, trace } from './lib/tracing';
+import {
+  getTracer,
+  setSpanAttribute,
+  setSpanError,
+  trace,
+} from './lib/tracing';
 import {
   initializeProvider,
   providerBatch,
@@ -168,6 +173,53 @@ async function reportOverride(
   }
 }
 
+function validateDecision(definition: FlagInfo<unknown>, value: unknown) {
+  // A value which is not valid, e.g. not an option of a flag with
+  // additionalOptions: false,
+  // flag, is a type mismatch: the flag returns its defaultValue
+  const problem =
+    value === undefined ? undefined : definition.validate?.(value);
+  if (problem) {
+    throw new FlagEvaluationError(definition.key, 'TYPE_MISMATCH', problem);
+  }
+}
+
+function recoverDecision<V>(
+  definition: FlagInfo<V>,
+  error: Error,
+  capture?: Capture,
+): V {
+  if (isFrameworkSignal(error)) {
+    throw error;
+  }
+
+  capture?.({
+    reason: 'ERROR',
+    errorCode: error instanceof FlagEvaluationError ? error.code : 'GENERAL',
+    errorMessage: error instanceof Error ? error.message : String(error),
+  });
+  // try to recover if defaultValue is set
+  if (definition.defaultValue !== undefined) {
+    setSpanAttribute('method', 'fallback');
+    setSpanAttribute('error.type', 'general');
+    setSpanError(error);
+    setEvaluationError();
+    if (process.env.NODE_ENV === 'development') {
+      console.info(
+        `flags: Flag "${definition.key}" is falling back to its defaultValue`,
+      );
+    } else {
+      console.warn(
+        `flags: Flag "${definition.key}" is falling back to its defaultValue after catching the following error`,
+        error,
+      );
+    }
+    return definition.defaultValue;
+  }
+  console.warn(`flags: Flag "${definition.key}" could not be evaluated`);
+  throw error;
+}
+
 /**
  * Finalize a flag evaluation given an already-computed `entitiesKey`.
  *
@@ -235,14 +287,7 @@ async function applyResult<ValueType>(args: {
 
   const decisionPromise = Promise.resolve(decisionResult)
     .then((value) => {
-      // A value which is not valid, e.g. not an option of a flag with
-      // additionalOptions: false,
-      // flag, is a type mismatch: the flag returns its defaultValue
-      const problem =
-        value === undefined ? undefined : definition.validate?.(value);
-      if (problem) {
-        throw new FlagEvaluationError(definition.key, 'TYPE_MISMATCH', problem);
-      }
+      validateDecision(definition, value);
       return value;
     })
     .then<ValueType, ValueType>(
@@ -264,34 +309,7 @@ async function applyResult<ValueType>(args: {
         );
       },
       (error: Error) => {
-        if (isFrameworkSignal(error)) throw error;
-
-        args.capture?.({
-          reason: 'ERROR',
-          errorCode:
-            error instanceof FlagEvaluationError ? error.code : 'GENERAL',
-          errorMessage: error instanceof Error ? error.message : String(error),
-        });
-        // try to recover if defaultValue is set
-        if (definition.defaultValue !== undefined) {
-          setSpanAttribute('method', 'fallback');
-          setSpanAttribute('error.type', 'general');
-          setSpanError(error);
-          setEvaluationError();
-          if (process.env.NODE_ENV === 'development') {
-            console.info(
-              `flags: Flag "${definition.key}" is falling back to its defaultValue`,
-            );
-          } else {
-            console.warn(
-              `flags: Flag "${definition.key}" is falling back to its defaultValue after catching the following error`,
-              error,
-            );
-          }
-          return definition.defaultValue;
-        }
-        console.warn(`flags: Flag "${definition.key}" could not be evaluated`);
-        throw error;
+        return recoverDecision(definition, error, args.capture);
       },
     );
 
@@ -336,6 +354,21 @@ type Batch = {
     Map<Provider, ReturnType<typeof providerBatch>>
   >;
 };
+type BulkFlag = {
+  definition: FlagInfo<unknown> & { source: AnySource };
+  type: SourceFlagType;
+};
+
+const bulkFlags = new WeakMap<object, BulkFlag>();
+
+export function registerBulkFlag(
+  flag: object,
+  definition: BulkFlag['definition'],
+  type: SourceFlagType,
+) {
+  bulkFlags.set(flag, { definition, type });
+}
+
 const batches = new WeakMap<object, Batch>();
 
 /** Both call forms use the same request, targeting and decision pipeline. */
@@ -365,7 +398,7 @@ export function getRun<V, E>(
       throw new TypeError('Use input or evaluationContext');
     }
     const batch = batches.get(options);
-    const requestScope = batch?.scope ?? (await scopeOf(options.request));
+    const requestScope = batch ? batch.scope : await scopeOf(options.request);
     const scope = options.ignoreOverrides
       ? directScope(requestScope)
       : requestScope;
@@ -602,6 +635,77 @@ const tracedEvaluate = trace(evaluateImpl, {
   }),
 });
 
+// Keep one promise per cache miss so concurrent reads can join a pending
+// decision. Only the group waits for context and provider initialization.
+async function evaluateGroup(
+  group: Map<number, BulkFlag>,
+  context: Promise<ResolvedEntities<unknown>>,
+  scope: RequestScope,
+  values: unknown[],
+  ignoreOverrides?: boolean,
+) {
+  // The caller adds all flags synchronously before this continuation runs.
+  const { entities, entitiesKey, contextError } = await context;
+  const providers = new Map<Provider, ReturnType<typeof providerBatch>>();
+  const reads: Promise<unknown>[] = [];
+  for (const { definition, type } of group.values()) {
+    const cached = scope.value(definition.key, entitiesKey);
+    if (cached) {
+      reads.push(cached);
+      continue;
+    }
+    if (contextError) {
+      reads.push(
+        applyResult({
+          definition,
+          scope,
+          entitiesKey,
+          overrides: null,
+          ignoreOverrides,
+          produce: () => {
+            throw contextError.error;
+          },
+        }),
+      );
+      continue;
+    }
+    const provider = definition.source.provider;
+    let enqueue = providers.get(provider);
+    if (!enqueue) {
+      enqueue = providerBatch(
+        provider,
+        provider.experimental_resolveBulkEvaluation!,
+        entities,
+      );
+      providers.set(provider, enqueue);
+    }
+    const read = enqueue(
+      {
+        key: definition.key,
+        type,
+        defaultValue: definition.defaultValue,
+        providerOptions: definition.providerOptions,
+      },
+      {
+        validate: (value) => validateDecision(definition, value),
+        recover: (error) => recoverDecision(definition, error),
+        report: (value) => {
+          if (!ignoreOverrides && shouldReportValue(definition)) {
+            reportValue(definition.key, value);
+          }
+        },
+      },
+    );
+    scope.setValue(definition.key, entitiesKey, read);
+    reads.push(read);
+  }
+  const results = await Promise.all(reads);
+  let position = 0;
+  for (const index of group.keys()) {
+    values[index] = results[position++];
+  }
+}
+
 async function evaluateImpl(
   flags: Record<string, AnyFlag> | readonly AnyFlag[],
   {
@@ -637,25 +741,69 @@ async function evaluateImpl(
       contexts: new Map(),
       providers: new Map(),
     };
-    const values = await Promise.all(
-      entries.map(([, flagFn]) => {
-        const options = {
-          ...(evaluationContext === undefined
-            ? { input }
-            : { evaluationContext }),
-          ignoreOverrides,
-        };
-        batches.set(options, batch);
-        try {
-          return (flagFn as FlagWithInput<unknown, unknown, unknown>)(options);
-        } finally {
-          batches.delete(options);
+    const values: unknown[] = [];
+    const individual = new Map<number, number>();
+    const groups = new Map<unknown, Map<number, BulkFlag>>();
+    const pending: Promise<unknown>[] = [];
+    // The flag wrapper owns per-flag telemetry. Keep it for instrumented
+    // requests and for overrides (including provider override reports).
+    const fast = !getLogger() && !getTracer();
+    entries.forEach(([, flagFn], index) => {
+      const candidate = fast && bulkFlags.get(flagFn);
+      if (
+        candidate &&
+        !hasOverride(overrides, candidate.definition.key) &&
+        typeof candidate.definition.source.provider
+          .experimental_resolveBulkEvaluation === 'function'
+      ) {
+        const source = candidate.definition.source;
+        const key =
+          evaluationContext === undefined
+            ? source.getEvaluationContext
+            : undefined;
+        let group = groups.get(key);
+        if (!group) {
+          group = new Map();
+          groups.set(key, group);
+          let context = batch.contexts.get(key);
+          if (!context) {
+            context = resolveEntities(source, scope, input, evaluationContext);
+            batch.contexts.set(key, context);
+          }
+          pending.push(
+            evaluateGroup(
+              group,
+              context,
+              ignoreOverrides ? directScope(scope) : scope,
+              values,
+              ignoreOverrides,
+            ),
+          );
         }
-      }),
-    );
+        group.set(index, candidate);
+        return;
+      }
+      const options = {
+        ...(evaluationContext === undefined
+          ? { input }
+          : { evaluationContext }),
+        ignoreOverrides,
+      };
+      batches.set(options, batch);
+      try {
+        individual.set(index, pending.length);
+        pending.push(
+          (flagFn as FlagWithInput<unknown, unknown, unknown>)(options),
+        );
+      } finally {
+        batches.delete(options);
+      }
+    });
+    const resolved = await Promise.all(pending);
     const result: any = Array.isArray(flags) ? new Array(entries.length) : {};
     entries.forEach(([name], i) => {
-      result[name] = values[i];
+      const slot = individual.get(i);
+      result[name] = slot === undefined ? values[i] : resolved[slot];
     });
     return result;
   });

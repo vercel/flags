@@ -130,3 +130,51 @@ it('shares bulk reads by context and isolates failures and cached values', async
     expect.anything(),
   );
 });
+
+it('shares pending bulk decisions with individual and concurrent reads', async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const bulk = vi.fn(async () => {
+    started.resolve();
+    await release.promise;
+    return [{ value: true }];
+  });
+  const provider = {
+    metadata: { name: 'pending' },
+    resolveBooleanEvaluation: vi.fn(),
+    experimental_resolveBulkEvaluation: bulk,
+  };
+  const feature = flag({ key: 'pending', source: defineSource({ provider }) });
+  await runtime.onInvoke(new Request('https://example.com'), async () => {
+    const first = evaluate([feature, feature]);
+    await started.promise;
+    const second = evaluate({ feature });
+    const single = feature();
+    release.resolve();
+    expect(await Promise.all([first, second, single])).toEqual([
+      [true, true],
+      { feature: true },
+      true,
+    ]);
+  });
+  expect(bulk).toHaveBeenCalledOnce();
+  expect(provider.resolveBooleanEvaluation).not.toHaveBeenCalled();
+});
+
+it('applies each default when a bulk provider rejects', async () => {
+  const source = defineSource({
+    provider: {
+      metadata: { name: 'unavailable' },
+      resolveBooleanEvaluation: vi.fn(),
+      experimental_resolveBulkEvaluation: async () => {
+        throw new Error('offline');
+      },
+    },
+  });
+  const a = flag({ key: 'a', source, defaultValue: true });
+  const b = flag({ key: 'b', source, defaultValue: false });
+  expect(await evaluate({ a, b }, new Request('https://example.com'))).toEqual({
+    a: true,
+    b: false,
+  });
+});
