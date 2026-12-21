@@ -1,5 +1,5 @@
 import type { DatafileInput, Metrics, WaitUntil } from '../types';
-import { isSnapshotTag } from '../utils/snapshot-tag';
+import { isSnapshotTag, verifySnapshotCandidate } from '../utils/snapshot-tag';
 import { debug } from './debug';
 import { type DataOrigin, type TaggedData, tagData } from './tagged-data';
 
@@ -170,16 +170,21 @@ export class DatafileCache {
 
   /**
    * Same as updateFromSource, and reports whether the message was resolved:
-   * stored, an exact match of the held snapshot, or legacy (untagged) data
-   * that is not a protected lower revision. False means the message was
-   * rejected and confirmed nothing.
+   * stored, or legacy (untagged) data that is not a protected lower revision.
+   * False means the message was rejected and confirmed nothing.
+   *
+   * Tagged input must already be verified against its content: the cache
+   * trusts it. A full snapshot with the held identity, revision and tag is
+   * stored again, so it heals held contents that were mutated locally even
+   * when tag and timestamp are the same.
    */
   applyFromSource(incoming: DatafileInput, origin: DataOrigin): boolean {
     const exact = this.isExactHeld(incoming);
     const protectedLower = !exact && this.isLowerSnapshotRevision(incoming);
     if (
       !protectedLower &&
-      (this.differsInIdentity(incoming) ||
+      (exact ||
+        this.differsInIdentity(incoming) ||
         this.isNewerData(incoming) ||
         this.isTagCorrection(incoming))
     ) {
@@ -189,10 +194,9 @@ export class DatafileCache {
       return true;
     }
     // One decision for both confirming and reporting: a message that was not
-    // stored is resolved only when it is the exact held snapshot or legacy
-    // (untagged) data, and never when a lower revision was protected.
-    const resolved =
-      !protectedLower && (exact || !isSnapshotTag(incoming.snapshotTag));
+    // stored is resolved only when it is legacy (untagged) data, and never
+    // when a lower revision was protected.
+    const resolved = !protectedLower && !isSnapshotTag(incoming.snapshotTag);
     if (resolved) this.confirm(origin);
     debug(this.clientName, 'cache.update.ignored', () => ({
       ...this.debugState(),
@@ -248,16 +252,23 @@ export class DatafileCache {
   }
 
   /**
-   * Judges a primed message that carried a snapshot tag. Only the same
-   * identity, the same revision and the same non-empty tag confirm. A pod that
+   * Judges a primed message that carried a snapshot tag. Identity, positive
+   * revision and tag have to match, and the held contents are hashed again:
+   * a stored tag only says what the data was, not what it is now. A pod that
    * is behind the held revision is not a mismatch: the held data is newer, so
-   * it stays unconfirmed and untouched. Everything else needs a full snapshot.
+   * it stays unconfirmed and untouched. Everything else, including a failing
+   * digest, needs a full snapshot.
+   *
+   * 'changed' means the held data was replaced while the digest was pending
+   * and the message must be judged again; 'stale' that the caller's
+   * connection ended meanwhile, so nothing was confirmed or decided.
    */
-  confirmPrimed(
+  async confirmPrimed(
     message: Pick<Confirmation, 'projectId' | 'environment' | 'revision'> & {
       snapshotTag?: string;
     },
-  ): 'confirmed' | 'behind' | 'mismatch' {
+    isCurrent: () => boolean = () => true,
+  ): Promise<'confirmed' | 'behind' | 'mismatch' | 'changed' | 'stale'> {
     const held = this.data;
     if (
       !held ||
@@ -273,19 +284,34 @@ export class DatafileCache {
     }
     const heldTag = this.snapshotTag;
     if (
-      message.revision === held.revision &&
-      isSnapshotTag(message.snapshotTag) &&
-      heldTag === message.snapshotTag
+      message.revision !== held.revision ||
+      !isSnapshotTag(message.snapshotTag) ||
+      heldTag !== message.snapshotTag
     ) {
-      this.confirm('stream');
-      debug(this.clientName, 'cache.confirmed', () => ({
-        version: 'revision+tag',
-        source: 'stream',
-        ...this.debugState(),
-      }));
-      return 'confirmed';
+      return 'mismatch';
     }
-    return 'mismatch';
+    let intact: boolean;
+    try {
+      intact = await verifySnapshotCandidate(held, heldTag);
+    } catch {
+      intact = false;
+    }
+    if (!isCurrent()) {
+      return 'stale';
+    }
+    if (this.data !== held) {
+      return 'changed';
+    }
+    if (!intact) {
+      return 'mismatch';
+    }
+    this.confirm('stream');
+    debug(this.clientName, 'cache.confirmed', () => ({
+      version: 'revision+tag',
+      source: 'stream',
+      ...this.debugState(),
+    }));
+    return 'confirmed';
   }
 
   /** Confirms a same-version message without replacing stored data. */

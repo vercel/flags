@@ -13,8 +13,8 @@ import { TypedEmitter } from './typed-emitter';
 export const STREAM_FRESH_MS = PING_MS * 2;
 
 export type StreamSourceEvents = {
-  data: (data: DatafileInput) => void;
-  primed: (message: PrimedMessage, tagsGranted?: true) => void;
+  /** A tagged full snapshot failed verification and was not stored. */
+  rejected: (reason: string) => void;
   ping: () => void;
   connected: () => void;
   disconnected: () => void;
@@ -47,9 +47,13 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
   constructor(
     options: NormalizedOptions,
     revision: () => number | undefined,
-    snapshotTag: () => string | undefined = () => undefined,
-    /** Whether the datafile just emitted was stored or exactly matched the held one. */
-    private datafileResolved: () => boolean = () => true,
+    snapshotTag: () => string | undefined,
+    private readonly storeDatafile: (data: DatafileInput) => boolean,
+    private readonly confirmPrimed: (
+      message: PrimedMessage,
+      tagsGranted: true | undefined,
+      isCurrent: () => boolean,
+    ) => Promise<boolean>,
   ) {
     super();
     this.options = options;
@@ -133,15 +137,28 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
         },
         {
           onDatafile: (newData) => {
-            this.emit('data', newData);
-            // Revisions are trustworthy again once the datafile was stored (or
-            // exactly matched). A rejected snapshot keeps them withheld.
-            if (this.datafileResolved()) this.revisionWithheld = false;
+            if (!this.storeDatafile(newData)) {
+              return false;
+            }
+            this.revisionWithheld = false;
             this.emit('connected');
+            return true;
           },
-          onPrimed: (message, tagsGranted) => {
-            this.emit('primed', message, tagsGranted);
+          onRejectedDatafile: (reason) => {
+            this.emit('rejected', reason);
+            this.reconnectWithoutRevision('invalid-snapshot');
+          },
+          onPrimed: async (message, tagsGranted, isCurrent) => {
+            const accepted = await this.confirmPrimed(
+              message,
+              tagsGranted,
+              isCurrent,
+            );
+            if (!accepted || !isCurrent()) {
+              return false;
+            }
             this.emit('connected');
+            return true;
           },
           onPing: () => this.emit('ping'),
           onDisconnect: () => {

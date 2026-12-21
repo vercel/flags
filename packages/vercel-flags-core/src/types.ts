@@ -44,9 +44,9 @@ export type DatafileInput = Packed.Data & {
   /** Version number of the data */
   revision?: number;
   /**
-   * Opaque identifier of the filtered view the server issued this data as
-   * (`v1:` plus 22 base64url characters). Compare it as a string; it never
-   * describes later changes made by the client.
+   * Server-issued tag of the canonical filtered view (`v2:` plus the first
+   * 16 bytes of SHA-256 as unpadded base64url). The SDK verifies the contents
+   * before confirming them on a negotiated stream.
    */
   snapshotTag?: string;
 };

@@ -47,6 +47,7 @@
   },
   "devDependencies": {
     "@types/node": "22.14.0",
+    "canonicalize": "5.1.0",
     "tsup": "8.5.1",
     "typescript": "^5.9.3",
     "vite": "8.1.7",

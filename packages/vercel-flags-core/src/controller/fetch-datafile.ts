@@ -2,7 +2,8 @@ import { version } from '../../package.json';
 import type { BundledDefinitions } from '../types';
 import {
   SNAPSHOT_TAG_HEADER,
-  withTransportSnapshotTag,
+  SnapshotIntegrityError,
+  verifyTransportSnapshot,
 } from '../utils/snapshot-tag';
 import {
   type Auth,
@@ -106,12 +107,18 @@ export async function fetchDatafile(options: {
       );
     }
 
-    // The body is unchanged; the tag only travels in a response header.
-    const data = withTransportSnapshotTag(
+    // The body is unchanged; the tag only travels in a response header. A
+    // tagged snapshot is verified against its content before anything stores
+    // it; a corrupt one fails the fetch and is never stripped and kept.
+    const snapshot = await verifyTransportSnapshot(
       (await res.json()) as BundledDefinitions,
       res.headers?.get(SNAPSHOT_TAG_HEADER),
     );
     signal.throwIfAborted();
+    if (snapshot.state === 'corrupt') {
+      throw new SnapshotIntegrityError(snapshot.reason);
+    }
+    const data = snapshot.data;
     debug(options.clientName, 'datafile.fetch.complete', () => ({
       attempt,
       projectId: data.projectId,

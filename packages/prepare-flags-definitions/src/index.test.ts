@@ -21,6 +21,7 @@ import {
   hashSdkKey,
   prepareFlagsDefinitions,
 } from './index';
+import { computeSnapshotTag, verifySnapshotCandidate } from './snapshot-tag';
 
 const FETCH_TIME = 1_700_000_000_000;
 
@@ -951,15 +952,16 @@ describe('snapshot tags', () => {
         'utf8',
       ),
     ) as Record<'rev8' | 'rev8Twin', { tag: string; body: string }>),
-    rev7Tag: 'v1:ct-ADFTOwKV0qS0qNjhP5Q',
+    rev7Tag: 'v2:ct-ADFTOwKV0qS0qNjhP5Q',
   };
 
   function tagged(body: string, tag: string | null) {
-    return vi.fn().mockResolvedValue(
-      new Response(body, {
-        status: 200,
-        headers: tag === null ? {} : { 'x-vercel-flags-snapshot-tag': tag },
-      }),
+    return vi.fn().mockImplementation(
+      async () =>
+        new Response(body, {
+          status: 200,
+          headers: tag === null ? {} : { 'x-vercel-flags-snapshot-tag': tag },
+        }),
     );
   }
 
@@ -1050,10 +1052,9 @@ describe('snapshot tags', () => {
 
   it.each([
     ['absent', null],
-    ['malformed', 'v1:short'],
-    ['wrong version', 'v2:4A4Zw3Q380YOhNM2kRp4IA'],
-    ['padded', 'v1:4A4Zw3Q380YOhNM2kRp4I=='],
-  ])('omits the tag when the header is %s, even with a stale body tag', async (_name, header) => {
+    ['an older version', 'v1:4A4Zw3Q380YOhNM2kRp4IA'],
+    ['not a tag', 'nope'],
+  ])('omits the tag when the header is %s (legacy), even with a stale body tag', async (_name, header) => {
     const cwd = await mkdtemp(join(tmpdir(), 'flags-tag-bad-'));
     try {
       const body = JSON.stringify({
@@ -1071,5 +1072,75 @@ describe('snapshot tags', () => {
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
+  });
+
+  it.each([
+    ['a tag of other content', 'v2:AAAAAAAAAAAAAAAAAAAAAA'],
+    ['a malformed v2 tag', 'v2:short'],
+    ['a padded v2 tag', 'v2:4A4Zw3Q380YOhNM2kRp4I='],
+  ])('never bundles a snapshot with %s, nor strips its tag to bundle it', async (_name, header) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'flags-tag-corrupt-'));
+    try {
+      const fetchFn = tagged(fixture.rev8.body, header);
+      await expect(
+        prepareFlagsDefinitions({
+          cwd,
+          env: { FLAGS: 'vf_server_tag' },
+          fetch: fetchFn,
+        }),
+      ).rejects.toThrow(/corrupt/);
+      expect(fetchFn).toHaveBeenCalledTimes(4);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('snapshot tag computation', () => {
+  const vectors = JSON.parse(
+    readFileSync(
+      new URL(
+        '../../vercel-flags-core/src/controller/__fixtures__/snapshot-tags.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  );
+
+  it('tags the shared edge vectors, whatever the key order or number spelling', () => {
+    expect(computeSnapshotTag(JSON.parse(vectors.edge.body))).toBe(
+      vectors.edge.tag,
+    );
+    expect(computeSnapshotTag(JSON.parse(vectors.edgeShuffled.body))).toBe(
+      vectors.edge.tag,
+    );
+    expect(computeSnapshotTag(JSON.parse(vectors.edgeNestedChanged.body))).toBe(
+      vectors.edgeNestedChanged.tag,
+    );
+    expect(vectors.edgeNestedChanged.tag).not.toBe(vectors.edge.tag);
+    expect(vectors.edge.canonical).toContain('\u2028');
+  });
+
+  it.each([
+    [null],
+    [[1]],
+    ['x'],
+    [1],
+    [undefined],
+  ])('rejects unsupported content %j', (content) => {
+    expect(() => computeSnapshotTag(content)).toThrow(TypeError);
+    expect(verifySnapshotCandidate(content, vectors.edge.tag)).toBe(false);
+  });
+
+  it('ignores a matching tag carried by the candidate itself', () => {
+    expect(
+      verifySnapshotCandidate(
+        { ...JSON.parse(vectors.edge.body), definitions: {} },
+        vectors.edge.tag,
+      ),
+    ).toBe(false);
+    expect(
+      verifySnapshotCandidate(JSON.parse(vectors.edge.body), vectors.edge.tag),
+    ).toBe(true);
   });
 });
