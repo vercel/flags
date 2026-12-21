@@ -322,11 +322,11 @@ When updating tests for new behavior, preserve the strength of existing assertio
 ### Stream Connection
 
 - Uses fetch with streaming body (NDJSON format)
-- Callbacks: `onDatafile` (new data), `onPrimed` (server confirmed revision is current), `onPing` (resets age and clears failure), `onDisconnect`, and `onError` (failure evidence for cache policy)
+- Callbacks: `onDatafile` (new data), `onPrimed` (checks the held snapshot), `onPing` (renews freshness unless the snapshot is unconfirmed), `onDisconnect`, and `onError` (failure evidence for cache policy)
 - Sends `X-Revision` header with the current revision number on every connection (including reconnects), allowing the server to respond with a lightweight `primed` message instead of a full datafile when the revision is current
 - Snapshot tags (v2): `snapshotTag` is `v2:` plus the unpadded base64url of the first 16 bytes of the SHA-256 of the UTF-8 RFC 8785 (JCS, `canonicalize`) form of the response JSON object without its root properties `snapshotTag`, `fetchedAt`, `_origin` and `metrics` (nested names, `digest`, unknown fields, identity and revision are kept; no Unicode normalization). It is valid as `^v2:[A-Za-z0-9_-]{22}$`. `src/utils/snapshot-tag.ts` computes it with `crypto.subtle` (Edge/browser safe, no Node-only APIs) and exposes `verifySnapshotCandidate(candidate, expectedTag)`, which hashes the actual content even when the candidate carries a matching tag (use it for reconstructed results). `DatafileInput.snapshotTag` is optional. `fetchDatafile` reads the `x-vercel-flags-snapshot-tag` response header; a stream `datafile` message carries the tag as `snapshotTag` next to `data`. Only the transport tag is trusted, never one in the body. A claimed v2 tag is verified against the content BEFORE anything is stored (stream, fetch/poll, bundled data); a corrupt snapshot is rejected, never stored with its tag stripped, and does not count as init, confirmation or a retry reset. Full messages with absent or older (`v1:`) tags are legacy and are not hashed. Full messages carrying a v2 tag are verified even without a grant: the server flag may change during the connection. `canonicalize` is ESM-only and is bundled through tsup `noExternal` (inspect both outputs after changing it). Supplied (`datafile`) data keeps its tag as a claim that is re-verified from the held contents on a granted `primed`. Wire examples shared with the producer live in `src/controller/__fixtures__/snapshot-tags.json`
 - Every `/v1/stream` request sends `x-vercel-flags-stream-capabilities: snapshot-tag-v2`, also while the revision is withheld. `x-vercel-flags-snapshot-tag` is sent only next to `X-Revision` and only for a valid held tag. The response echo (exact token in a comma list) is read per attempt. Without it the server is legacy: `primed` is handled by revision and identity only; the old `snapshot-tag` token never grants v2
-- With the echo, `primed` carries the pod's `projectId`, `environment`, `revision` and `snapshotTag`. Same identity, same positive revision and the same tag confirm only after the held contents were hashed again and still match the tag (`DatafileCache.confirmPrimed`, async; a replaced entry is judged again, an ended connection decides nothing). A pod behind the held revision leaves the data unconfirmed (pings on that connection do not confirm either) and untouched. Any other outcome, including a verification error, a missing tag or no held data, calls `reconnectWithoutRevision` once: revision and tag stay withheld until a verified full snapshot is stored, so there is no loop. Stream messages are handled strictly in order: the next one is read after the previous check settled, and nothing is committed after an abort, stop or reconnect
+- With the echo, `primed` carries the pod's `projectId`, `environment`, `revision` and `snapshotTag`. Same identity, same positive revision and the same tag confirm only after the held contents were hashed again and still match the tag (`DatafileCache.confirmPrimed`, async; a replaced entry is judged again, an ended connection decides nothing). If the pod is behind, the connection can finish initializing and wait for the pod to catch up. The SDK keeps its newer data unconfirmed; pings cannot renew its freshness. Any other outcome, including a verification error, a missing tag or no held data, calls `reconnectWithoutRevision` once: revision and tag stay withheld until a verified full snapshot is stored, so there is no loop. Stream messages are handled strictly in order: the next one is read after the previous check settled, and nothing is committed after an abort, stop or reconnect
 - `DatafileCache.updateFromSource` also accepts a full message with the same identity, the same positive revision and a new or changed valid tag at an equal or newer `configUpdatedAt`; two snapshots of one revision can evaluate differently. Older messages never replace newer data. A verified full for the held identity, revision and tag is stored again, so it heals contents mutated locally, even at the same tag and timestamp
 - A rejected v2 snapshot or mismatched `primed` does not resolve stream initialization. The SDK requests a full snapshot once, without either hint. Only a valid response resumes confirmation.
 - Reconnects with exponential backoff (base: 1s, max: 60s, max retries: 15)
@@ -362,9 +362,9 @@ The Controller selects the origin. Initial/fallback snapshots are tagged before 
 `tagData` returns a shallow copy. Accepted fetched/stream/poll data is stamped with
 `fetchedAt`; provided and bundled data preserves valid finite nonnegative timestamps.
 The cache seeds its own freshness age from that timestamp; missing/invalid timestamps
-mean unknown age. Accepted updates and valid confirmations reset cache age without
-rewriting the stored `fetchedAt`. Equal/older/mismatched responses do not replace or retag
-data, but every successful source response resets age and clears the failure.
+mean unknown age. Confirmations reset cache age without rewriting `fetchedAt`.
+A verified full snapshot can replace the held entry even with the same tag and
+revision, so that local mutations are repaired.
 
 ### Usage Tracking
 
@@ -402,12 +402,13 @@ with the internal `staleIfErrorMs`, normalized from the public `staleIfError`
 option in seconds. Evaluations and `getDatafile()` share the same serving
 boundary. `hasData` and `revision` expose coordination metadata even after expiry,
 so retained data is not replaced by fallback and stream reconnects can still send
-`X-Revision`. `seed()` never clears failure; `clear()` resets it. Every successful
-source response (`updateFromSource()`, including rejected versions) and valid
-primed/header confirmations clear it; repeated errors/disconnects do not renew
-the first-error deadline. Stream opening and initialization timeout alone
-are not recovery/failure evidence respectively. Last-resort fetches go through
-`updateFromSource()` so they clear failure too.
+`X-Revision`. `seed()` never clears failure; `clear()` resets it. Accepted updates and valid
+confirmations clear failure. For streams, polls and last-resort fetches, a rejected
+tagged snapshot does not renew freshness or clear failure. Neither does a lower
+positive revision of the same identity when either snapshot is tagged. Other
+ignored legacy responses still confirm reachability. Repeated errors/disconnects
+do not renew the first-error deadline. Opening a stream alone does not establish
+recovery, and an initialization timeout alone does not establish failure.
 
 `tryConfirm()` validates version and identity, then delegates to `confirm(source)`.
 Confirmation owns freshness, recovery, and cancellation: stream evidence cancels
@@ -437,9 +438,9 @@ is fresh through 60 seconds (`STREAM_FRESH_MS`) and stale afterwards, never expi
 unknown age (`Infinity`) as `unknown` so unconfirmed seeds are served without a refresh
 while that source is active; the degraded policy maps unknown age to `stale` instead.
 Each source exposes `staleAfterMs` (polling also `expiresAfterMs`) for its `assess()` and its logs.
-Accepted updates, valid confirmations,
-and stream pings reset cache age. Pings also clear failures: each connection sends
-`primed` or a datafile before pings, so they confirm recovery without rewriting `fetchedAt`.
+Pings normally confirm recovery without rewriting `fetchedAt`. After an unconfirmed
+`primed` or a rejected snapshot, the controller ignores pings until the stream
+confirms or replaces the held data.
 Polling errors use the shared source-error handler without logging each failed poll.
 
 ### Evaluation Safety

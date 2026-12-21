@@ -161,8 +161,8 @@ export class DatafileCache {
    * Accepts a newer source response, or keeps the stored data when the version
    * guard rejects it. A response for another project or environment than the
    * stored entry always replaces it, since versions are only comparable within
-   * one identity. Every successful response proves the source is reachable,
-   * so it renews cache age and clears the failure either way.
+   * one identity. Rejected tagged snapshots and protected lower revisions
+   * do not confirm freshness, even when the source is reachable.
    */
   updateFromSource(incoming: DatafileInput, origin: DataOrigin): void {
     this.applyFromSource(incoming, origin);
