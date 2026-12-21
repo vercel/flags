@@ -30,7 +30,18 @@ for (const count of [1, 50, 160, 500]) {
   const flags = Array.from({ length: count }, (_, i) =>
     flag({ key: `key${i}`, defaultValue: false, source }),
   );
-  for (const mode of ['individual', 'bulk']) {
+  for (const mode of count === 1
+    ? ['individual', 'warm-context', 'cache-hit', 'bulk']
+    : ['individual', 'bulk']) {
+    const prime = flag({ key: 'prime', defaultValue: false, source });
+    async function prepare(req) {
+      if (mode === 'warm-context') {
+        await prime(req);
+      }
+      if (mode === 'cache-hit') {
+        await flags[0](req);
+      }
+    }
     const run = (req) =>
       mode === 'bulk'
         ? evaluate(flags, req)
@@ -40,6 +51,7 @@ for (const count of [1, 50, 160, 500]) {
     let cpu = 0;
     for (let i = -100; i < 400; i++) {
       const req = request();
+      await prepare(req);
       const start = process.cpuUsage();
       const t = performance.now();
       const results = await run(req);
@@ -53,6 +65,7 @@ for (const count of [1, 50, 160, 500]) {
       }
     }
     const req = request();
+    await prepare(req);
     promises = 0;
     hook.enable();
     await run(req);

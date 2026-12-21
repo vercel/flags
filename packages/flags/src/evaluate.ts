@@ -371,6 +371,17 @@ export function registerBulkFlag(
 
 const batches = new WeakMap<object, Batch>();
 
+// Only join reads that are already waiting on the same request context.
+// Remove the group before any provider runs: later reads cannot join a
+// provider call that has already started.
+type PendingReads = {
+  context: Promise<ResolvedEntities<unknown>>;
+  first: Provider;
+  counts?: Map<Provider, number>;
+  providers?: Map<Provider, ReturnType<typeof providerBatch>>;
+};
+const pendingReads = new WeakMap<RequestScope, Map<unknown, PendingReads>>();
+
 /** Both call forms use the same request, targeting and decision pipeline. */
 export function getRun<V, E>(
   definition: ResolvedFlagDeclaration<V, E>,
@@ -404,6 +415,7 @@ export function getRun<V, E>(
       : requestScope;
     let overrides: Batch['overrides'];
     let resolved: ResolvedEntities<E>;
+    let reads: PendingReads | undefined;
     if (batch) {
       overrides = batch.overrides;
       const key =
@@ -423,14 +435,78 @@ export function getRun<V, E>(
       resolved = (await context) as ResolvedEntities<E>;
     } else {
       overrides = options.ignoreOverrides ? null : await scope.overrides();
-      resolved = await resolveEntities<E>(
-        definition.source,
-        requestScope,
-        options.input,
-        options.evaluationContext,
-      );
+      const source = definition.source;
+      const provider = source.provider;
+      if (
+        !detailed &&
+        bulkType &&
+        options.input === undefined &&
+        options.evaluationContext === undefined &&
+        typeof provider.experimental_resolveBulkEvaluation === 'function' &&
+        !hasOverride(overrides, definition.key) &&
+        !getTracer() &&
+        !getLogger()
+      ) {
+        let groups = pendingReads.get(scope);
+        if (!groups) {
+          groups = new Map();
+          pendingReads.set(scope, groups);
+        }
+        const key = source.getEvaluationContext;
+        reads = groups.get(key);
+        if (!reads) {
+          reads = {
+            context: resolveEntities(
+              source,
+              requestScope,
+              undefined,
+              undefined,
+            ),
+            first: provider,
+          };
+          groups.set(key, reads);
+        } else {
+          // Avoid allocating provider maps for an isolated read.
+          reads.counts ??= new Map([[reads.first, 1]]);
+          reads.counts.set(provider, (reads.counts.get(provider) ?? 0) + 1);
+        }
+        try {
+          resolved = (await reads.context) as ResolvedEntities<E>;
+        } finally {
+          if (groups.get(key) === reads) {
+            groups.delete(key);
+          }
+        }
+      } else {
+        resolved = await resolveEntities<E>(
+          source,
+          requestScope,
+          options.input,
+          options.evaluationContext,
+        );
+      }
     }
     const { entities, entitiesKey, contextError } = resolved;
+    if (
+      reads &&
+      bulkType &&
+      !contextError &&
+      reads.counts &&
+      (reads.counts.get(definition.source.provider) ?? 0) > 1
+    ) {
+      const cached = scope.value(definition.key, entitiesKey);
+      if (cached) {
+        return cached as Promise<V>;
+      }
+      reads.providers ??= new Map();
+      return enqueueDecision(
+        { definition, type: bulkType },
+        reads.providers,
+        scope,
+        resolved,
+        options.ignoreOverrides,
+      ) as Promise<V>;
+    }
 
     function evaluate(capture?: Capture) {
       return applyResult({
@@ -635,6 +711,44 @@ const tracedEvaluate = trace(evaluateImpl, {
   }),
 });
 
+function enqueueDecision(
+  { definition, type }: BulkFlag,
+  providers: Map<Provider, ReturnType<typeof providerBatch>>,
+  scope: RequestScope,
+  { entities, entitiesKey }: ResolvedEntities<unknown>,
+  ignoreOverrides?: boolean,
+) {
+  const provider = definition.source.provider;
+  let enqueue = providers.get(provider);
+  if (!enqueue) {
+    enqueue = providerBatch(
+      provider,
+      provider.experimental_resolveBulkEvaluation!,
+      entities,
+    );
+    providers.set(provider, enqueue);
+  }
+  const read = enqueue(
+    {
+      key: definition.key,
+      type,
+      defaultValue: definition.defaultValue,
+      providerOptions: definition.providerOptions,
+    },
+    {
+      validate: (value) => validateDecision(definition, value),
+      recover: (error) => recoverDecision(definition, error),
+      report: (value) => {
+        if (!ignoreOverrides && shouldReportValue(definition)) {
+          reportValue(definition.key, value);
+        }
+      },
+    },
+  );
+  scope.setValue(definition.key, entitiesKey, read);
+  return read;
+}
+
 // Keep one promise per cache miss so concurrent reads can join a pending
 // decision. Only the group waits for context and provider initialization.
 async function evaluateGroup(
@@ -645,7 +759,8 @@ async function evaluateGroup(
   ignoreOverrides?: boolean,
 ) {
   // The caller adds all flags synchronously before this continuation runs.
-  const { entities, entitiesKey, contextError } = await context;
+  const resolved = await context;
+  const { entitiesKey, contextError } = resolved;
   const providers = new Map<Provider, ReturnType<typeof providerBatch>>();
   const reads: Promise<unknown>[] = [];
   for (const { definition, type } of group.values()) {
@@ -669,35 +784,15 @@ async function evaluateGroup(
       );
       continue;
     }
-    const provider = definition.source.provider;
-    let enqueue = providers.get(provider);
-    if (!enqueue) {
-      enqueue = providerBatch(
-        provider,
-        provider.experimental_resolveBulkEvaluation!,
-        entities,
-      );
-      providers.set(provider, enqueue);
-    }
-    const read = enqueue(
-      {
-        key: definition.key,
-        type,
-        defaultValue: definition.defaultValue,
-        providerOptions: definition.providerOptions,
-      },
-      {
-        validate: (value) => validateDecision(definition, value),
-        recover: (error) => recoverDecision(definition, error),
-        report: (value) => {
-          if (!ignoreOverrides && shouldReportValue(definition)) {
-            reportValue(definition.key, value);
-          }
-        },
-      },
+    reads.push(
+      enqueueDecision(
+        { definition, type },
+        providers,
+        scope,
+        resolved,
+        ignoreOverrides,
+      ),
     );
-    scope.setValue(definition.key, entitiesKey, read);
-    reads.push(read);
   }
   const results = await Promise.all(reads);
   let position = 0;
