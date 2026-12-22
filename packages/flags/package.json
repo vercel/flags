@@ -51,6 +51,10 @@
       "import": "./dist/manifest.js",
       "require": "./dist/manifest.cjs"
     },
+    "./tooling/vite": {
+      "import": "./dist/vite.js",
+      "require": "./dist/vite.cjs"
+    },
     "./tooling/jest-transform": {
       "import": "./dist/jest-transform.js",
       "require": "./dist/jest-transform.cjs"
@@ -69,6 +73,10 @@
       "*": [
         "dist/*.d.ts",
         "dist/*.d.cts"
+      ],
+      "tooling/vite": [
+        "dist/vite.d.ts",
+        "dist/vite.d.cts"
       ],
       "tooling/jest-transform": [
         "dist/jest-transform.d.ts",
