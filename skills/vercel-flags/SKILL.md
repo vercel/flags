@@ -77,9 +77,9 @@ Always `inspect` first so you know what each environment serves today, and match
 - **Targeting rules and segments**: `rules`, `segments`, and `targeting enable <key>` to switch an environment from a static value back to targets and rules (CLI versions before 65 call it `use-targeting <key>`).
 - **Verify**: `inspect` for the served state, `versions` for history, `evaluations` to confirm traffic reaches the new variant.
 - **Datafile**: `datafile --environment <production|preview|development> --json` shows the current datafile used by SDKs for debugging. Do not use it to evaluate flags in the app.
-- **Retire**: remove the code first ([references/cleanup.md](references/cleanup.md)), verify no evaluations, then `archive`. Prefer leaving retired flags archived; delete an archived flag (`delete` / `rm`) only when the user explicitly requests permanent deletion. Follow [Lifecycle and safety](references/cli.md#lifecycle-and-safety).
+- **Retire**: remove the code first ([references/cleanup.md](references/cleanup.md)), verify no evaluations, then `archive`. Leave retired flags archived. See [Lifecycle and safety](references/cli.md#lifecycle-and-safety).
 
-Destructive flag and resource operations (`archive`, `delete`/`rm`, variant or resource removals) and `unarchive` require explicit user approval before running. Never pass `--confirm-name` or `--yes` before approval; see [Lifecycle and safety](references/cli.md#lifecycle-and-safety) and `vercel flags <cmd> --help` for the exact flag.
+Require explicit approval for the exact project, environment, flag and change before any remote write. Keep CLI confirmation prompts interactive. If a command needs noninteractive confirmation, let the user complete it. Only the user can perform irreversible operations.
 
 ## Credentials
 
@@ -90,7 +90,7 @@ Destructive flag and resource operations (`archive`, `delete`/`rm`, variant or r
 
 ## Flags Explorer
 
-Flags Explorer is the Vercel Toolbar panel that lists the app's flags and lets you override them per browser through a cookie signed with `FLAGS_SECRET` or by Vercel ([Flags Explorer](https://vercel.com/docs/flags/flags-explorer)). The app exposes its flags through a discovery endpoint; the Flags SDK generates it (`flags-sdk` skill). `vercel flags override` produces a token for the same cookie from the terminal; see [Overrides](references/cli.md#how-the-cli-maps-to-the-app).
+Flags Explorer is the Vercel Toolbar panel that lists the app's flags and lets you override them per browser through a cookie signed with `FLAGS_SECRET` or by Vercel ([Flags Explorer](https://vercel.com/docs/flags/flags-explorer)). The app exposes its flags through a discovery endpoint; the Flags SDK generates it (`flags-sdk` skill). For terminal overrides, see [Overrides](references/cli.md#how-the-cli-maps-to-the-app).
 
 ## Other frameworks
 
