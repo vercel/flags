@@ -1,0 +1,6 @@
+source plain
+
+flag showBanner {
+  key: "show-banner"
+  defaultValue: false
+}

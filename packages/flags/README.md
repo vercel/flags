@@ -665,3 +665,18 @@ transform: {
 ```
 
 Set the Jest project root (`rootDir`) to the directory that contains `flags/`. The transformer generates CommonJS modules.
+
+## Vite and Vitest
+
+Add the plugin to `vite.config.ts` or `vitest.config.ts` to import `.flags` files as ES modules.
+
+```ts
+import { flags } from 'flags/tooling/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [flags()],
+});
+```
+
+The plugin looks for sources, contexts and resolvers under the Vite project root. Set Vite's `root` to the application directory if you run tests from a monorepo root.
