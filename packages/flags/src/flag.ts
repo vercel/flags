@@ -30,6 +30,7 @@ import type {
   Origin,
   ProviderData,
   ResolvedFlagDeclaration,
+  ResolverParams,
 } from './types';
 
 function getOrigin<ValueType, EntitiesType>(
@@ -85,10 +86,7 @@ export function flag<
   const resolver = (
     definition as {
       __resolve?: (
-        params: Parameters<Decide<ValueType, EntitiesType>>[0] & {
-          key: string;
-          evaluateProvider: () => Promise<Details>;
-        },
+        params: ResolverParams<unknown, EntitiesType>,
       ) => ValueType | Promise<ValueType>;
     }
   ).__resolve;

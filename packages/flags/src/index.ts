@@ -95,4 +95,5 @@ export type {
   JsonValue,
   Origin,
   ProviderData,
+  ResolverParams,
 } from './types';
