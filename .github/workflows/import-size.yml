@@ -1,0 +1,39 @@
+name: Import size
+
+on:
+  pull_request:
+    branches: [main, standard, 'standard-*']
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  compare:
+    name: Compare minified and gzipped imports
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          install: false
+          node-version-file: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # The action checks out the base branch in place. Use the same
+      # measurement script and bundler for both builds, even on the first PR.
+      - name: Prepare import measurements
+        run: |
+          mkdir "$RUNNER_TEMP/import-size"
+          cp scripts/import-size.mjs "$RUNNER_TEMP/import-size/"
+          npm install --prefix "$RUNNER_TEMP/import-size" --no-audit --no-fund esbuild@0.28.2
+      - uses: andresz1/size-limit-action@94bc357df29c36c8f8d50ea497c3e225c3c95d1d
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          package_manager: pnpm
+          script: node ${{ runner.temp }}/import-size/import-size.mjs
