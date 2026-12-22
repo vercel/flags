@@ -1,0 +1,102 @@
+name: Flag evaluation performance
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    # An edit can change the target branch without changing the PR commit.
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    concurrency:
+      group: flag-performance-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: '0'
+    outputs:
+      report: ${{ steps.summary.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .benchmark-target
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          install: false
+          node-version-file: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Build both revisions from their own lockfiles
+        run: |
+          for root in .benchmark-target .; do
+            (
+              cd "$root"
+              integration=@flags-sdk/next
+              if jq -e '.version | startswith("4.")' packages/flags/package.json >/dev/null; then
+                integration=@flags-sdk/vercel
+              fi
+              pnpm --filter flags --filter @vercel/flags-core --filter "$integration" --filter evaluation-performance install --frozen-lockfile
+              pnpm --filter flags --filter @vercel/flags-core --filter "$integration" run build
+            )
+          done
+      - name: Compare the target and PR on this runner
+        run: node tests/evaluation-performance/run.mjs .benchmark-target . "$RUNNER_TEMP/measurements"
+      - name: Report results
+        id: summary
+        run: |
+          cat "$RUNNER_TEMP/measurements/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "report=$(base64 -w0 "$RUNNER_TEMP/measurements/report.md")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evaluation-performance
+          path: |
+            ${{ runner.temp }}/measurements/report.md
+            ${{ runner.temp }}/measurements/results.json
+          if-no-files-found: error
+          retention-days: 14
+
+  comment:
+    needs: benchmark
+    if: >-
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      # No checkout or execution of benchmark code in the job with write access.
+      - name: Update the performance report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
+          REPORT: ${{ needs.benchmark.outputs.report }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/pulls/$NUMBER" | jq -e '.head.sha == env.HEAD_SHA and .base.ref == env.BASE_REF' >/dev/null || exit 0
+          marker='<!-- flags-evaluation-performance -->'
+          {
+            echo "$marker"
+            printf '%s' "$REPORT" | base64 --decode
+            echo
+            echo "[Measurements and workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          } > report.md
+          id=$(gh api --paginate "$repo/issues/$NUMBER/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- flags-evaluation-performance -->"))) | .id' | tail -1)
+          if [ -n "$id" ]; then
+            gh api --silent -X PATCH "$repo/issues/comments/$id" -F body=@report.md
+          else
+            gh api --silent -X POST "$repo/issues/$NUMBER/comments" -F body=@report.md
+          fi

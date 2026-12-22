@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { report } from './report.mjs';
+
+const require = createRequire(import.meta.url);
+const next = require.resolve('next/dist/bin/next');
+const [base, head, output] = process.argv.slice(2).map((arg) => resolve(arg));
+assert(
+  output,
+  'Usage: node run.mjs <base checkout> <head checkout> <output directory>',
+);
+mkdirSync(output, { recursive: true });
+const builds = [
+  { side: 'base', root: base, port: 31801 },
+  { side: 'head', root: head, port: 31802 },
+];
+const order = (i) => (i % 2 ? [...builds].reverse() : builds);
+const results = {
+  node: process.version,
+  next: require('next/package.json').version,
+};
+for (const { side, root } of builds) {
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
+    cwd: root,
+    encoding: 'utf8',
+  }).trim();
+  const version = JSON.parse(
+    readFileSync(join(root, 'packages/flags/package.json'), 'utf8'),
+  ).version;
+  results[side] = { sha, version, node: [], next: [] };
+}
+
+const bothV5 = builds.every(
+  ({ side }) => !results[side].version.startsWith('4.'),
+);
+// Use fresh V8 processes. Alternate order to reduce bias from runner drift.
+for (let i = 0; i < 4; i++) {
+  for (const { side, root } of order(i)) {
+    console.log(`Node: ${side}, round ${i + 1}/4`);
+    const file = join(output, `${side}-${i}.json`);
+    execFileSync(
+      process.execPath,
+      ['node.mjs', root, file, bothV5 ? 'v5' : 'v4'],
+      { cwd: import.meta.dirname, stdio: 'inherit' },
+    );
+    results[side].node.push(JSON.parse(readFileSync(file, 'utf8')));
+  }
+}
+
+function options({ side, root }) {
+  return {
+    cwd: import.meta.dirname,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      NEXT_TELEMETRY_DISABLED: '1',
+      BENCH_ROOT: root,
+      BENCH_SIDE: side,
+      BENCH_V4: String(results[side].version.startsWith('4.')),
+    },
+  };
+}
+for (const build of builds) {
+  console.log(`Next.js: building ${build.side}`);
+  execFileSync(process.execPath, [next, 'build', '--webpack'], options(build));
+}
+
+async function sample(port, mode, trace) {
+  const url = `http://127.0.0.1:${port}/?mode=${mode}&trace=${trace ? 'on' : 'off'}`;
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  const html = await response.text();
+  const match = html.match(/data-ms="([0-9.]+)"/);
+  assert(
+    response.ok && match,
+    `No evaluation result for ${url} (HTTP ${response.status})`,
+  );
+  return Number(match[1]);
+}
+
+const servers = [];
+try {
+  for (const build of builds) {
+    const server = spawn(
+      process.execPath,
+      [next, 'start', '--hostname', '127.0.0.1', '--port', String(build.port)],
+      options(build),
+    );
+    servers.push(server);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await sample(build.port, 'single', false);
+        break;
+      } catch (error) {
+        if (
+          error.cause?.code !== 'ECONNREFUSED' ||
+          server.exitCode !== null ||
+          attempt >= 100
+        ) {
+          throw error;
+        }
+        await delay(100);
+      }
+    }
+  }
+  for (const trace of [false, true]) {
+    for (const mode of ['single', 'concurrent', 'batch']) {
+      const name = `${mode}${trace ? ' + OTel' : ''}`;
+      console.log('Next.js:', name);
+      const times = { base: [], head: [] };
+      for (let i = -10; i < 60; i++) {
+        for (const { side, port } of order(i)) {
+          const elapsed = await sample(port, mode, trace);
+          if (i >= 0) {
+            times[side].push(elapsed);
+          }
+        }
+      }
+      for (const { side } of builds) {
+        results[side].next.push({ name, times: times[side] });
+      }
+    }
+  }
+} finally {
+  for (const server of servers) {
+    server.kill();
+  }
+}
+writeFileSync(join(output, 'results.json'), JSON.stringify(results));
+const markdown = report(results);
+writeFileSync(join(output, 'report.md'), markdown);
+console.log(markdown);
