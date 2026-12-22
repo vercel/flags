@@ -107,3 +107,38 @@ it('skips unrelated syntax and reports the path of malformed consumers', () => {
 it('handles a directory without flags', () => {
   expect(checkUnusedFlags(project({}))).toEqual([]);
 });
+
+const appFiles = {
+  'app/src/shop.flags': flag,
+  'app/page.js': "import { banner } from '#/shop.flags';",
+};
+
+function aliasConfig(path: string) {
+  return JSON.stringify({ compilerOptions: { paths: { '#/*': [path] } } });
+}
+
+it('prefers a local jsconfig over a parent tsconfig', () => {
+  const root = project({
+    ...appFiles,
+    'tsconfig.json': '{}',
+    'app/jsconfig.json': aliasConfig('./src/*'),
+  });
+  expect(checkUnusedFlags(join(root, 'app'))).toEqual([]);
+});
+
+it('prefers tsconfig when both configs are in the same directory', () => {
+  const root = project({
+    ...appFiles,
+    'app/tsconfig.json': aliasConfig('./src/*'),
+    'app/jsconfig.json': '{}',
+  });
+  expect(checkUnusedFlags(join(root, 'app'))).toEqual([]);
+});
+
+it('uses a parent tsconfig when the application has no config', () => {
+  const root = project({
+    ...appFiles,
+    'tsconfig.json': aliasConfig('./app/src/*'),
+  });
+  expect(checkUnusedFlags(join(root, 'app'))).toEqual([]);
+});

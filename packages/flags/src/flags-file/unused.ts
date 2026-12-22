@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parse } from '@babel/parser';
 import { createPathsMatcher, getTsconfig } from 'get-tsconfig';
@@ -20,14 +20,27 @@ function isApplicationModule(path: string): boolean {
   );
 }
 
+function findProjectConfig(projectDir: string) {
+  let dir = resolve(projectDir);
+  while (true) {
+    for (const name of ['tsconfig.json', 'jsconfig.json']) {
+      if (existsSync(join(dir, name))) {
+        return getTsconfig(dir, name);
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
 function checkImports(
   projectDir: string,
   files: Set<string>,
   unused: Map<string, string>,
 ): string[] {
   const errors: string[] = [];
-  const config =
-    getTsconfig(projectDir) ?? getTsconfig(projectDir, 'jsconfig.json');
+  const config = findProjectConfig(projectDir);
   const match = config && createPathsMatcher(config);
   walk(
     projectDir,
