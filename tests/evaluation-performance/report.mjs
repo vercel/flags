@@ -86,12 +86,18 @@ function scenario(name, sha) {
   return `[${name}](https://github.com/vercel/flags/blob/${sha}/tests/evaluation-performance/README.md#what-the-numbers-include "${description}${tracing}")`;
 }
 
-export function report({ base, head, node, next }) {
+export function report({ base, head, node, next, baselineRun }) {
   const lines = [
     '## Flag evaluation performance',
     '',
     `Target ${base.sha.slice(0, 8)} (flags ${base.version}) → PR ${head.sha.slice(0, 8)} (flags ${head.version}). Negative duration changes are faster. Each percentile is the median across runs. Timing varies on shared runners.`,
   ];
+  if (baselineRun) {
+    lines.push(
+      '',
+      `**Cross-run comparison:** [Target measurements](https://github.com/vercel/flags/actions/runs/${baselineRun}) came from a different run. Runner differences can cause large timing changes even for identical code. Re-run all jobs to measure both revisions together.`,
+    );
+  }
   if ([base, head].some((build) => build.version.startsWith('4.'))) {
     lines.push(
       '',
@@ -147,7 +153,7 @@ export function report({ base, head, node, next }) {
     '',
     'Concurrent and batch cases use 100 flags and a local datafile. OTel uses a tracer without an exporter.',
     '',
-    'Next.js measures evaluation inside a Server Component with Cache Components enabled. Five fresh server pairs, 200 measured requests each per build and scenario. No HTTP or page rendering time.',
+    'Next.js measures evaluation inside a Server Component with Cache Components enabled. Five fresh servers per build, 200 measured requests per server and scenario. No HTTP or page rendering time.',
     '',
     'Node.js shows the median of four runs of 2,500 samples. Counts come from separate probes. Changed counts show the absolute difference and the percentage when the target count is nonzero. A single count means both builds matched.',
     '',

@@ -1,10 +1,24 @@
 # Flag evaluation benchmark
 
-On each pull request, the [workflow](../../.github/workflows/evaluation-performance.yml)
-checks out the target and head SHAs from the event. It runs this fixture from
-the head checkout against both builds on one runner. Retargeting the PR starts
-a new comparison. The job summary and artifact are available for forks too.
-For branches in this repository, the workflow updates a single PR comment.
+The [workflow](../../.github/workflows/evaluation-performance.yml) measures
+each push to `main` or `standard` once. It saves the raw target measurements
+in the GitHub Actions cache. A PR with a matching baseline only builds and
+measures its head. The report links to the baseline run and warns about
+timing differences between runners. Select **Re-run all jobs** to bypass
+the cache and compare both builds on one runner.
+
+The cache key includes the exact target SHA, OS, architecture, Node.js
+version, lockfile, SDK package manifest and benchmark files. Report and
+README edits do not invalidate the measurements. If the target has no
+matching cache, the workflow measures both revisions on the same runner
+with the PR fixture. GitHub scopes this fallback cache to the PR merge
+ref, so later commits on the same PR can reuse it. Retargeting a PR
+starts a comparison against the new target.
+
+The job summary and raw results are available for forks too. For branches
+in this repository, the workflow updates a single PR comment. Hover over
+a scenario for its description. Changed counts include signed differences
+and percentages, except that a zero baseline has no percentage.
 
 The report is advisory. Verify a timing change on multiple runs, especially
 for p75. Compare core calls and span counts before attributing a difference
@@ -27,6 +41,7 @@ From the PR checkout:
 node tests/evaluation-performance/run.mjs /path/to/target . /tmp/flag-results
 ```
 
+This command always measures both builds on the same machine.
 The driver starts two production Next.js servers on localhost ports 31801
 and 31802. It writes the summary to `report.md` and the samples to
 `results.json`. Raw durations are in milliseconds.
@@ -49,8 +64,9 @@ and 31802. It writes the summary to `report.md` and the samples to
   client's evaluate and bulkEvaluate methods, and completed spans.
 - Next.js uses Turbopack for both production App Router builds with Cache
   Components enabled. Each Server Component times the evaluation after
-  connection(). The driver starts five fresh server pairs and alternates
-  request order. Each server discards 100 warmups and measures 200 requests
-  per scenario. Report the median of the five p50s and the median of the
-  five p75s. This excludes HTTP, rendering and response streaming.
+  connection(). The driver starts five fresh servers per build. When it
+  measures both builds, it alternates request order. Each server discards 100
+  warmups and measures 200 requests per scenario. Report the median of
+  the five p50s and the median of the five p75s.
+  This excludes HTTP, rendering and response streaming.
   It does not measure time to first byte.

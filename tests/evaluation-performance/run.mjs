@@ -9,16 +9,19 @@ import { report } from './report.mjs';
 
 const require = createRequire(import.meta.url);
 const next = require.resolve('next/dist/bin/next');
-const [base, head, output] = process.argv.slice(2).map((arg) => resolve(arg));
+const [target, head, output] = process.argv.slice(2);
+const baselineOnly = target === '--baseline';
+const cached = target === '--cached';
 assert(
-  output,
-  'Usage: node run.mjs <base checkout> <head checkout> <output directory>',
+  target && head && output,
+  'Usage: node run.mjs <base checkout|--baseline|--cached> <head checkout> <output directory>',
 );
 mkdirSync(output, { recursive: true });
-const builds = [
-  { side: 'base', root: base, port: 31801 },
-  { side: 'head', root: head, port: 31802 },
-];
+const baselineFile = join(output, 'baseline.json');
+const builds = [{ side: 'head', root: resolve(head), port: 31802 }];
+if (!baselineOnly && !cached) {
+  builds.unshift({ side: 'base', root: resolve(target), port: 31801 });
+}
 const order = (i) => (i % 2 ? [...builds].reverse() : builds);
 const results = {
   node: process.version,
@@ -35,9 +38,17 @@ for (const { side, root } of builds) {
   results[side] = { sha, version, node: [], next: [] };
 }
 
-const bothV5 = builds.every(
-  ({ side }) => !results[side].version.startsWith('4.'),
-);
+if (cached) {
+  const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'));
+  assert.equal(baseline.base.sha, process.env.TARGET_SHA);
+  assert.equal(baseline.node, results.node);
+  assert.equal(baseline.next, results.next);
+  results.base = baseline.base;
+  results.baselineRun = baseline.run;
+}
+const bothV5 =
+  !results.head.version.startsWith('4.') &&
+  !results.base?.version.startsWith('4.');
 // Use fresh V8 processes. Alternate order to reduce bias from runner drift.
 for (let i = 0; i < 4; i++) {
   for (const { side, root } of order(i)) {
@@ -152,7 +163,22 @@ for (let round = 0; round < 5; round++) {
     );
   }
 }
-writeFileSync(join(output, 'results.json'), JSON.stringify(results));
-const markdown = report(results);
-writeFileSync(join(output, 'report.md'), markdown);
-console.log(markdown);
+if (!cached) {
+  writeFileSync(
+    baselineFile,
+    JSON.stringify({
+      base: baselineOnly ? results.head : results.base,
+      node: results.node,
+      next: results.next,
+      run: process.env.GITHUB_RUN_ID ?? 'local',
+    }),
+  );
+}
+if (baselineOnly) {
+  console.log('Recorded baseline for', results.head.sha);
+} else {
+  writeFileSync(join(output, 'results.json'), JSON.stringify(results));
+  const markdown = report(results);
+  writeFileSync(join(output, 'report.md'), markdown);
+  console.log(markdown);
+}
