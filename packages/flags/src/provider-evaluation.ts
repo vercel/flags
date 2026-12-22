@@ -221,6 +221,7 @@ export function providerBatch(
   entities: unknown,
 ) {
   const items: Item[] = [];
+  let dispatched = false;
   type Results = Awaited<ReturnType<BulkMethod>>;
   const readers: Array<(read: () => Results) => void> = [];
   // Run all result handlers in the same microtask. Each cache entry still
@@ -232,6 +233,8 @@ export function providerBatch(
   }
   void Promise.resolve()
     .then(async () => {
+      // Close before initialization: it can reject before the provider runs.
+      dispatched = true;
       const context = toOpenFeatureContext(entities);
       if (provider.initialize) {
         await initializeProvider(provider, context);
@@ -246,15 +249,7 @@ export function providerBatch(
         }),
     );
 
-  return (
-    item: Item,
-    handlers: {
-      validate(value: unknown): void;
-      recover(error: Error): unknown;
-      report(value: unknown): void;
-      instrumented: boolean;
-    },
-  ) => {
+  function add(item: Item) {
     const index = items.length;
     items.push({
       ...item,
@@ -263,17 +258,47 @@ export function providerBatch(
           ? PLACEHOLDERS[item.type]
           : item.defaultValue,
     });
+    return index;
+  }
+
+  function resultAt(read: () => Results, index: number, item: Item) {
+    const details = read()[index];
+    if (!details) {
+      throw new FlagEvaluationError(
+        item.key,
+        'GENERAL',
+        'Missing bulk evaluation result',
+      );
+    }
+    checkedValue(item.key, item.type, details);
+    return details;
+  }
+
+  // Resolvers need the raw details. Only their final value belongs in
+  // the request cache, and they may handle a provider error themselves.
+  function details(item: Item) {
+    if (dispatched) {
+      return undefined;
+    }
+    const index = add(item);
+    return new Promise<() => Results>((resolve) => {
+      readers.push(resolve);
+    }).then((read) => resultAt(read, index, item));
+  }
+
+  function enqueue(
+    item: Item,
+    handlers: {
+      validate(value: unknown): void;
+      recover(error: Error): unknown;
+      report(value: unknown): void;
+      instrumented: boolean;
+    },
+  ) {
+    const index = add(item);
     function decide(read: () => Results) {
       try {
-        const details = read()[index];
-        if (!details) {
-          throw new FlagEvaluationError(
-            item.key,
-            'GENERAL',
-            'Missing bulk evaluation result',
-          );
-        }
-        const value = checkedValue(item.key, item.type, details);
+        const value = resultAt(read, index, item).value;
         handlers.validate(value);
         return value;
       } catch (error) {
@@ -301,5 +326,7 @@ export function providerBatch(
         }
       });
     });
-  };
+  }
+
+  return { enqueue, details };
 }
