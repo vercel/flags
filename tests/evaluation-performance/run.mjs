@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -85,52 +86,70 @@ async function sample(port, mode, trace) {
   return Number(match[1]);
 }
 
-const servers = [];
-try {
-  for (const build of builds) {
-    const server = spawn(
-      process.execPath,
-      [next, 'start', '--hostname', '127.0.0.1', '--port', String(build.port)],
-      options(build),
-    );
-    servers.push(server);
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await sample(build.port, 'single', false);
-        break;
-      } catch (error) {
-        if (
-          error.cause?.code !== 'ECONNREFUSED' ||
-          server.exitCode !== null ||
-          attempt >= 100
-        ) {
-          throw error;
+for (let round = 0; round < 5; round++) {
+  console.log(`Next.js: round ${round + 1}/5`);
+  const servers = [];
+  try {
+    for (const build of order(round)) {
+      const server = spawn(
+        process.execPath,
+        [
+          next,
+          'start',
+          '--hostname',
+          '127.0.0.1',
+          '--port',
+          String(build.port),
+        ],
+        options(build),
+      );
+      servers.push(server);
+      results[build.side].next.push([]);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await sample(build.port, 'single', false);
+          break;
+        } catch (error) {
+          if (
+            error.cause?.code !== 'ECONNREFUSED' ||
+            server.exitCode !== null ||
+            attempt >= 100
+          ) {
+            throw error;
+          }
+          await delay(100);
         }
-        await delay(100);
       }
     }
-  }
-  for (const trace of [false, true]) {
-    for (const mode of ['single', 'concurrent', 'batch']) {
-      const name = `${mode}${trace ? ' + OTel' : ''}`;
-      console.log('Next.js:', name);
-      const times = { base: [], head: [] };
-      for (let i = -10; i < 60; i++) {
-        for (const { side, port } of order(i)) {
-          const elapsed = await sample(port, mode, trace);
-          if (i >= 0) {
-            times[side].push(elapsed);
+    for (const trace of [false, true]) {
+      for (const mode of ['single', 'concurrent', 'batch']) {
+        const name = `${mode}${trace ? ' + OTel' : ''}`;
+        console.log('Next.js:', name);
+        const times = { base: [], head: [] };
+        for (let i = -100; i < 200; i++) {
+          for (const { side, port } of order(i + round)) {
+            const elapsed = await sample(port, mode, trace);
+            if (i >= 0) {
+              times[side].push(elapsed);
+            }
           }
         }
-      }
-      for (const { side } of builds) {
-        results[side].next.push({ name, times: times[side] });
+        for (const { side } of builds) {
+          results[side].next[round].push({ name, times: times[side] });
+        }
       }
     }
-  }
-} finally {
-  for (const server of servers) {
-    server.kill();
+  } finally {
+    // Release both ports before the next pair starts.
+    await Promise.all(
+      servers.map(async (server) => {
+        if (server.exitCode === null && server.signalCode === null) {
+          const closed = once(server, 'close');
+          server.kill();
+          await closed;
+        }
+      }),
+    );
   }
 }
 writeFileSync(join(output, 'results.json'), JSON.stringify(results));

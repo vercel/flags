@@ -43,12 +43,14 @@ and 31802. It writes the summary to `report.md` and the samples to
   the Vercel OpenFeature provider. Direct OpenFeature batch measurements
   require the bulk extension on both builds.
 - Node.js alternates the build order over four rounds in fresh processes.
-  For each scenario, discard 100 warmups and measure 400 calls. Report the
+  For each scenario, discard 100 warmups and measure 2,500 calls. Report the
   median of the four p50s and the median of the four p75s. Separate probes
   count async_hooks PROMISE and Timeout resources, calls to the core
   client's evaluate and bulkEvaluate methods, and completed spans.
 - Next.js uses Turbopack for both production App Router builds with Cache
   Components enabled. Each Server Component times the evaluation after
-  connection(). The driver alternates request order, discards ten warmups
-  and measures 60 requests per build and scenario. This excludes HTTP,
-  rendering and response streaming. It does not measure time to first byte.
+  connection(). The driver starts five fresh server pairs and alternates
+  request order. Each server discards 100 warmups and measures 200 requests
+  per scenario. Report the median of the five p50s and the median of the
+  five p75s. This excludes HTTP, rendering and response streaming.
+  It does not measure time to first byte.

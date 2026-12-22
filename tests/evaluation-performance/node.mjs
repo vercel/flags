@@ -49,7 +49,7 @@ const request = () => new Request('https://example.test');
 for (const { name, run, prime, trace } of scenarios) {
   bench.trace(trace);
   const times = [];
-  for (let i = -100; i < 400; i++) {
+  for (let i = -100; i < 2_500; i++) {
     const req = request();
     if (prime) {
       await prime(req);
