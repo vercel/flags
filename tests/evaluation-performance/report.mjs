@@ -32,11 +32,58 @@ function summarize(rounds, resources) {
   });
 }
 
-function duration(a, b, scale) {
+function signed(value) {
+  return value > 0 ? `+${value}` : String(value);
+}
+
+function percentage(a, b) {
   const change = (100 * (b - a)) / a;
-  const delta =
-    a === 0 ? 'n/a' : `${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
+  return `${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
+}
+
+function duration(a, b, scale) {
+  const delta = a === 0 ? 'n/a' : percentage(a, b);
   return `${(a * scale).toFixed(2)} → ${(b * scale).toFixed(2)} (${delta})`;
+}
+
+function countChange(a, b) {
+  if (a === b) {
+    return String(a);
+  }
+  const percent = a === 0 ? '' : `, ${percentage(a, b)}`;
+  return `${a} → ${b} (${signed(b - a)}${percent})`;
+}
+
+const descriptions = {
+  single: 'Evaluate one SDK flag on a fresh request.',
+  'warm context':
+    'Evaluate a different flag after one flag has resolved the request context.',
+  'cache hit': 'Read the same SDK flag a second time on the same request.',
+  concurrent:
+    'Start all SDK flag calls together and await them with Promise.all().',
+  batch: 'Pass all flags to the SDK in one evaluate() call.',
+  'core single': 'Call the Vercel Flags core client directly for one flag.',
+  core: 'Call the core client once per flag and await all calls together.',
+  'core batch': 'Call the core client once with bulkEvaluate() for all flags.',
+  'openfeature single':
+    'Resolve one boolean directly through the OpenFeature provider.',
+  openfeature:
+    'Resolve all booleans concurrently through individual OpenFeature provider calls.',
+  'openfeature batch':
+    'Resolve all booleans with one OpenFeature bulk provider call.',
+};
+
+function scenario(name, sha) {
+  const key = name
+    .replace(' + OTel', '')
+    .replace(/ ×\d+$/, '')
+    .toLowerCase();
+  const description = descriptions[key === 'evaluate' ? 'batch' : key];
+  assert(description, `Missing description for ${name}`);
+  const tracing = name.endsWith(' + OTel')
+    ? ' OpenTelemetry records spans without exporting them.'
+    : '';
+  return `[${name}](https://github.com/vercel/flags/blob/${sha}/tests/evaluation-performance/README.md#what-the-numbers-include "${description}${tracing}")`;
 }
 
 export function report({ base, head, node, next }) {
@@ -51,9 +98,10 @@ export function report({ base, head, node, next }) {
       'Flags v4 uses the Vercel adapter. The OpenFeature batch extension requires v5 on both sides.',
     );
   }
-  function table(title, left, right, scale, resources) {
-    const a = summarize(left, resources);
-    const b = summarize(right, resources);
+  function table(title, key, scale) {
+    const resources = key === 'node';
+    const a = summarize(base[key], resources);
+    const b = summarize(head[key], resources);
     assert.deepEqual(
       a.map((r) => r.name),
       b.map((r) => r.name),
@@ -62,49 +110,46 @@ export function report({ base, head, node, next }) {
       '',
       `### ${title}`,
       '',
-      '| Scenario | p50 | p75 |' +
-        (resources ? ' Promises | Core calls | Timers | Spans |' : ''),
-      `|---|---:|---:|${resources ? '---:|---:|---:|---:|' : ''}`,
+      '| Scenario | p50 | p75 |',
+      '|---|---:|---:|',
     );
     for (const [i, row] of a.entries()) {
       const other = b[i];
-      const columns = [
-        row.name,
-        duration(row.p50, other.p50, scale),
-        duration(row.p75, other.p75, scale),
-      ];
-      if (resources) {
-        for (const [j, count] of row.counts.entries()) {
-          const updated = other.counts[j];
-          columns.push(
-            count === updated ? String(count) : `${count} → ${updated}`,
-          );
-        }
+      lines.push(
+        `| ${scenario(row.name, head.sha)} | ${duration(row.p50, other.p50, scale)} | ${duration(row.p75, other.p75, scale)} |`,
+      );
+    }
+    if (resources) {
+      lines.push(
+        '',
+        '### Node.js resource counts per operation',
+        '',
+        '| Scenario | Promises | Core calls | Timers | Spans |',
+        '|---|---:|---:|---:|---:|',
+      );
+      for (const [i, row] of a.entries()) {
+        const counts = row.counts.map((value, j) =>
+          countChange(value, b[i].counts[j]),
+        );
+        lines.push(
+          `| ${scenario(row.name, head.sha)} | ${counts.join(' | ')} |`,
+        );
       }
-      lines.push(`| ${columns.join(' | ')} |`);
     }
   }
-  table(
-    `Next.js ${next} production (Turbopack) · ms`,
-    base.next,
-    head.next,
-    1,
-    false,
-  );
   lines.push(
     '',
-    '<details><summary>Node.js durations and resource counts</summary>',
+    'Hover over a scenario for its description or follow the link for the benchmark method.',
   );
-  table(`Node.js ${node} · µs`, base.node, head.node, 1000, true);
+  table(`Next.js ${next} production (Turbopack) · ms`, 'next', 1);
+  table(`Node.js ${node} · µs`, 'node', 1000);
   lines.push(
-    '',
-    '</details>',
     '',
     'Concurrent and batch cases use 100 flags and a local datafile. OTel uses a tracer without an exporter.',
     '',
     'Next.js measures evaluation inside a Server Component with Cache Components enabled. Five fresh server pairs, 200 measured requests each per build and scenario. No HTTP or page rendering time.',
     '',
-    'Node.js shows the median of four runs of 2,500 samples. Counts come from separate probes. A single count means both builds matched.',
+    'Node.js shows the median of four runs of 2,500 samples. Counts come from separate probes. Changed counts show the absolute difference and the percentage when the target count is nonzero. A single count means both builds matched.',
     '',
   );
   return lines.join('\n');
