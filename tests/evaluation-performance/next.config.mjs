@@ -1,26 +1,35 @@
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
 const packages = join(process.env.BENCH_ROOT, 'packages');
 const core = join(packages, 'vercel-flags-core/dist');
+
+// Turbopack must be able to resolve both checkouts, including sibling worktrees.
+let root = import.meta.dirname;
+while (relative(root, packages).startsWith('../')) {
+  root = dirname(root);
+}
+const alias = (file) => `./${relative(import.meta.dirname, file)}`;
 
 export default {
   cacheComponents: true,
   partialPrefetching: true,
   distDir: `.next/${process.env.BENCH_SIDE}`,
   experimental: { cpus: 2 },
-  webpack(config) {
-    Object.assign(config.resolve.alias, {
-      'bench-sdk$':
+  turbopack: {
+    root,
+    resolveAlias: {
+      'bench-sdk':
         process.env.BENCH_V4 === 'true'
-          ? join(import.meta.dirname, 'v4.mjs')
-          : join(packages, 'flags/dist/index.js'),
-      'bench-root$': join(packages, 'flags/dist/index.js'),
-      'bench-next$': join(packages, 'flags/dist/next.js'),
-      'bench-adapter$': join(packages, 'adapter-vercel/dist/index.js'),
-      'bench-core$': join(core, 'index.next-js.js'),
-      'bench-provider$': join(core, 'openfeature.next-js.js'),
-      'flags/framework$': join(packages, 'framework-next/dist/binding.js'),
-    });
-    return config;
+          ? alias(join(import.meta.dirname, 'v4.mjs'))
+          : alias(join(packages, 'flags/dist/index.js')),
+      'bench-root': alias(join(packages, 'flags/dist/index.js')),
+      'bench-next': alias(join(packages, 'flags/dist/next.js')),
+      'bench-adapter': alias(join(packages, 'adapter-vercel/dist/index.js')),
+      'bench-core': alias(join(core, 'index.next-js.js')),
+      'bench-provider': alias(join(core, 'openfeature.next-js.js')),
+      'flags/framework': alias(
+        join(packages, 'framework-next/dist/binding.js'),
+      ),
+    },
   },
 };

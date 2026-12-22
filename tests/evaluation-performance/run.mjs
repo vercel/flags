@@ -66,7 +66,11 @@ function options({ side, root }) {
 }
 for (const build of builds) {
   console.log(`Next.js: building ${build.side}`);
-  execFileSync(process.execPath, [next, 'build', '--webpack'], options(build));
+  execFileSync(
+    process.execPath,
+    [next, 'build', '--turbopack'],
+    options(build),
+  );
 }
 
 async function sample(port, mode, trace) {

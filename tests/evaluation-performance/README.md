@@ -47,7 +47,7 @@ and 31802. It writes the summary to `report.md` and the samples to
   median of the four p50s and the median of the four p95s. Separate probes
   count async_hooks PROMISE and Timeout resources, calls to the core
   client's evaluate and bulkEvaluate methods, and completed spans.
-- Next.js runs a production App Router build per checkout with Cache
+- Next.js uses Turbopack for both production App Router builds with Cache
   Components enabled. Each Server Component times the evaluation after
   connection(). The driver alternates request order, discards ten warmups
   and measures 60 requests per build and scenario. This excludes HTTP,

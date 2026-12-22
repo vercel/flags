@@ -84,7 +84,13 @@ export function report({ base, head, node, next }) {
       lines.push(`| ${columns.join(' | ')} |`);
     }
   }
-  table(`Next.js ${next} production · ms`, [base.next], [head.next], 1, false);
+  table(
+    `Next.js ${next} production (Turbopack) · ms`,
+    [base.next],
+    [head.next],
+    1,
+    false,
+  );
   lines.push(
     '',
     '<details><summary>Node.js durations and resource counts</summary>',
