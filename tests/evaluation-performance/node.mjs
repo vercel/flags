@@ -1,7 +1,7 @@
 import { createHook } from 'node:async_hooks';
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { verify, workload } from './workload.mjs';
+import { flagCount, verify, workload } from './workload.mjs';
 
 const [, , root, output] = process.argv;
 const load = (path) => import(pathToFileURL(`${root}/packages/${path}`));
@@ -22,19 +22,19 @@ const { single, concurrent, batch, core, openfeature, providerBatch } =
   bench.operations;
 const scenarios = [
   { name: 'Core single', run: bench.operations.coreSingle },
-  { name: 'Core ×160', run: core },
-  { name: 'Core batch ×160', run: bench.operations.coreBatch },
+  { name: `Core ×${flagCount}`, run: core },
+  { name: `Core batch ×${flagCount}`, run: bench.operations.coreBatch },
   { name: 'OpenFeature single', run: bench.operations.providerSingle },
-  { name: 'OpenFeature ×160', run: openfeature },
+  { name: `OpenFeature ×${flagCount}`, run: openfeature },
   ...(process.argv[4] === 'v5'
-    ? [{ name: 'OpenFeature batch ×160', run: providerBatch }]
+    ? [{ name: `OpenFeature batch ×${flagCount}`, run: providerBatch }]
     : []),
   ...[false, true].flatMap((trace) => [
     { name: 'Single', run: single, trace },
     { name: 'Warm context', run: single, prime: bench.prime, trace },
     { name: 'Cache hit', run: single, prime: single, trace },
-    { name: 'Concurrent ×160', run: concurrent, trace },
-    { name: 'evaluate ×160', run: batch, trace },
+    { name: `Concurrent ×${flagCount}`, run: concurrent, trace },
+    { name: `evaluate ×${flagCount}`, run: batch, trace },
   ]),
 ];
 function isSingle(run) {

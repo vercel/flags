@@ -7,7 +7,7 @@ a new comparison. The job summary and artifact are available for forks too.
 For branches in this repository, the workflow updates a single PR comment.
 
 The report is advisory. Verify a timing change on multiple runs, especially
-for p95. Compare core calls and span counts before attributing a difference
+for p75. Compare core calls and span counts before attributing a difference
 to faster evaluation. A lower count can also mean missing work.
 
 ## Reproduce locally
@@ -34,17 +34,17 @@ and 31802. It writes the summary to `report.md` and the samples to
 ## What the numbers include
 
 - Each request uses the same local datafile and one evaluation context.
-  The 160 boolean flags alternate between false and true. The benchmark
+  The 100 boolean flags alternate between false and true. The benchmark
   checks the results and whether the tracer completed spans as expected.
   No configuration fetch, remote ingest or span export is required.
 - Single uses a fresh request. Warm context reads another flag first.
-  Cache hit reads the same flag first. Concurrent starts 160 calls at once.
+  Cache hit reads the same flag first. Concurrent starts 100 calls at once.
   Batch uses `evaluate()`. The v4 SDK uses its Vercel adapter; v5 uses
   the Vercel OpenFeature provider. Direct OpenFeature batch measurements
   require the bulk extension on both builds.
 - Node.js alternates the build order over four rounds in fresh processes.
   For each scenario, discard 100 warmups and measure 400 calls. Report the
-  median of the four p50s and the median of the four p95s. Separate probes
+  median of the four p50s and the median of the four p75s. Separate probes
   count async_hooks PROMISE and Timeout resources, calls to the core
   client's evaluate and bulkEvaluate methods, and completed spans.
 - Next.js uses Turbopack for both production App Router builds with Cache

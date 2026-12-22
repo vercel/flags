@@ -3,7 +3,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { context, ROOT_CONTEXT } from '@opentelemetry/api';
 import { BasicTracerProvider } from '@opentelemetry/sdk-trace-base';
 
-const keys = Array.from({ length: 160 }, (_, i) => `flag-${i}`);
+export const flagCount = 100;
+const keys = Array.from({ length: flagCount }, (_, i) => `flag-${i}`);
 const items = keys.map((key) => ({
   key,
   type: 'boolean',

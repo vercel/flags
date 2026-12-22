@@ -28,7 +28,7 @@ function summarize(rounds, resources) {
           median(rows.map((row) => row[key])),
         )
       : [];
-    return { name, p50: timing(0.5), p95: timing(0.95), counts };
+    return { name, p50: timing(0.5), p75: timing(0.75), counts };
   });
 }
 
@@ -43,7 +43,7 @@ export function report({ base, head, node, next }) {
   const lines = [
     '## Flag evaluation performance',
     '',
-    `Target ${base.sha.slice(0, 8)} (flags ${base.version}) → PR ${head.sha.slice(0, 8)} (flags ${head.version}). Negative duration changes are faster. Timing varies on shared runners, especially p95.`,
+    `Target ${base.sha.slice(0, 8)} (flags ${base.version}) → PR ${head.sha.slice(0, 8)} (flags ${head.version}). Negative duration changes are faster. Timing varies on shared runners.`,
   ];
   if ([base, head].some((build) => build.version.startsWith('4.'))) {
     lines.push(
@@ -62,7 +62,7 @@ export function report({ base, head, node, next }) {
       '',
       `### ${title}`,
       '',
-      '| Scenario | p50 | p95 |' +
+      '| Scenario | p50 | p75 |' +
         (resources ? ' Promises | Core calls | Timers | Spans |' : ''),
       `|---|---:|---:|${resources ? '---:|---:|---:|---:|' : ''}`,
     );
@@ -71,7 +71,7 @@ export function report({ base, head, node, next }) {
       const columns = [
         row.name,
         duration(row.p50, other.p50, scale),
-        duration(row.p95, other.p95, scale),
+        duration(row.p75, other.p75, scale),
       ];
       if (resources) {
         for (const [j, count] of row.counts.entries()) {
@@ -100,7 +100,7 @@ export function report({ base, head, node, next }) {
     '',
     '</details>',
     '',
-    'Concurrent and batch cases use 160 flags and a local datafile. OTel uses a tracer without an exporter.',
+    'Concurrent and batch cases use 100 flags and a local datafile. OTel uses a tracer without an exporter.',
     '',
     'Next.js measures evaluation inside a Server Component with Cache Components enabled. 60 alternating requests per case. No HTTP or page rendering time.',
     '',
