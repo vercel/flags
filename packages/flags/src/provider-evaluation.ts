@@ -221,32 +221,85 @@ export function providerBatch(
   entities: unknown,
 ) {
   const items: Item[] = [];
-  const pending = Promise.resolve().then(async () => {
-    const context = toOpenFeatureContext(entities);
-    if (provider.initialize) {
-      await initializeProvider(provider, context);
+  type Results = Awaited<ReturnType<BulkMethod>>;
+  const readers: Array<(read: () => Results) => void> = [];
+  // Run all result handlers in the same microtask. Each cache entry still
+  // needs its own promise, since a sibling may fail or be read separately.
+  function finish(read: () => Results) {
+    for (const reader of readers) {
+      reader(read);
     }
-    return method.call(provider, items, context, logger);
-  });
-  return (item: Item) => {
-    const index =
-      items.push({
-        ...item,
-        defaultValue:
-          item.defaultValue === undefined
-            ? PLACEHOLDERS[item.type]
-            : item.defaultValue,
-      }) - 1;
-    return pending.then((results) => {
-      const details = results[index];
-      if (!details) {
-        throw new FlagEvaluationError(
-          item.key,
-          'GENERAL',
-          'Missing bulk evaluation result',
-        );
+  }
+  void Promise.resolve()
+    .then(async () => {
+      const context = toOpenFeatureContext(entities);
+      if (provider.initialize) {
+        await initializeProvider(provider, context);
       }
-      return checkedValue(item.key, item.type, details);
+      return method.call(provider, items, context, logger);
+    })
+    .then(
+      (results) => finish(() => results),
+      (error) =>
+        finish(() => {
+          throw error;
+        }),
+    );
+
+  return (
+    item: Item,
+    handlers: {
+      validate(value: unknown): void;
+      recover(error: Error): unknown;
+      report(value: unknown): void;
+      instrumented: boolean;
+    },
+  ) => {
+    const index = items.length;
+    items.push({
+      ...item,
+      defaultValue:
+        item.defaultValue === undefined
+          ? PLACEHOLDERS[item.type]
+          : item.defaultValue,
+    });
+    function decide(read: () => Results) {
+      try {
+        const details = read()[index];
+        if (!details) {
+          throw new FlagEvaluationError(
+            item.key,
+            'GENERAL',
+            'Missing bulk evaluation result',
+          );
+        }
+        const value = checkedValue(item.key, item.type, details);
+        handlers.validate(value);
+        return value;
+      } catch (error) {
+        return handlers.recover(error as Error);
+      }
+    }
+    function complete(read: () => Results) {
+      const value = decide(read);
+      handlers.report(value);
+      return value;
+    }
+    if (handlers.instrumented) {
+      // Run recovery and reporting in the calling flag's active span and
+      // log context, not the context that started the shared provider call.
+      return new Promise<() => Results>((resolve) => {
+        readers.push(resolve);
+      }).then(complete);
+    }
+    return new Promise<unknown>((resolve, reject) => {
+      readers.push((read) => {
+        try {
+          resolve(complete(read));
+        } catch (error) {
+          reject(error);
+        }
+      });
     });
   };
 }

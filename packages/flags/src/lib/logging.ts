@@ -14,7 +14,7 @@ export function setLoggerProvider(provider: LoggerProvider): void {
   Reflect.set(globalThis, loggerSymbol, provider.getLogger(pkgName, version));
 }
 
-function getLogger(): Logger | undefined {
+export function getLogger(): Logger | undefined {
   return Reflect.get(globalThis, loggerSymbol) as Logger | undefined;
 }
 

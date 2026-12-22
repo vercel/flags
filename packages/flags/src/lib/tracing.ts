@@ -20,6 +20,10 @@ export function setTracerProvider(tracer: TracerProvider): void {
   Reflect.set(globalThis, vercelFlagsTraceSymbol, tracer);
 }
 
+export function hasTracer(): boolean {
+  return !!Reflect.get(globalThis, vercelFlagsTraceSymbol);
+}
+
 function getTracer(): Tracer | undefined {
   const maybeTraceApi = Reflect.get(globalThis, vercelFlagsTraceSymbol) as
     | undefined
@@ -130,8 +134,8 @@ export function trace<F extends (...args: any) => any>(
     if (!tracer) return fn.apply(this, args);
 
     const shouldTrace =
-      process.env.VERCEL_FLAGS_TRACE_VERBOSE === 'true' ||
-      options.isVerboseTrace === false;
+      options.isVerboseTrace === false ||
+      process.env.VERCEL_FLAGS_TRACE_VERBOSE === 'true';
     if (!shouldTrace) return fn.apply(this, args);
 
     return spanContext.run(new Map(), () =>
@@ -142,8 +146,20 @@ export function trace<F extends (...args: any) => any>(
           const result = fn.apply(this, args);
 
           if (isPromise(result)) {
-            result
-              .then((value) => {
+            const fail = (error: unknown) => {
+              try {
+                recordError(span, error);
+                spanContext.getStore()?.forEach((value, key) => {
+                  span.setAttribute(key, value);
+                });
+              } finally {
+                span.end();
+              }
+            };
+            // One reaction per span. Keep errors in telemetry callbacks
+            // separate from the original promise returned to the caller.
+            void result.then((value) => {
+              try {
                 if (options.attributesSuccess) {
                   span.setAttributes(
                     options.attributesSuccess(
@@ -153,25 +169,16 @@ export function trace<F extends (...args: any) => any>(
                     ),
                   );
                 }
-
                 spanContext.getStore()?.forEach((value, key) => {
                   span.setAttribute(key, value);
                 });
-
                 setSuccessStatus(span);
-                span.end();
-              })
-              .catch((error) => {
-                try {
-                  recordError(span, error);
-
-                  spanContext.getStore()?.forEach((value, key) => {
-                    span.setAttribute(key, value);
-                  });
-                } finally {
-                  span.end();
-                }
-              });
+              } catch (error) {
+                fail(error);
+                return;
+              }
+              span.end();
+            }, fail);
           } else {
             if (options.attributesSuccess) {
               span.setAttributes(options.attributesSuccess(result));

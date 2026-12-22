@@ -291,6 +291,10 @@ export class DatafileCache {
   }
 
   async resolve(policy: CacheReadPolicy): Promise<CacheResult> {
+    return this.resolveForRead(policy);
+  }
+
+  resolveForRead(policy: CacheReadPolicy): CacheResult | Promise<CacheResult> {
     const metadata = this.metadata;
     if (metadata) {
       const { status, confirmed } = policy.assess(metadata);
@@ -359,6 +363,13 @@ export class DatafileCache {
       ...this.debugState(),
       reason: !metadata ? 'empty-cache' : 'expired',
     }));
+    return this.refreshForRead(policy, metadata);
+  }
+
+  private async refreshForRead(
+    policy: CacheReadPolicy,
+    metadata?: CacheMetadata,
+  ): Promise<CacheResult> {
     const { promise, signal } = this.startFetch('fetched');
     try {
       await promise;

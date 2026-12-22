@@ -130,3 +130,125 @@ it('shares bulk reads by context and isolates failures and cached values', async
     expect.anything(),
   );
 });
+
+it('shares pending bulk decisions with individual and concurrent reads', async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const bulk = vi.fn(async () => {
+    started.resolve();
+    await release.promise;
+    return [{ value: true }];
+  });
+  const provider = {
+    metadata: { name: 'pending' },
+    resolveBooleanEvaluation: vi.fn(),
+    experimental_resolveBulkEvaluation: bulk,
+  };
+  const feature = flag({ key: 'pending', source: defineSource({ provider }) });
+  await runtime.onInvoke(new Request('https://example.com'), async () => {
+    const first = evaluate([feature, feature]);
+    await started.promise;
+    const second = evaluate({ feature });
+    const single = feature();
+    release.resolve();
+    expect(await Promise.all([first, second, single])).toEqual([
+      [true, true],
+      { feature: true },
+      true,
+    ]);
+  });
+  expect(bulk).toHaveBeenCalledOnce();
+  expect(provider.resolveBooleanEvaluation).not.toHaveBeenCalled();
+});
+
+it('applies each default when a bulk provider rejects', async () => {
+  const source = defineSource({
+    provider: {
+      metadata: { name: 'unavailable' },
+      resolveBooleanEvaluation: vi.fn(),
+      experimental_resolveBulkEvaluation: async () => {
+        throw new Error('offline');
+      },
+    },
+  });
+  const a = flag({ key: 'a', source, defaultValue: true });
+  const b = flag({ key: 'b', source, defaultValue: false });
+  expect(await evaluate({ a, b }, new Request('https://example.com'))).toEqual({
+    a: true,
+    b: false,
+  });
+});
+
+it('batches concurrent calls within a request but not sequential calls', async () => {
+  const single = vi.fn(async () => ({ value: true }));
+  const bulk = vi.fn(() => [{ value: true }, { value: false }]);
+  const source = defineSource({
+    provider: {
+      metadata: { name: 'automatic' },
+      resolveBooleanEvaluation: single,
+      experimental_resolveBulkEvaluation: bulk,
+    },
+  });
+  const a = flag({ key: 'a', source });
+  const b = flag({ key: 'b', source });
+  const request = () => new Request('https://example.com');
+  await runtime.onInvoke(request(), async () => {
+    expect(await a()).toBe(true);
+    expect(await b()).toBe(true);
+  });
+  expect(bulk).not.toHaveBeenCalled();
+  expect(single).toHaveBeenCalledTimes(2);
+  const req = request();
+  expect(await Promise.all([a(req), b(req), a(req)])).toEqual([
+    true,
+    false,
+    true,
+  ]);
+  expect(await b(req)).toBe(false);
+  expect(bulk).toHaveBeenCalledOnce();
+  expect(single).toHaveBeenCalledTimes(2);
+  await Promise.all([a(request()), b(request())]);
+  expect(single).toHaveBeenCalledTimes(4);
+});
+
+it('does not wait for a slower provider or combine different contexts', async () => {
+  const gate = Promise.withResolvers<void>();
+  const slow = defineSource({
+    provider: {
+      metadata: { name: 'slow' },
+      resolveBooleanEvaluation: vi.fn(),
+      experimental_resolveBulkEvaluation: async () => {
+        await gate.promise;
+        return [{ value: true }, { value: false }];
+      },
+    },
+  });
+  const single = vi.fn(async () => ({ value: true }));
+  const bulk = vi.fn(() => [{ value: true }, { value: false }]);
+  const provider = {
+    metadata: { name: 'fast' },
+    resolveBooleanEvaluation: single,
+    experimental_resolveBulkEvaluation: bulk,
+  };
+  const fast = defineSource({ provider });
+  const other = defineSource({
+    provider,
+    getEvaluationContext: () => ({ targetingKey: 'other' }),
+  });
+  await runtime.onInvoke(new Request('https://example.com'), async () => {
+    const pending = [
+      flag({ key: 'slow-a', source: slow })(),
+      flag({ key: 'slow-b', source: slow })(),
+    ];
+    const values = await Promise.all([
+      flag({ key: 'fast-a', source: fast })(),
+      flag({ key: 'other', source: other })(),
+      flag({ key: 'fast-b', source: fast })(),
+    ]);
+    expect(values).toEqual([true, true, false]);
+    expect(single).toHaveBeenCalledOnce();
+    expect(bulk).toHaveBeenCalledOnce();
+    gate.resolve();
+    expect(await Promise.all(pending)).toEqual([true, false]);
+  });
+});

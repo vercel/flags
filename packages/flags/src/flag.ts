@@ -1,4 +1,4 @@
-import { getRun } from './evaluate';
+import { getRun, registerBulkFlag } from './evaluate';
 import type {
   Flag,
   FlagCallOptions,
@@ -140,7 +140,7 @@ export function flag<
 
   const api = trace(
     logFlagEvaluation(
-      async (...args: any[]) => {
+      (...args: any[]) => {
         // Default method, may be overwritten by `getPrecomputed` or `run`
         // which is why we must not trace them directly in here,
         // as the attribute should be part of the `flag` function.
@@ -153,24 +153,27 @@ export function flag<
           if (precomputedCode && precomputedGroup) {
             setSpanAttribute('method', 'precomputed');
             // A flag with a required input has no precomputed call
-            const value = await getPrecomputed(
+            return getPrecomputed(
               api as unknown as Flag<ValueType, EntitiesType>,
               precomputedGroup,
               precomputedCode,
               secret,
-            );
-            if (value === undefined) return definition.defaultValue!;
-            // A code can be older than the flag, e.g. from before a change
-            // of its options: a value which is not valid any more gives the
-            // defaultValue, as from a provider
-            const problem = resolvedDefinition.validate?.(value);
-            if (problem) {
-              console.warn(
-                `flags: Flag "${definition.key}" is falling back to its defaultValue. ${problem}`,
-              );
-              return definition.defaultValue!;
-            }
-            return value;
+            ).then((value) => {
+              if (value === undefined) {
+                return definition.defaultValue!;
+              }
+              // A code can be older than the flag, e.g. from before a change
+              // of its options: a value which is not valid any more gives the
+              // defaultValue, as from a provider
+              const problem = resolvedDefinition.validate?.(value);
+              if (problem) {
+                console.warn(
+                  `flags: Flag "${definition.key}" is falling back to its defaultValue. ${problem}`,
+                );
+                return definition.defaultValue!;
+              }
+              return value;
+            });
           }
         }
 
@@ -237,6 +240,9 @@ export function flag<
     api.schema = definition.schema;
   }
 
+  if (!definition.decide && !resolver) {
+    registerBulkFlag(api, resolvedDefinition, sourceFlagTypeOf(definition));
+  }
   return api;
 }
 
