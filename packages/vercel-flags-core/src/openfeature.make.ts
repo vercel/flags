@@ -33,17 +33,6 @@ function evaluationOptions(options?: Readonly<Record<string, unknown>>) {
   return undefined;
 }
 
-function resolutionMetadata(result: EvaluationResult<unknown>) {
-  if (result.experiment) {
-    return {
-      flagMetadata: {
-        'vercel.assignmentReason': result.experiment.assignmentReason,
-      },
-    };
-  }
-  return undefined;
-}
-
 function mapReason(reason: Reason): ResolutionReason {
   switch (reason) {
     case Reason.ERROR:
@@ -89,12 +78,19 @@ function resolution<T>(
       errorMessage: `Expected ${type} value for flag "${flagKey}"`,
     };
   }
-  return {
+  const details: ResolutionDetails<T> = {
     value: result.value as T,
     reason: mapReason(result.reason),
-    ...resolutionMetadata(result),
-    ...(type === 'boolean' ? {} : { errorMessage: result.errorMessage }),
   };
+  if (result.experiment) {
+    details.flagMetadata = {
+      'vercel.assignmentReason': result.experiment.assignmentReason,
+    };
+  }
+  if (type !== 'boolean') {
+    details.errorMessage = result.errorMessage;
+  }
+  return details;
 }
 
 export function make(

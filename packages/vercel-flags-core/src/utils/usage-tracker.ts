@@ -84,7 +84,7 @@ export class UsageTracker {
   /**
    * Tracks a flag evaluation event.
    */
-  trackEvaluation(options: TrackEvaluationOptions): void {
+  trackEvaluation(options: TrackEvaluationOptions, scheduleFlush = true): void {
     try {
       const bucketedOptions = {
         ...options,
@@ -103,8 +103,9 @@ export class UsageTracker {
         );
       }
 
-      // always schedule to reset the timer
-      this.requestFlush();
+      if (scheduleFlush) {
+        this.requestFlush();
+      }
     } catch (error) {
       console.error(
         '@vercel/flags-core: Failed to record evaluation event:',

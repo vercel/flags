@@ -26,7 +26,10 @@ export type ControllerInstance = {
 export const controllerInstanceMap = new Map<number, ControllerInstance>();
 
 type EvaluationTrackingController = ControllerInterface & {
-  trackEvaluation?: (options: TrackEvaluationOptions) => void;
+  trackEvaluation?: (
+    options: TrackEvaluationOptions,
+    scheduleFlush?: boolean,
+  ) => void;
 };
 
 function getInstance(id: number): ControllerInstance {
@@ -184,6 +187,14 @@ export async function bulkEvaluate<T, E = Record<string, unknown>>(
 ): Promise<Record<string, EvaluationResult<T>>> {
   const controller = getInstance(id).controller as EvaluationTrackingController;
 
+  // All tracking after the read is synchronous. The first event schedules
+  // the flush for the entire batch, including any subsequent errors.
+  let scheduled = false;
+  function track(options: TrackEvaluationOptions) {
+    controller.trackEvaluation?.(options, !scheduled);
+    scheduled = true;
+  }
+
   let datafile: Datafile;
   try {
     datafile = await controller.read();
@@ -199,7 +210,7 @@ export async function bulkEvaluate<T, E = Record<string, unknown>>(
         errorMessage,
         variantId: null,
       };
-      trackEvaluation(controller, {
+      track({
         flagKey: flag.key,
         variant: null,
         reason: ResolutionReason.ERROR,
@@ -240,7 +251,7 @@ export async function bulkEvaluate<T, E = Record<string, unknown>>(
         metrics: { evaluationMs: 0, ...baseMetrics },
         variantId: null,
       };
-      trackEvaluation(controller, {
+      track({
         flagKey: key,
         variant: null,
         reason: ResolutionReason.ERROR,
@@ -274,7 +285,7 @@ export async function bulkEvaluate<T, E = Record<string, unknown>>(
             : undefined,
       });
     }
-    trackEvaluation(controller, {
+    track({
       flagKey: key,
       variant: result.variantId,
       reason: result.reason,

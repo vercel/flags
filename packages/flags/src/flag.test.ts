@@ -1103,6 +1103,46 @@ describe('tracing', () => {
     ]);
   });
 
+  it('keeps fallback telemetry on the failed flag in an automatic batch', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const bulk = vi.fn(() => [{ value: true }, { value: 'wrong type' }]);
+    const source = defineSource({
+      provider: {
+        metadata: { name: 'batch' },
+        resolveBooleanEvaluation: vi.fn(),
+        experimental_resolveBulkEvaluation: bulk,
+      },
+    });
+    const a = flag({ key: 'a', source, defaultValue: false });
+    const b = flag({ key: 'b', source, defaultValue: false });
+    const spans = recordSpans();
+    const events = recordEvents();
+    const req = new Request('https://example.com');
+    expect(await Promise.all([a(req), b(req)])).toEqual([true, false]);
+    expect(bulk).toHaveBeenCalledOnce();
+    expect(spans).toMatchObject([
+      {
+        attributes: { key: 'a', method: 'decided' },
+        status: { code: 1 },
+        ended: true,
+      },
+      {
+        attributes: { key: 'b', method: 'fallback' },
+        status: { code: 2 },
+        ended: true,
+      },
+    ]);
+    expect(events.map((event) => event.attributes)).toEqual([
+      { 'feature_flag.key': 'a' },
+      {
+        'feature_flag.key': 'b',
+        'error.type': 'general',
+        'feature_flag.result.reason': 'error',
+      },
+    ]);
+  });
+
   it('emits an evaluate span and a flag span for each flag', async () => {
     const source = defineSource({ provider: providerOf({ a: 'A', b: 'B' }) });
     const a = flag({ key: 'a', source, type: 'string' });

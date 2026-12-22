@@ -11,7 +11,7 @@ import { isFrameworkSignal } from './lib/framework';
 import { getLogger, setEvaluationError } from './lib/logging';
 import { internalReportValue, reportValue } from './lib/report-value';
 import {
-  getTracer,
+  hasTracer,
   setSpanAttribute,
   setSpanError,
   trace,
@@ -223,7 +223,7 @@ function recoverDecision<V>(
 /**
  * Finalize a flag evaluation given an already-computed `entitiesKey`.
  *
- * Handles, in order: cache hit → override → produce → defaultValue/error
+ * After the cache lookup: override → produce → defaultValue/error
  * normalization → cache write → reportValue. Override and cache writes go to
  * the state of the request (`RequestScope`), so a later call of the flag in
  * the same request, also in `evaluate()`, hits the cache.
@@ -236,15 +236,12 @@ async function applyResult<ValueType>(args: {
   overrides: Record<string, unknown> | null;
   ignoreOverrides?: boolean;
   capture?: (result: Partial<ResolutionDetails<unknown>>) => void;
+  cachedValue?: Promise<unknown>;
   produce: () => ValueType | PromiseLike<ValueType>;
 }): Promise<ValueType> {
   const { definition, scope, entitiesKey, entities, overrides, produce } = args;
 
-  const cachedValue = scope.value(definition.key, entitiesKey);
-  if (cachedValue !== undefined && !args.capture) {
-    setSpanAttribute('method', 'cached');
-    return (await cachedValue) as ValueType;
-  }
+  const cachedValue = args.cachedValue;
 
   // An override which is not a valid value, e.g. not an option of an
   // flag with additionalOptions: false, is ignored, so that the type of the
@@ -443,9 +440,7 @@ export function getRun<V, E>(
         options.input === undefined &&
         options.evaluationContext === undefined &&
         typeof provider.experimental_resolveBulkEvaluation === 'function' &&
-        !hasOverride(overrides, definition.key) &&
-        !getTracer() &&
-        !getLogger()
+        !hasOverride(overrides, definition.key)
       ) {
         let groups = pendingReads.get(scope);
         if (!groups) {
@@ -487,24 +482,45 @@ export function getRun<V, E>(
       }
     }
     const { entities, entitiesKey, contextError } = resolved;
+    const cached = scope.value(definition.key, entitiesKey);
+    if (!detailed && cached) {
+      setSpanAttribute('method', 'cached');
+      return cached as Promise<V>;
+    }
+    let concurrent: PendingReads['providers'];
     if (
       reads &&
+      !contextError &&
+      (reads.counts?.get(definition.source.provider) ?? 0) > 1
+    ) {
+      concurrent = reads.providers ??= new Map();
+    }
+    const provider = definition.source.provider;
+    if (
+      (concurrent || batch) &&
       bulkType &&
       !contextError &&
-      reads.counts &&
-      (reads.counts.get(definition.source.provider) ?? 0) > 1
+      typeof provider.experimental_resolveBulkEvaluation === 'function'
     ) {
-      const cached = scope.value(definition.key, entitiesKey);
-      if (cached) {
-        return cached as Promise<V>;
+      if (hasOverride(overrides, definition.key)) {
+        const problem = definition.validate?.(overrides[definition.key]);
+        if (!problem) {
+          return evaluate();
+        }
+        console.warn(`flags: Ignoring the override. ${problem}`);
       }
-      reads.providers ??= new Map();
+      let providers = concurrent ?? batch?.providers.get(resolved);
+      if (!providers) {
+        providers = new Map();
+        batch?.providers.set(resolved, providers);
+      }
       return enqueueDecision(
         { definition, type: bulkType },
-        reads.providers,
+        providers,
         scope,
         resolved,
         options.ignoreOverrides,
+        hasTracer() || !!getLogger(),
       ) as Promise<V>;
     }
 
@@ -515,38 +531,12 @@ export function getRun<V, E>(
         entitiesKey,
         entities,
         overrides,
+        cachedValue: cached,
         capture,
         ignoreOverrides: options.ignoreOverrides,
         produce: () => {
           if (contextError) {
             throw contextError.error;
-          }
-          const provider = definition.source.provider;
-          if (
-            batch &&
-            bulkType &&
-            typeof provider.experimental_resolveBulkEvaluation === 'function'
-          ) {
-            let group = batch.providers.get(resolved);
-            if (!group) {
-              group = new Map();
-              batch.providers.set(resolved, group);
-            }
-            let enqueue = group.get(provider);
-            if (!enqueue) {
-              enqueue = providerBatch(
-                provider,
-                provider.experimental_resolveBulkEvaluation,
-                entities,
-              );
-              group.set(provider, enqueue);
-            }
-            return enqueue({
-              key: definition.key,
-              type: bulkType,
-              defaultValue: definition.defaultValue,
-              providerOptions: definition.providerOptions,
-            }) as Promise<V>;
           }
           const resolve = capture ? createDecide(capture) : decide;
           return resolve({
@@ -717,6 +707,7 @@ function enqueueDecision(
   scope: RequestScope,
   { entities, entitiesKey }: ResolvedEntities<unknown>,
   ignoreOverrides?: boolean,
+  instrumented = false,
 ) {
   const provider = definition.source.provider;
   let enqueue = providers.get(provider);
@@ -736,6 +727,7 @@ function enqueueDecision(
       providerOptions: definition.providerOptions,
     },
     {
+      instrumented,
       validate: (value) => validateDecision(definition, value),
       recover: (error) => recoverDecision(definition, error),
       report: (value) => {
@@ -842,7 +834,7 @@ async function evaluateImpl(
     const pending: Promise<unknown>[] = [];
     // The flag wrapper owns per-flag telemetry. Keep it for instrumented
     // requests and for overrides (including provider override reports).
-    const fast = !getLogger() && !getTracer();
+    const fast = !getLogger() && !hasTracer();
     entries.forEach(([, flagFn], index) => {
       const candidate = fast && bulkFlags.get(flagFn);
       if (

@@ -13,7 +13,11 @@ import type { TrackEvaluationOptions } from '../utils/usage/flags-evaluation';
 import { UsageTracker } from '../utils/usage-tracker';
 import { OidcTokenError, unauthorizedMessage } from './auth';
 import { BundledSource } from './bundled-source';
-import { type CacheReadPolicy, DatafileCache } from './datafile-cache';
+import {
+  type CacheReadPolicy,
+  type CacheResult,
+  DatafileCache,
+} from './datafile-cache';
 import { debug } from './debug';
 import { fetchDatafile } from './fetch-datafile';
 import { HeaderSource } from './header-source';
@@ -74,6 +78,8 @@ type State =
 // ---------------------------------------------------------------------------
 // Controller
 // ---------------------------------------------------------------------------
+
+type ReadResult = [TaggedData, Metrics['cacheStatus']];
 
 /**
  * Connects to flags.vercel.com and manages flag definitions.
@@ -502,11 +508,17 @@ export class Controller implements ControllerInterface {
     this.isFirstGetData = false;
 
     debug(this.options.clientName, 'client.read.start', this.debugState);
-    const [result, cacheStatus] = await this.resolveData().catch((error) => {
+    let resolved: ReadResult;
+    try {
+      const pending = this.options.buildStep
+        ? this.resolveDataForBuildStep()
+        : this.resolveRuntimeData();
+      resolved = Array.isArray(pending) ? pending : await pending;
+    } catch (error) {
       debug(this.options.clientName, 'client.read.failed', this.debugState);
       throw error;
-    });
-
+    }
+    const [result, cacheStatus] = resolved;
     const datafile = this.toDatafile(result, cacheStatus, startTime);
     debug(this.options.clientName, 'client.read', () => ({
       ...this.debugState(),
@@ -607,30 +619,17 @@ export class Controller implements ControllerInterface {
     } satisfies Datafile;
   }
 
-  /**
-   * Resolves the current data, using the appropriate strategy for the
-   * current mode. Returns tagged data and cache status.
-   *
-   * Build step: cached → bundled → one-time fetch
-   * Runtime: source policy chooses cached data or refresh; fall back if empty.
-   */
-  private async resolveData(): Promise<[TaggedData, Metrics['cacheStatus']]> {
-    if (this.options.buildStep) {
-      return this.resolveDataForBuildStep();
-    }
-
-    return this.resolveRuntimeData();
-  }
-
-  /** Initializes the active runtime source, then resolves through its policy. */
-  private async resolveRuntimeData(): Promise<
-    [TaggedData, Metrics['cacheStatus']]
-  > {
+  // Keep warm reads synchronous inside read(). Only startup, blocking
+  // refreshes and fallback activation need an additional promise.
+  private resolveRuntimeData(): ReadResult | Promise<ReadResult> {
     if (this.sourceStartup) {
       debug(this.options.clientName, 'source.startup.shared', this.debugState);
-      await this.sourceStartup;
+      return this.sourceStartup.then(() => this.readRuntimeCache());
     }
+    return this.readRuntimeCache();
+  }
 
+  private readRuntimeCache(): ReadResult | Promise<ReadResult> {
     if (
       !this.cache.hasData &&
       !this.options.stream.enabled &&
@@ -639,15 +638,22 @@ export class Controller implements ControllerInterface {
       return this.resolveStaticFallbackData();
     }
 
-    const result = await this.cache.resolve(this.cacheReadPolicy);
+    const result = this.cache.resolveForRead(this.cacheReadPolicy);
+    if (result instanceof Promise) {
+      return result.then((entry) => this.resolveEntry(entry));
+    }
+    return this.resolveEntry(result);
+  }
 
+  private resolveEntry(result: CacheResult): ReadResult | Promise<ReadResult> {
     if (result.hasError || !result.data) {
       debug(this.options.clientName, 'header.fallback', () => ({
         ...this.debugState(),
         reason: 'source-assessment-error',
       }));
-      await this.activateFallbackSource();
-      return this.resolveRuntimeData();
+      return this.activateFallbackSource().then(() =>
+        this.resolveRuntimeData(),
+      );
     }
 
     return [result.data, result.status];
@@ -1042,7 +1048,7 @@ export class Controller implements ControllerInterface {
   }
 
   /**
-   * Shared fallback chain used by both initialize() and resolveData().
+   * Shared fallback chain used by both initialize() and read().
    */
   private async initializeFromFallbacks(): Promise<void> {
     this.transition('initializing:fallback', 'initialize-static-fallback');
@@ -1194,12 +1200,15 @@ export class Controller implements ControllerInterface {
   /**
    * Tracks a flag evaluation for usage analytics.
    */
-  trackEvaluation(options: TrackEvaluationOptions): void {
+  trackEvaluation(options: TrackEvaluationOptions, scheduleFlush = true): void {
     if (this.unauthorized || this.options.disableMetrics) return;
 
-    this.usageTracker.trackEvaluation({
-      ...options,
-      clientName: options.clientName ?? this.options.clientName,
-    });
+    this.usageTracker.trackEvaluation(
+      {
+        ...options,
+        clientName: options.clientName ?? this.options.clientName,
+      },
+      scheduleFlush,
+    );
   }
 }

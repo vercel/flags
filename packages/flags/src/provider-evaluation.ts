@@ -248,10 +248,11 @@ export function providerBatch(
 
   return (
     item: Item,
-    handlers?: {
+    handlers: {
       validate(value: unknown): void;
       recover(error: Error): unknown;
       report(value: unknown): void;
+      instrumented: boolean;
     },
   ) => {
     const index = items.length;
@@ -273,21 +274,28 @@ export function providerBatch(
           );
         }
         const value = checkedValue(item.key, item.type, details);
-        handlers?.validate(value);
+        handlers.validate(value);
         return value;
       } catch (error) {
-        if (!handlers) {
-          throw error;
-        }
         return handlers.recover(error as Error);
       }
+    }
+    function complete(read: () => Results) {
+      const value = decide(read);
+      handlers.report(value);
+      return value;
+    }
+    if (handlers.instrumented) {
+      // Run recovery and reporting in the calling flag's active span and
+      // log context, not the context that started the shared provider call.
+      return new Promise<() => Results>((resolve) => {
+        readers.push(resolve);
+      }).then(complete);
     }
     return new Promise<unknown>((resolve, reject) => {
       readers.push((read) => {
         try {
-          const value = decide(read);
-          handlers?.report(value);
-          resolve(value);
+          resolve(complete(read));
         } catch (error) {
           reject(error);
         }
