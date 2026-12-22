@@ -108,6 +108,7 @@
     "@types/node": "22.14.0",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vercel/flags-core": "workspace:*",
     "@vitejs/plugin-react": "6.0.4",
     "msw": "2.6.4",
     "next": "16.4.6",
