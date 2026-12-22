@@ -1,0 +1,44 @@
+name: npm package size
+
+on:
+  pull_request:
+    branches: [main, standard, 'standard-*']
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare npm packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          path: base
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          version: '12.27.0'
+          install: false
+          node-version-file: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: candidate/.node-version
+          cache: pnpm
+          cache-dependency-path: candidate/pnpm-lock.yaml
+      - name: Build base and proposed merge
+        run: |
+          for dir in base candidate; do
+            (
+              cd "$dir"
+              pnpm install --frozen-lockfile
+              pnpm build
+            )
+          done
+      - name: Compare npm tarballs
+        run: node candidate/scripts/package-size.mjs base candidate >> "$GITHUB_STEP_SUMMARY"
