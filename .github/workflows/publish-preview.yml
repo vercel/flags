@@ -21,6 +21,9 @@ jobs:
       github.event.workflow_run.path == '.github/workflows/preview.yml' &&
       (github.event.workflow_run.event == 'pull_request' ||
       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'standard'))
+    concurrency:
+      group: publish-preview-${{ github.event.workflow_run.head_branch }}
+      queue: max
     runs-on: ubuntu-latest
     env:
       PREVIEW_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -54,9 +57,26 @@ jobs:
           HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
+          marker='<!-- flags-package-preview -->'
+          echo "$marker" >> "$RUNNER_TEMP/preview-comment.md"
           gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/pulls" \
             -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" \
             | jq -r --arg sha "$PREVIEW_SHA" '.[] | select(.head.sha == $sha) | .number' |
           while read -r number; do
-            gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/preview-comment.md"
+            comments="repos/$GITHUB_REPOSITORY/issues/$number/comments"
+            comment_id=$(
+              gh api --paginate "$comments" |
+                jq -sr --arg marker "$marker" '
+                  [.[][] | select(.user.login == "github-actions[bot]")] |
+                  (map(select(.body | contains($marker))) | last.id) //
+                  # Adopt a preview comment from before the marker was added.
+                  (map(select(.body | startswith("Package previews for commit `"))) | last.id) //
+                  empty'
+            )
+            if [[ -n "$comment_id" ]]; then
+              gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" \
+                -F "body=@$RUNNER_TEMP/preview-comment.md"
+            else
+              gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/preview-comment.md"
+            fi
           done
