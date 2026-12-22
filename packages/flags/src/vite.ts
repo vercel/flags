@@ -9,13 +9,17 @@ export function flags() {
     configResolved(config: { root: string }) {
       projectDir = config.root;
     },
-    transform(code: string, id: string) {
+    transform(code: string, id: string, options?: { ssr?: boolean }) {
       const fileName = id.split(/[?#]/, 1)[0];
       if (!fileName?.endsWith('.flags') || id.startsWith('\0')) {
         return null;
       }
       return {
-        code: compileFlagsFile(code, { fileName, projectDir }).code,
+        code: compileFlagsFile(code, {
+          fileName,
+          projectDir,
+          target: options?.ssr ? 'server' : 'browser',
+        }).code,
         map: null,
       };
     },

@@ -680,3 +680,5 @@ export default defineConfig({
 ```
 
 The plugin looks for sources, contexts and resolvers under the Vite project root. Set Vite's `root` to the application directory if you run tests from a monorepo root.
+
+Vite server transforms support flag evaluation. Browser transforms expose only the flag key. Evaluate flags on the server and pass the values to the client.
