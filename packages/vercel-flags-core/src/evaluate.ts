@@ -916,7 +916,18 @@ export function bulkEvaluate<T = unknown>(
     const flag = flags[key]!;
     params.definition = flag.definition;
     params.defaultValue = flag.defaultValue;
-    results[key] = evaluate<T>(params);
+    try {
+      results[key] = evaluate<T>(params);
+    } catch (error) {
+      // A malformed definition must not discard other flags in the batch.
+      results[key] = {
+        reason: ResolutionReason.ERROR,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to evaluate flag',
+        value: flag.defaultValue,
+        variantId: null,
+      };
+    }
   }
   return results;
 }
