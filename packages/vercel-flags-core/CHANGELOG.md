@@ -1,5 +1,13 @@
 # @vercel/flags-core
 
+## 1.13.0-standard.6
+
+### Patch Changes
+
+- [#789](https://github.com/vercel/flags/pull/789) [`3942a98`](https://github.com/vercel/flags/commit/3942a98e395ef79715ca689a2c83fe04188c0f90) Thanks [@dferber90](https://github.com/dferber90)! - If a flag throws during bulk evaluation, return its default value and an error for that flag. Keep the results of the other flags in the batch.
+
+- [#783](https://github.com/vercel/flags/pull/783) [`dac0795`](https://github.com/vercel/flags/commit/dac079594ed043c76e67c40ebc96bb105c6e9183) Thanks [@dferber90](https://github.com/dferber90)! - Share provider calls during concurrent flag evaluation with OpenTelemetry enabled. Keep a span and evaluation log for each flag. Reduce promises for cached datafile reads and schedule one usage flush per bulk evaluation.
+
 ## 1.13.0-standard.5
 
 ### Patch Changes
