@@ -5,7 +5,13 @@ import { build } from 'esbuild';
 
 // Also measure common tree-shaken imports from the larger entry points.
 const named = {
-  flags: ['flag', 'evaluate', 'precompute'],
+  flags: [
+    'flag',
+    'evaluate',
+    'precompute',
+    'defineSource',
+    'TypedInMemoryProvider',
+  ],
   '@vercel/flags-core': ['createClient', 'flagsClient'],
   '@vercel/flags-core/openfeature': ['VercelProvider'],
   '@flags-sdk/next/plugin': ['withFlags'],
