@@ -3558,6 +3558,39 @@ describe('bulkEvaluate', () => {
     expect(results.b).toEqual(expected);
   });
 
+  it('keeps valid results before and after a flag that throws', () => {
+    const valid = {
+      definition: { environments: { production: 1 }, variants: [false, true] },
+      defaultValue: false,
+    };
+    const results = bulkEvaluate(
+      {
+        first: valid,
+        broken: {
+          definition: {
+            environments: { production: { reuse: 'missing' } },
+            variants: [false, true],
+          },
+          defaultValue: false,
+        },
+        last: valid,
+      },
+      { environment: 'production' },
+    );
+
+    expect(results.first).toMatchObject({
+      value: true,
+      reason: ResolutionReason.PAUSED,
+    });
+    expect(results.broken).toEqual({
+      value: false,
+      reason: ResolutionReason.ERROR,
+      errorMessage: 'Could not find envConfig for "missing" when reusing',
+      variantId: null,
+    });
+    expect(results.last).toEqual(results.first);
+  });
+
   it('returns an empty object when no flags are provided', () => {
     expect(bulkEvaluate({}, { environment: 'production' })).toEqual({});
   });
