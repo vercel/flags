@@ -57,6 +57,8 @@ jobs:
           HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
+          marker='<!-- flags-package-preview -->'
+          echo "$marker" >> "$RUNNER_TEMP/preview-comment.md"
           gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/pulls" \
             -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" \
             | jq -r --arg sha "$PREVIEW_SHA" '.[] | select(.head.sha == $sha) | .number' |
@@ -64,8 +66,12 @@ jobs:
             comments="repos/$GITHUB_REPOSITORY/issues/$number/comments"
             comment_id=$(
               gh api --paginate "$comments" |
-                jq -sr '[.[][] | select(.user.login == "github-actions[bot]" and
-                  (.body | startswith("Package previews for commit `")))] | last.id // empty'
+                jq -sr --arg marker "$marker" '
+                  [.[][] | select(.user.login == "github-actions[bot]")] |
+                  (map(select(.body | contains($marker))) | last.id) //
+                  # Adopt a preview comment from before the marker was added.
+                  (map(select(.body | startswith("Package previews for commit `"))) | last.id) //
+                  empty'
             )
             if [[ -n "$comment_id" ]]; then
               gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" \
