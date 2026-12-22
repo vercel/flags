@@ -1,5 +1,19 @@
 # @vercel/flags
 
+## 5.0.0-standard.10
+
+### Patch Changes
+
+- [#783](https://github.com/vercel/flags/pull/783) [`dac0795`](https://github.com/vercel/flags/commit/dac079594ed043c76e67c40ebc96bb105c6e9183) Thanks [@dferber90](https://github.com/dferber90)! - Combine concurrent flag calls that share a request, context and bulk provider. A single call uses the individual provider method without waiting for a batching timer.
+
+- [#782](https://github.com/vercel/flags/pull/782) [`bf5a6ec`](https://github.com/vercel/flags/commit/bf5a6ece938d7d14d90265ab1d34a4f06c0a5354) Thanks [@dferber90](https://github.com/dferber90)! - Add a Vite plugin at `flags/tooling/vite` to compile `.flags` imports in Vite and Vitest.
+
+- [#783](https://github.com/vercel/flags/pull/783) [`dac0795`](https://github.com/vercel/flags/commit/dac079594ed043c76e67c40ebc96bb105c6e9183) Thanks [@dferber90](https://github.com/dferber90)! - Reduce promise allocations in `evaluate()` when several flags share a bulk provider. Also avoid extra promises when reading the request scope in CommonJS builds.
+
+- [#783](https://github.com/vercel/flags/pull/783) [`dac0795`](https://github.com/vercel/flags/commit/dac079594ed043c76e67c40ebc96bb105c6e9183) Thanks [@dferber90](https://github.com/dferber90)! - Share provider calls during concurrent flag evaluation with OpenTelemetry enabled. Keep a span and evaluation log for each flag. Reduce promises for cached datafile reads and schedule one usage flush per bulk evaluation.
+
+- [#767](https://github.com/vercel/flags/pull/767) [`6a2e5d2`](https://github.com/vercel/flags/commit/6a2e5d2b406381485c266ef4344ec4d9540b6c2d) Thanks [@dferber90](https://github.com/dferber90)! - Export `ResolverParams<ProviderValue, Entities>` from `flags` so `.flags` resolvers can type the evaluation context and the result of `evaluateProvider()`.
+
 ## 5.0.0-standard.9
 
 ### Patch Changes
