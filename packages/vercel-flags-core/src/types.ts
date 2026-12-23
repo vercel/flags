@@ -43,6 +43,12 @@ export type DatafileInput = Packed.Data & {
   fetchedAt?: number;
   /** Version number of the data */
   revision?: number;
+  /**
+   * Server-issued tag of the canonical filtered view (`v2:` plus the first
+   * 16 bytes of SHA-256 as unpadded base64url). The SDK verifies the contents
+   * before confirming them on a negotiated stream.
+   */
+  snapshotTag?: string;
 };
 
 /** Datafile with metrics attached (returned by the client) */

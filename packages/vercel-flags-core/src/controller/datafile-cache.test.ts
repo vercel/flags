@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatafileInput } from '../types';
+import { computeSnapshotTag } from '../utils/snapshot-tag';
 import type { CacheFetch } from './datafile-cache';
 import { DatafileCache } from './datafile-cache';
 import type { TaggedData } from './tagged-data';
@@ -896,6 +897,347 @@ describe('DatafileCache', () => {
         expect(cache.ageMs).toBe(0);
         expect(cache.read()).toBe(accepted);
       });
+    });
+  });
+});
+
+describe('DatafileCache snapshot tags', () => {
+  const A = 'v2:4A4Zw3Q380YOhNM2kRp4IA';
+  const B = 'v2:bIu4c6qdiN73ker1qeK1ww';
+  const primed = (overrides = {}) => ({
+    projectId: 'prj_test',
+    environment: 'production',
+    revision: 8,
+    snapshotTag: A,
+    ...overrides,
+  });
+  function cacheWith(overrides: Partial<DatafileInput>) {
+    const cache = new DatafileCache(unexpectedFetch);
+    cache.seed({
+      ...response({ revision: 8, ...overrides }),
+      _origin: 'provided',
+    });
+    return cache;
+  }
+
+  it('exposes only a valid held tag', () => {
+    expect(cacheWith({ snapshotTag: A }).snapshotTag).toBe(A);
+    expect(cacheWith({ snapshotTag: 'v2:bad' }).snapshotTag).toBeUndefined();
+    expect(cacheWith({}).snapshotTag).toBeUndefined();
+  });
+
+  describe('confirmPrimed', () => {
+    /** Held data carrying the tag of its actual content. */
+    async function verifiedCache(overrides: Partial<DatafileInput> = {}) {
+      const data = response({ revision: 8, ...overrides });
+      const tag = await computeSnapshotTag(data);
+      const cache = new DatafileCache(unexpectedFetch);
+      cache.seed({ ...data, snapshotTag: tag, _origin: 'provided' });
+      return { cache, tag };
+    }
+
+    it('confirms an exact identity, revision and tag match', async () => {
+      const { cache, tag } = await verifiedCache();
+      expect(await cache.confirmPrimed(primed({ snapshotTag: tag }))).toBe(
+        'confirmed',
+      );
+      expect(cache.ageMs).toBeLessThan(1000);
+    });
+
+    it.each([
+      ['another tag', { snapshotTag: B }],
+      ['no tag', { snapshotTag: undefined }],
+      ['an empty tag', { snapshotTag: '' }],
+      ['another project', { projectId: 'prj_other' }],
+      ['another environment', { environment: 'preview' }],
+      ['a newer pod', { revision: 9 }],
+      ['no revision', { revision: undefined }],
+      ['revision zero', { revision: 0 }],
+    ])('mismatches on %s', async (_kind, overrides) => {
+      const { cache, tag } = await verifiedCache();
+      expect(
+        await cache.confirmPrimed(primed({ snapshotTag: tag, ...overrides })),
+      ).toBe('mismatch');
+    });
+
+    it('mismatches when the held data has no tag or no data is held', async () => {
+      expect(await cacheWith({}).confirmPrimed(primed())).toBe('mismatch');
+      expect(
+        await new DatafileCache(unexpectedFetch).confirmPrimed(primed()),
+      ).toBe('mismatch');
+    });
+
+    it('keeps a pod behind the held revision unconfirmed and untouched', async () => {
+      const cache = cacheWith({ revision: 9, snapshotTag: B });
+      expect(await cache.confirmPrimed(primed())).toBe('behind');
+      expect(cache.ageMs).toBe(Infinity);
+      expect(cache.snapshotTag).toBe(B);
+    });
+
+    it('recomputes from the held contents even when the stored tag matches', async () => {
+      const { cache, tag } = await verifiedCache({
+        definitions: { a: { variants: [1] } } as never,
+      });
+      (cache.read()!.definitions as any).a.variants[0] = 2;
+      expect(await cache.confirmPrimed(primed({ snapshotTag: tag }))).toBe(
+        'mismatch',
+      );
+      expect(cache.ageMs).toBe(Infinity);
+    });
+
+    it('mismatches without hashing legacy data that has no tag', async () => {
+      const digest = vi.spyOn(crypto.subtle, 'digest');
+      expect(await cacheWith({}).confirmPrimed(primed())).toBe('mismatch');
+      expect(digest).not.toHaveBeenCalled();
+      digest.mockRestore();
+    });
+
+    it('mismatches when the digest fails', async () => {
+      const { cache, tag } = await verifiedCache();
+      const digest = vi
+        .spyOn(crypto.subtle, 'digest')
+        .mockRejectedValue(new Error('no digest'));
+      expect(await cache.confirmPrimed(primed({ snapshotTag: tag }))).toBe(
+        'mismatch',
+      );
+      digest.mockRestore();
+    });
+
+    it('reports a replaced cache entry as changed and never confirms it', async () => {
+      const { cache, tag } = await verifiedCache();
+      const pending = cache.confirmPrimed(primed({ snapshotTag: tag }));
+      cache.seed({ ...response({ revision: 9 }), _origin: 'provided' });
+      expect(await pending).toBe('changed');
+      expect(cache.ageMs).toBe(Infinity);
+    });
+
+    it('reports a connection that ended during the digest as stale', async () => {
+      const { cache, tag } = await verifiedCache();
+      let current = true;
+      const pending = cache.confirmPrimed(
+        primed({ snapshotTag: tag }),
+        () => current,
+      );
+      current = false;
+      expect(await pending).toBe('stale');
+      expect(cache.ageMs).toBe(Infinity);
+    });
+  });
+
+  describe('same-tag healing', () => {
+    it('replaces mutated contents with a verified same-revision full, at the same tag and timestamp', async () => {
+      const data = response({
+        revision: 8,
+        definitions: { a: { variants: [1] } } as never,
+      });
+      const tag = await computeSnapshotTag(data);
+      const fresh = JSON.parse(JSON.stringify(data));
+      const cache = new DatafileCache(unexpectedFetch);
+      cache.seed({
+        ...JSON.parse(JSON.stringify(data)),
+        snapshotTag: tag,
+        _origin: 'provided',
+      });
+      (cache.read()!.definitions as any).a.variants[0] = 2;
+      expect(
+        cache.applyFromSource({ ...fresh, snapshotTag: tag }, 'stream'),
+      ).toBe(true);
+      expect(cache.read()!.definitions).toEqual(data.definitions);
+      expect(await cache.confirmPrimed({ ...data, snapshotTag: tag })).toBe(
+        'confirmed',
+      );
+    });
+  });
+
+  describe('updateFromSource tag corrections', () => {
+    it('accepts a changed tag for the same revision at an equal configUpdatedAt', () => {
+      const cache = cacheWith({
+        snapshotTag: A,
+        definitions: { a: 1 } as never,
+      });
+      cache.updateFromSource(
+        response({
+          revision: 8,
+          snapshotTag: B,
+          definitions: { a: 2 } as never,
+        }),
+        'stream',
+      );
+      expect(cache.read()).toMatchObject({
+        snapshotTag: B,
+        definitions: { a: 2 },
+      });
+    });
+
+    it('accepts a first tag for the same revision', () => {
+      const cache = cacheWith({});
+      cache.updateFromSource(response({ revision: 8, snapshotTag: A }), 'poll');
+      expect(cache.snapshotTag).toBe(A);
+    });
+
+    it.each([
+      ['no tag', { revision: 8 }],
+      ['an invalid tag', { revision: 8, snapshotTag: 'v2:bad' }],
+      ['an older revision', { revision: 7, snapshotTag: B }],
+      [
+        'a newer revision at an older configUpdatedAt',
+        { revision: 9, snapshotTag: B, configUpdatedAt: 0 },
+      ],
+      [
+        'an older configUpdatedAt',
+        { revision: 8, snapshotTag: B, configUpdatedAt: 0 },
+      ],
+      ['a missing revision', { snapshotTag: B }],
+    ])('keeps the held data and tag for %s', (_kind, incoming) => {
+      const cache = cacheWith({
+        snapshotTag: A,
+        definitions: { a: 1 } as never,
+      });
+      cache.updateFromSource(response(incoming), 'stream');
+      expect(cache.read()).toMatchObject({
+        snapshotTag: A,
+        definitions: { a: 1 },
+        revision: 8,
+      });
+    });
+
+    it('does not treat revision zero as a correction', () => {
+      const cache = cacheWith({ revision: 0, snapshotTag: A });
+      cache.updateFromSource(
+        response({ revision: 0, snapshotTag: B }),
+        'stream',
+      );
+      expect(cache.snapshotTag).toBe(A);
+    });
+
+    it('still replaces data of another identity with its own tag', () => {
+      const cache = cacheWith({ snapshotTag: A });
+      cache.updateFromSource(
+        response({ projectId: 'prj_other', revision: 1, snapshotTag: B }),
+        'stream',
+      );
+      expect(cache.read()).toMatchObject({
+        projectId: 'prj_other',
+        snapshotTag: B,
+      });
+    });
+  });
+
+  describe('updateFromSource snapshot protection', () => {
+    const T = 1000;
+    it.each([
+      ['a missing configUpdatedAt', { configUpdatedAt: undefined }],
+      ['a newer configUpdatedAt', { configUpdatedAt: T + 500 }],
+    ])('keeps a higher tagged revision against a lower one with %s', (_k, extra) => {
+      const cache = cacheWith({
+        revision: 9,
+        snapshotTag: A,
+        configUpdatedAt: T,
+      });
+      const resolved = cache.applyFromSource(
+        response({ revision: 8, snapshotTag: B, ...extra } as never),
+        'stream',
+      );
+      expect(resolved).toBe(false);
+      expect(cache.revision).toBe(9);
+      expect(cache.snapshotTag).toBe(A);
+      expect(cache.ageMs).toBe(Infinity);
+    });
+
+    it('protects a held tag against a lower untagged revision (polling)', () => {
+      const cache = cacheWith({
+        revision: 9,
+        snapshotTag: A,
+        configUpdatedAt: T,
+      });
+      cache.applyFromSource(
+        response({ revision: 8, configUpdatedAt: T + 500 }),
+        'fetched',
+      );
+      expect(cache.revision).toBe(9);
+      expect(cache.snapshotTag).toBe(A);
+    });
+
+    it('keeps legacy-only timestamp semantics for lower untagged revisions', () => {
+      const cache = cacheWith({ revision: 9, configUpdatedAt: T });
+      cache.applyFromSource(
+        response({ revision: 8, configUpdatedAt: T + 500 }),
+        'fetched',
+      );
+      expect(cache.revision).toBe(8);
+    });
+
+    it('reports a same-revision tag mismatch at an older timestamp as unresolved, unconfirmed', () => {
+      const cache = cacheWith({ snapshotTag: A, configUpdatedAt: T });
+      const resolved = cache.applyFromSource(
+        response({ revision: 8, snapshotTag: B, configUpdatedAt: T - 1 }),
+        'stream',
+      );
+      expect(resolved).toBe(false);
+      expect(cache.snapshotTag).toBe(A);
+      expect(cache.ageMs).toBe(Infinity);
+    });
+
+    it('resolves a legitimate equal-timestamp correction as stored', () => {
+      const cache = cacheWith({ snapshotTag: A, configUpdatedAt: T });
+      expect(
+        cache.applyFromSource(
+          response({ revision: 8, snapshotTag: B, configUpdatedAt: T }),
+          'stream',
+        ),
+      ).toBe(true);
+      expect(cache.snapshotTag).toBe(B);
+    });
+
+    it('resolves and confirms an exact duplicate', () => {
+      const cache = cacheWith({ snapshotTag: A, configUpdatedAt: T });
+      expect(
+        cache.applyFromSource(
+          response({ revision: 8, snapshotTag: A, configUpdatedAt: T }),
+          'stream',
+        ),
+      ).toBe(true);
+      expect(cache.ageMs).not.toBe(Infinity);
+    });
+
+    it('resolves an untagged full from a legacy server', () => {
+      const cache = cacheWith({ snapshotTag: A, configUpdatedAt: T });
+      expect(
+        cache.applyFromSource(
+          response({ revision: 8, configUpdatedAt: T - 1 }),
+          'stream',
+        ),
+      ).toBe(true);
+    });
+
+    it('does not resolve or confirm a lower untagged revision against a held tag', () => {
+      const cache = cacheWith({
+        revision: 9,
+        snapshotTag: A,
+        configUpdatedAt: T,
+      });
+      expect(cache.applyFromSource(response({ revision: 8 }), 'stream')).toBe(
+        false,
+      );
+      expect(cache.revision).toBe(9);
+      expect(cache.ageMs).toBe(Infinity);
+    });
+
+    it('does not confirm a tagged newer revision rejected by the freshness guard', () => {
+      const cache = cacheWith({
+        revision: 8,
+        snapshotTag: A,
+        configUpdatedAt: T,
+      });
+      expect(
+        cache.applyFromSource(
+          response({ revision: 9, snapshotTag: B, configUpdatedAt: T - 1 }),
+          'stream',
+        ),
+      ).toBe(false);
+      expect(cache.revision).toBe(8);
+      expect(cache.snapshotTag).toBe(A);
+      expect(cache.ageMs).toBe(Infinity);
     });
   });
 });

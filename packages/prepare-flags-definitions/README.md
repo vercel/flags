@@ -39,6 +39,10 @@ The module maps keys to datafiles. SDK key entries are keyed by the SHA-256 hash
 
 At runtime, `@vercel/flags-core` imports this module as a fallback when streaming or polling is unavailable.
 
+### Snapshot tags
+
+The `x-vercel-flags-snapshot-tag` response header of `/v1/datafile` is copied into each datafile as `snapshotTag`, in the module and in snapshot files. A v2 tag (`v2:` plus 22 base64url characters) is the first 16 bytes of the SHA-256 of the RFC 8785 (JCS) form of the response object without its root properties `snapshotTag`, `fetchedAt`, `_origin` and `metrics`. It is verified against the content before bundling: a response whose tag does not match, or that claims a malformed v2 tag, is rejected (retried, then the fetch fails) and is never bundled with its tag stripped. An absent or older-version (`v1:`) header is legacy: the data is bundled without a tag and is not hashed, and so is a tag inside the response body. The output stays deterministic for identical responses. `@vercel/flags-core` sends the tag back to the stream so an unchanged bundle can be confirmed.
+
 ### Snapshots
 
 Pass `snapshotsDir` to also write each datafile as a JSON file into that directory:

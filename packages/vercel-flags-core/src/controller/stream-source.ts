@@ -13,8 +13,8 @@ import { TypedEmitter } from './typed-emitter';
 export const STREAM_FRESH_MS = PING_MS * 2;
 
 export type StreamSourceEvents = {
-  data: (data: DatafileInput) => void;
-  primed: (message: PrimedMessage) => void;
+  /** A tagged full snapshot failed verification and was not stored. */
+  rejected: (reason: string) => void;
   ping: () => void;
   connected: () => void;
   disconnected: () => void;
@@ -33,17 +33,32 @@ export type StreamSourceEvents = {
 export class StreamSource extends TypedEmitter<StreamSourceEvents> {
   private options: NormalizedOptions;
   private revision: () => number | undefined;
+  private snapshotTag: () => string | undefined;
   private abortController: AbortController | undefined;
   private promise: Promise<void> | undefined;
   /** Reconnects the current connection immediately, while one is open. */
   private reconnect: (() => void) | undefined;
-  /** While set, connections send no X-Revision, so the server sends a full datafile. */
+  /**
+   * While set, connections send neither X-Revision nor the snapshot tag, so
+   * the server sends a full datafile. The tag capability is still announced.
+   */
   private revisionWithheld = false;
 
-  constructor(options: NormalizedOptions, revision: () => number | undefined) {
+  constructor(
+    options: NormalizedOptions,
+    revision: () => number | undefined,
+    snapshotTag: () => string | undefined,
+    private readonly storeDatafile: (data: DatafileInput) => boolean,
+    private readonly confirmPrimed: (
+      message: PrimedMessage,
+      tagsGranted: true | undefined,
+      isCurrent: () => boolean,
+    ) => Promise<boolean>,
+  ) {
     super();
     this.options = options;
     this.revision = revision;
+    this.snapshotTag = snapshotTag;
   }
 
   /** Age after which reads report the cache as stale. */
@@ -110,6 +125,8 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
           abortController,
           fetch: this.options.fetch,
           revision: () => (this.revisionWithheld ? undefined : this.revision()),
+          snapshotTag: () =>
+            this.revisionWithheld ? undefined : this.snapshotTag(),
           onReconnectControl: (reconnect) => {
             // A stopped connection ends asynchronously and must not clear the
             // control of the connection that replaced it.
@@ -120,14 +137,28 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
         },
         {
           onDatafile: (newData) => {
-            this.emit('data', newData);
-            // The datafile is stored by now, so revisions are trustworthy again.
+            if (!this.storeDatafile(newData)) {
+              return false;
+            }
             this.revisionWithheld = false;
             this.emit('connected');
+            return true;
           },
-          onPrimed: (message) => {
-            this.emit('primed', message);
+          onRejectedDatafile: (reason) => {
+            this.emit('rejected', reason);
+            this.reconnectWithoutRevision('invalid-snapshot');
+          },
+          onPrimed: async (message, tagsGranted, isCurrent) => {
+            const accepted = await this.confirmPrimed(
+              message,
+              tagsGranted,
+              isCurrent,
+            );
+            if (!accepted || !isCurrent()) {
+              return false;
+            }
             this.emit('connected');
+            return true;
           },
           onPing: () => this.emit('ping'),
           onDisconnect: () => {
@@ -150,9 +181,10 @@ export class StreamSource extends TypedEmitter<StreamSourceEvents> {
 
   /**
    * Used when the base the stream was told about is not what the server
-   * thinks (a `primed` message for another project or environment, later a
-   * `patch` with another base): reconnects once, immediately, without the
-   * X-Revision header, so the server sends a full datafile. Revisions stay
+   * thinks (a `primed` message for another project or environment, or a
+   * granted one without a matching snapshot tag, later a `patch` with another
+   * base): reconnects once, immediately, without the X-Revision and snapshot
+   * tag headers, so the server sends a full datafile. Revisions stay
    * withheld until a datafile from the stream was stored, so this cannot
    * loop. Returns false when it is already in effect or there is no
    * connection to renew.

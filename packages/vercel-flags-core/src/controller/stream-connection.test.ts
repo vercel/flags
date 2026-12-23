@@ -1,5 +1,7 @@
+import { setImmediate as nodeSetImmediate } from 'node:timers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isBun } from '../utils/runtime';
+import { computeSnapshotTag } from '../utils/snapshot-tag';
 import { connectStream } from './stream-connection';
 
 vi.mock('../utils/runtime', () => ({ isBun: vi.fn(() => false) }));
@@ -1023,6 +1025,7 @@ describe('connectStream', () => {
             // Simulate controller updating revision from received datafile
             currentRevision = (data as Record<string, unknown>)
               .revision as number;
+            return true;
           },
         },
       );
@@ -1079,7 +1082,11 @@ describe('connectStream', () => {
       );
 
       expect(onDatafile).not.toHaveBeenCalled();
-      expect(onPrimed).toHaveBeenCalledWith(primedMsg);
+      expect(onPrimed).toHaveBeenCalledWith(
+        primedMsg,
+        undefined,
+        expect.any(Function),
+      );
       abortController.abort();
     });
 
@@ -1119,7 +1126,11 @@ describe('connectStream', () => {
       });
 
       expect(onPrimed).toHaveBeenCalledTimes(1);
-      expect(onPrimed).toHaveBeenCalledWith(primedMsg);
+      expect(onPrimed).toHaveBeenCalledWith(
+        primedMsg,
+        undefined,
+        expect.any(Function),
+      );
       abortController.abort();
     });
 
@@ -1178,6 +1189,273 @@ describe('connectStream', () => {
 
       abortController.abort();
       vi.useRealTimers();
+    });
+  });
+});
+
+describe('snapshot tags', () => {
+  const TAG = 'v2:4A4Zw3Q380YOhNM2kRp4IA';
+  const primed = {
+    type: 'primed',
+    revision: 8,
+    projectId: 'prj_fixture',
+    environment: 'production',
+    snapshotTag: TAG,
+  };
+
+  function echo(value: string | null, messages: object[]) {
+    return Promise.resolve(
+      new Response(createNdjsonStream(messages), {
+        headers:
+          value === null ? {} : { 'x-vercel-flags-stream-capabilities': value },
+      }),
+    );
+  }
+
+  async function run(
+    config: Partial<Parameters<typeof connectStream>[0]> = {},
+  ) {
+    const abortController = new AbortController();
+    const onPrimed = vi.fn();
+    const onDatafile = vi.fn();
+    await connectStream(
+      {
+        host: HOST,
+        resolveToken: () => Promise.resolve('vf_key'),
+        abortController,
+        fetch: fetchMock,
+        ...config,
+      },
+      { onDatafile, onPrimed },
+    );
+    abortController.abort();
+    return { onPrimed, onDatafile };
+  }
+
+  const headersOf = (call: number) =>
+    fetchMock.mock.calls[call]![1]!.headers as Record<string, string>;
+
+  it('always announces the capability, without a revision', async () => {
+    fetchMock.mockImplementation(() => ndjsonResponse([datafileMsg()]));
+    await run();
+    expect(headersOf(0)['x-vercel-flags-stream-capabilities']).toBe(
+      'snapshot-tag-v2',
+    );
+    expect(headersOf(0)['X-Revision']).toBeUndefined();
+  });
+
+  it('sends the held tag only together with a revision', async () => {
+    fetchMock.mockImplementation(() => ndjsonResponse([datafileMsg()]));
+    await run({ revision: () => 8, snapshotTag: () => TAG });
+    expect(headersOf(0)['X-Revision']).toBe('8');
+    expect(headersOf(0)['x-vercel-flags-snapshot-tag']).toBe(TAG);
+
+    fetchMock.mockClear();
+    await run({ revision: () => undefined, snapshotTag: () => TAG });
+    expect(headersOf(0)['x-vercel-flags-snapshot-tag']).toBeUndefined();
+  });
+
+  it('does not send an invalid held tag', async () => {
+    fetchMock.mockImplementation(() => ndjsonResponse([datafileMsg()]));
+    await run({ revision: () => 8, snapshotTag: () => 'v2:bad' });
+    expect(headersOf(0)['X-Revision']).toBe('8');
+    expect(headersOf(0)['x-vercel-flags-snapshot-tag']).toBeUndefined();
+  });
+
+  it.each([
+    ['snapshot-tag-v2', true],
+    ['other, snapshot-tag-v2', true],
+    ['snapshot-tag-v2,other', true],
+    [' snapshot-tag-v2 ', true],
+    ['snapshot-tags', false],
+    ['xsnapshot-tag-v2', false],
+    ['', false],
+    [null, false],
+  ])('reads the capability echo %j as granted=%s', async (value, granted) => {
+    fetchMock.mockImplementation(() => echo(value, [primed]));
+    const { onPrimed } = await run();
+    expect(onPrimed).toHaveBeenCalledTimes(1);
+    expect(onPrimed.mock.calls[0]![1]).toBe(granted ? true : undefined);
+    expect(onPrimed.mock.calls[0]![0].snapshotTag).toBe(
+      granted ? TAG : undefined,
+    );
+  });
+
+  it('judges the echo per attempt', async () => {
+    const abortController = new AbortController();
+    const onPrimed = vi.fn();
+    fetchMock
+      .mockImplementationOnce(() => echo('snapshot-tag-v2', [primed]))
+      .mockImplementationOnce(() => echo(null, [primed]));
+    vi.useFakeTimers();
+    try {
+      await connectStream(
+        {
+          host: HOST,
+          resolveToken: async () => 'k',
+          abortController,
+          fetch: fetchMock,
+        },
+        { onDatafile: vi.fn(), onPrimed },
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+    } finally {
+      abortController.abort();
+      vi.useRealTimers();
+    }
+    expect(onPrimed.mock.calls.map((call) => call[1])).toEqual([
+      true,
+      undefined,
+    ]);
+  });
+
+  describe('full snapshots', () => {
+    const content = { projectId: 'p', revision: 3 };
+    const granted = 'snapshot-tag-v2';
+    const turn = () =>
+      new Promise<void>((resolve) => nodeSetImmediate(resolve));
+
+    async function runMessages(
+      value: string | null,
+      messages: object[],
+      callbacks: Partial<Parameters<typeof connectStream>[1]> = {},
+    ) {
+      const abortController = new AbortController();
+      const onDatafile = vi.fn();
+      const onRejectedDatafile = vi.fn();
+      fetchMock.mockImplementationOnce(() => echo(value, messages));
+      const init = connectStream(
+        {
+          host: HOST,
+          resolveToken: () => Promise.resolve('vf_key'),
+          abortController,
+          fetch: fetchMock,
+        },
+        { onDatafile, onRejectedDatafile, ...callbacks },
+      );
+      init.catch(() => {});
+      return { init, onDatafile, onRejectedDatafile, abortController };
+    }
+
+    it('takes the verified tag of a full message from the transport, not from data', async () => {
+      const tag = await computeSnapshotTag(content);
+      const stale = 'v2:ct-ADFTOwKV0qS0qNjhP5Q';
+      const { init, onDatafile, abortController } = await runMessages(granted, [
+        {
+          type: 'datafile',
+          snapshotTag: tag,
+          data: { ...content, snapshotTag: stale },
+        },
+      ]);
+      await init;
+      abortController.abort();
+      expect(onDatafile).toHaveBeenCalledWith({ ...content, snapshotTag: tag });
+    });
+
+    it.each([
+      ['no transport tag', undefined],
+      ['an older tag version', 'v1:4A4Zw3Q380YOhNM2kRp4IA'],
+      ['a non-tag', 'nope'],
+    ])('treats a full message with %s as legacy, dropping the body tag and not hashing', async (_kind, transportTag) => {
+      const digest = vi.spyOn(crypto.subtle, 'digest');
+      const { init, onDatafile, abortController } = await runMessages(granted, [
+        {
+          type: 'datafile',
+          snapshotTag: transportTag,
+          data: { ...content, snapshotTag: 'v2:ct-ADFTOwKV0qS0qNjhP5Q' },
+        },
+      ]);
+      await init;
+      abortController.abort();
+      expect(onDatafile).toHaveBeenCalledWith(content);
+      expect(digest).not.toHaveBeenCalled();
+      digest.mockRestore();
+    });
+
+    it('verifies a tagged broadcast even without the capability echo', async () => {
+      const tag = await computeSnapshotTag(content);
+      const { init, onDatafile, abortController } = await runMessages(null, [
+        { type: 'datafile', snapshotTag: tag, data: content },
+      ]);
+      await init;
+      abortController.abort();
+      expect(onDatafile).toHaveBeenCalledWith({ ...content, snapshotTag: tag });
+    });
+
+    it.each([
+      ['a tag of other content', 'v2:AAAAAAAAAAAAAAAAAAAAAA'],
+      ['a malformed v2 tag', 'v2:short'],
+    ])('rejects a full message with %s without storing, retrying or resolving init', async (_kind, tag) => {
+      vi.useFakeTimers();
+      try {
+        const { init, onDatafile, onRejectedDatafile, abortController } =
+          await runMessages(granted, [
+            { type: 'datafile', snapshotTag: tag, data: content },
+            { type: 'ping' },
+          ]);
+        let resolved = false;
+        init.then(
+          () => {
+            resolved = true;
+          },
+          () => {},
+        );
+        await vi.waitFor(() => {
+          expect(onRejectedDatafile).toHaveBeenCalledTimes(1);
+        });
+        expect(onDatafile).not.toHaveBeenCalled();
+        expect(resolved).toBe(false);
+        abortController.abort();
+        await vi.advanceTimersByTimeAsync(2_000);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('handles messages in order: a slow primed handler holds back the following full snapshot', async () => {
+      const tag = await computeSnapshotTag(content);
+      const events: string[] = [];
+      let release!: () => void;
+      const { abortController } = await runMessages(
+        granted,
+        [
+          { ...primed, type: 'primed' },
+          { type: 'datafile', snapshotTag: tag, data: content },
+        ],
+        {
+          onPrimed: async () => {
+            events.push('primed:start');
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+            events.push('primed:end');
+            return true;
+          },
+          onDatafile: () => {
+            events.push('datafile');
+            return true;
+          },
+        },
+      );
+      await vi.waitFor(() => expect(events).toEqual(['primed:start']));
+      release();
+      await vi.waitFor(() => {
+        expect(events).toEqual(['primed:start', 'primed:end', 'datafile']);
+      });
+      abortController.abort();
+    });
+
+    it('never commits a verified snapshot after the connection was aborted meanwhile', async () => {
+      const tag = await computeSnapshotTag(content);
+      const { onDatafile, abortController } = await runMessages(granted, [
+        { type: 'datafile', snapshotTag: tag, data: content },
+      ]);
+      // Aborted synchronously, while the digest is still pending.
+      abortController.abort();
+      for (let i = 0; i < 20; i++) {
+        await turn();
+      }
+      expect(onDatafile).not.toHaveBeenCalled();
     });
   });
 });

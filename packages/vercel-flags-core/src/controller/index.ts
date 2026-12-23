@@ -147,6 +147,8 @@ export class Controller implements ControllerInterface {
   // token is available. Set on an auth failure from any source, cleared as
   // soon as a source delivers data again.
   private unauthorized = false;
+  /** The last primed message did not confirm the held data; pings must not either. */
+  private primedUnconfirmed = false;
 
   constructor(options: ControllerOptions) {
     this.options = normalizeOptions(options);
@@ -172,6 +174,9 @@ export class Controller implements ControllerInterface {
     this.streamSource = new StreamSource(
       this.options,
       () => this.cache.revision,
+      () => this.cache.snapshotTag,
+      this.onStreamData,
+      this.onStreamPrimed,
     );
 
     this.pollingSource = new PollingSource({
@@ -228,10 +233,22 @@ export class Controller implements ControllerInterface {
       configUpdatedAt: Number(data.configUpdatedAt),
     }));
     this.unauthorized = false;
-    this.cache.updateFromSource(data, 'stream');
+    const resolved = this.cache.applyFromSource(data, 'stream');
+    // A rejected snapshot leaves the held data unconfirmed, also for pings.
+    this.primedUnconfirmed = !resolved;
+    return resolved;
   };
-  private onStreamPrimed = (message: PrimedMessage) => {
+  private onStreamPrimed = async (
+    message: PrimedMessage,
+    tagsGranted: true | undefined,
+    isCurrent: () => boolean,
+  ): Promise<boolean> => {
     this.unauthorized = false;
+    if (tagsGranted) {
+      return this.onGrantedPrimed(message, isCurrent);
+    }
+    // A legacy server never grants tags: revision-only confirmation.
+    this.primedUnconfirmed = false;
     const confirmed = this.cache.tryConfirm(message, 'revision', 'stream');
     debug(this.options.clientName, 'stream.primed', () => ({
       ...this.debugState(),
@@ -262,9 +279,63 @@ export class Controller implements ControllerInterface {
     if (this.state === 'degraded' || this.state === 'initializing:stream') {
       this.transition('streaming', 'stream-primed');
     }
+    return true;
+  };
+  /**
+   * With snapshot tags granted, `primed` carries the pod's identity, revision
+   * and tag. Only an exact match, with held contents that still hash to the
+   * tag, confirms the held data. A pod behind the held data stays connected
+   * unconfirmed; a mismatch or a verification error withholds both hints and
+   * asks once for a full snapshot, which replaces the cache on arrival.
+   */
+  private async onGrantedPrimed(
+    message: PrimedMessage,
+    isCurrent: () => boolean,
+  ): Promise<boolean> {
+    let outcome = await this.cache.confirmPrimed(message, isCurrent);
+    // The held data was replaced while the digest was pending: judge again
+    // against what is held now. Bounded, so a busy cache cannot spin this.
+    for (let attempt = 0; outcome === 'changed' && attempt < 2; attempt++) {
+      outcome = await this.cache.confirmPrimed(message, isCurrent);
+    }
+    if (!isCurrent() || outcome === 'stale') {
+      return false;
+    }
+    if (outcome === 'changed') {
+      // Never confirm on a moving target; the next full snapshot settles it.
+      outcome = 'mismatch';
+    }
+    this.primedUnconfirmed = outcome !== 'confirmed';
+    let reconnecting = false;
+    if (outcome === 'mismatch') {
+      reconnecting = this.streamSource.reconnectWithoutRevision(
+        'primed-snapshot-mismatch',
+      );
+    }
+    debug(this.options.clientName, 'stream.primed', () => ({
+      ...this.debugState(),
+      incomingRevision: message.revision,
+      outcome,
+      reconnecting,
+    }));
+    return outcome !== 'mismatch';
+  }
+  private onStreamRejected = (reason: string) => {
+    debug(this.options.clientName, 'stream.datafile.rejected', () => ({
+      ...this.debugState(),
+      reason,
+    }));
+    // Nothing was stored or confirmed: the held data stays unconfirmed, also
+    // for the pings that follow, until a verified snapshot arrives.
+    this.primedUnconfirmed = true;
   };
   private onStreamPing = () => {
     debug(this.options.clientName, 'stream.ping', this.debugState);
+    // A primed message that did not confirm the held data must not be
+    // confirmed by the ping that follows it on the same connection.
+    if (this.primedUnconfirmed) {
+      return;
+    }
     // Each connection sends primed/datafile before pings, so a ping confirms recovery.
     this.cache.confirm('stream');
   };
@@ -319,8 +390,7 @@ export class Controller implements ControllerInterface {
   // ---------------------------------------------------------------------------
 
   private wireSourceEvents(): void {
-    this.streamSource.on('data', this.onStreamData);
-    this.streamSource.on('primed', this.onStreamPrimed);
+    this.streamSource.on('rejected', this.onStreamRejected);
     this.streamSource.on('ping', this.onStreamPing);
     this.streamSource.on('connected', this.onStreamConnected);
     this.streamSource.on('disconnected', this.onStreamDisconnected);
@@ -330,8 +400,7 @@ export class Controller implements ControllerInterface {
   }
 
   private unwireSourceEvents(): void {
-    this.streamSource.off('data', this.onStreamData);
-    this.streamSource.off('primed', this.onStreamPrimed);
+    this.streamSource.off('rejected', this.onStreamRejected);
     this.streamSource.off('ping', this.onStreamPing);
     this.streamSource.off('connected', this.onStreamConnected);
     this.streamSource.off('disconnected', this.onStreamDisconnected);

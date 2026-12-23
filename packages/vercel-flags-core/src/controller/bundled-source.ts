@@ -5,6 +5,11 @@ import type {
   DatafileInput,
 } from '../types';
 import type { readBundledDefinitions } from '../utils/read-bundled-definitions';
+import {
+  claimsSnapshotTagV2,
+  SnapshotIntegrityError,
+  verifyTransportSnapshot,
+} from '../utils/snapshot-tag';
 import type { Auth } from './auth';
 
 /**
@@ -81,8 +86,38 @@ export class BundledSource {
 
   private getResult(): Promise<BundledDefinitionsResult> {
     if (!this.promise) {
-      this.promise = this.options.readBundledDefinitions(this.options.auth);
+      this.promise = this.readVerified();
     }
     return this.promise;
+  }
+
+  /**
+   * Bundled data that claims a v2 snapshot tag is verified against its content
+   * before it is trusted. Corrupt data is treated as an unexpected error, so
+   * it is skipped rather than served with its tag stripped. Legacy (untagged
+   * or older-tag) data is not hashed.
+   */
+  private async readVerified(): Promise<BundledDefinitionsResult> {
+    const result = await this.options.readBundledDefinitions(this.options.auth);
+    if (result.state !== 'ok' || !result.definitions) {
+      return result;
+    }
+    const tag = result.definitions.snapshotTag;
+    if (!claimsSnapshotTagV2(tag)) {
+      return result;
+    }
+    try {
+      const snapshot = await verifyTransportSnapshot(result.definitions, tag);
+      if (snapshot.state === 'corrupt') {
+        return {
+          definitions: null,
+          state: 'unexpected-error',
+          error: new SnapshotIntegrityError(snapshot.reason),
+        };
+      }
+    } catch (error) {
+      return { definitions: null, state: 'unexpected-error', error };
+    }
+    return result;
   }
 }

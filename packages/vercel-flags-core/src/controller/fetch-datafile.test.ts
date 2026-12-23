@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { version } from '../../package.json';
 import type { BundledDefinitions } from '../types';
+import {
+  computeSnapshotTag,
+  SnapshotIntegrityError,
+} from '../utils/snapshot-tag';
 import { OidcTokenError } from './auth';
 import { fetchDatafile } from './fetch-datafile';
 
@@ -300,5 +304,50 @@ describe('fetchDatafile', () => {
     expect(await result).toBeInstanceOf(Error);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(transport).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fetchDatafile snapshot tags', () => {
+  const respond = (header: string | undefined, body: object = data) =>
+    transport.mockImplementation(async () =>
+      Response.json(body, {
+        headers:
+          header === undefined ? {} : { 'x-vercel-flags-snapshot-tag': header },
+      }),
+    );
+
+  it('copies a verified header tag into the data and leaves the body as is', async () => {
+    const tag = await computeSnapshotTag(data);
+    respond(tag);
+    expect(await fetchDatafile(options)).toEqual({ ...data, snapshotTag: tag });
+  });
+
+  it('verifies the tag against the content of the body, not against a body tag', async () => {
+    const tag = await computeSnapshotTag(data);
+    respond(tag, { ...data, snapshotTag: 'v2:AAAAAAAAAAAAAAAAAAAAAA' });
+    expect(await fetchDatafile(options)).toEqual({ ...data, snapshotTag: tag });
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['an older version', 'v1:4A4Zw3Q380YOhNM2kRp4IA'],
+    ['not a tag', 'something'],
+    ['empty', ''],
+  ])('treats the response as legacy without hashing when the header is %s', async (_kind, header) => {
+    const digest = vi.spyOn(crypto.subtle, 'digest');
+    respond(header, { ...data, snapshotTag: 'v2:ct-ADFTOwKV0qS0qNjhP5Q' });
+    expect(await fetchDatafile(options)).toEqual(data);
+    expect(digest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a tag of other content', 'v2:4A4Zw3Q380YOhNM2kRp4IA'],
+    ['a malformed v2 tag', 'v2:short'],
+    ['a padded v2 tag', 'v2:4A4Zw3Q380YOhNM2kRp4I='],
+  ])('rejects a snapshot with %s instead of stripping the tag', async (_kind, header) => {
+    respond(header);
+    await expect(fetchDatafile({ ...options, maxAttempts: 1 })).rejects.toThrow(
+      SnapshotIntegrityError,
+    );
   });
 });

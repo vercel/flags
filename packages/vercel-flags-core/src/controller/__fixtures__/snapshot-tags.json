@@ -1,0 +1,67 @@
+{
+  "rev7": {
+    "tag": "v2:ct-ADFTOwKV0qS0qNjhP5Q",
+    "body": "{\"configUpdatedAt\":1766300000000,\"definitions\":{\"checkout\":{\"variants\":[false,true]},\"legacy\":{\"variants\":[1]}},\"environment\":\"production\",\"projectId\":\"prj_fixture\",\"revision\":7,\"segments\":{}}"
+  },
+  "rev8": {
+    "tag": "v2:4A4Zw3Q380YOhNM2kRp4IA",
+    "body": "{\"configUpdatedAt\":1766300060000,\"definitions\":{\"checkout\":{\"variants\":[true,false]},\"new-flag\":{\"variants\":[\"a\"]}},\"environment\":\"production\",\"projectId\":\"prj_fixture\",\"revision\":8,\"segments\":{}}"
+  },
+  "rev8Twin": {
+    "tag": "v2:bIu4c6qdiN73ker1qeK1ww",
+    "body": "{\"configUpdatedAt\":1766300060000,\"definitions\":{\"checkout\":{\"variants\":[false,true]},\"new-flag\":{\"variants\":[\"a\"]}},\"environment\":\"production\",\"projectId\":\"prj_fixture\",\"revision\":8,\"segments\":{}}"
+  },
+  "primedLine": "{\"type\":\"primed\",\"revision\":8,\"projectId\":\"prj_fixture\",\"environment\":\"production\",\"snapshotTag\":\"v2:4A4Zw3Q380YOhNM2kRp4IA\"}",
+  "handshake": [
+    {
+      "granted": true,
+      "xRevision": 8,
+      "tag": "rev8",
+      "first": "primed"
+    },
+    {
+      "granted": true,
+      "xRevision": 8,
+      "tag": "rev8Twin",
+      "first": "datafile"
+    },
+    {
+      "granted": true,
+      "xRevision": 8,
+      "tag": null,
+      "first": "datafile"
+    },
+    {
+      "granted": true,
+      "xRevision": 7,
+      "tag": "rev7",
+      "first": "datafile"
+    },
+    {
+      "granted": true,
+      "xRevision": 9,
+      "tag": "rev8Twin",
+      "first": "primed"
+    },
+    {
+      "granted": false,
+      "xRevision": 8,
+      "tag": "rev8Twin",
+      "first": "primedUntagged"
+    }
+  ],
+  "edge": {
+    "body": "{\"_origin\":\"stream\",\"configUpdatedAt\":1766300120000,\"definitions\":{\"1\":{\"variants\":[1]},\"10\":{\"variants\":[10]},\"9\":{\"variants\":[9]},\"html\":{\"variants\":[\"\\u003ca href=\\\"x\\\"\\u003e\\u0026amp;\\u003c/a\\u003e\"]},\"lines\":{\"variants\":[\"a\\u2028b\\u2029c\"]},\"nested-meta\":{\"_origin\":\"kept\",\"digest\":\"kept\",\"fetchedAt\":1,\"metrics\":{\"kept\":true},\"snapshotTag\":\"kept\"},\"numbers\":{\"variants\":[-0,0,1e21,1E-7,0.000001,1.0,100,1e+2,4.50,2e-3,333333333.33333329,1E30,0.000000000000000000000000001,9007199254740993,-1.5]},\"rfc-string\":{\"variants\":[\"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"\\/\"]},\"\\u20ac\":{\"variants\":[\"euro\"]},\"\\ufb33\":{\"variants\":[\"dalet\"]},\"\\ud83d\\ude00\":{\"variants\":[\"emoji\"]}},\"digest\":\"business-key-kept\",\"environment\":\"production\",\"fetchedAt\":1766300999999,\"futureKey\":{\"snapshotTag\":\"nested-kept\"},\"metrics\":{\"source\":\"in-memory\"},\"projectId\":\"prj_fixture\",\"revision\":9,\"segments\":{},\"snapshotTag\":\"v2:AAAAAAAAAAAAAAAAAAAAAA\"}",
+    "tag": "v2:jqHclHuDQjF2D9qZHzaTNA",
+    "canonical": "{\"configUpdatedAt\":1766300120000,\"definitions\":{\"1\":{\"variants\":[1]},\"10\":{\"variants\":[10]},\"9\":{\"variants\":[9]},\"html\":{\"variants\":[\"<a href=\\\"x\\\">&amp;</a>\"]},\"lines\":{\"variants\":[\"a b c\"]},\"nested-meta\":{\"_origin\":\"kept\",\"digest\":\"kept\",\"fetchedAt\":1,\"metrics\":{\"kept\":true},\"snapshotTag\":\"kept\"},\"numbers\":{\"variants\":[0,0,1e+21,1e-7,0.000001,1,100,100,4.5,0.002,333333333.3333333,1e+30,1e-27,9007199254740992,-1.5]},\"rfc-string\":{\"variants\":[\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"]},\"€\":{\"variants\":[\"euro\"]},\"😀\":{\"variants\":[\"emoji\"]},\"דּ\":{\"variants\":[\"dalet\"]}},\"digest\":\"business-key-kept\",\"environment\":\"production\",\"futureKey\":{\"snapshotTag\":\"nested-kept\"},\"projectId\":\"prj_fixture\",\"revision\":9,\"segments\":{}}"
+  },
+  "edgeShuffled": {
+    "body": "{\"segments\":{},\"revision\":9.0,\"projectId\":\"prj_fixture\",\"futureKey\":{\"snapshotTag\":\"nested-kept\"},\"environment\":\"production\",\"digest\":\"business-key-kept\",\"definitions\":{\"\\ud83d\\ude00\":{\"variants\":[\"emoji\"]},\"\\ufb33\":{\"variants\":[\"dalet\"]},\"\\u20ac\":{\"variants\":[\"euro\"]},\"rfc-string\":{\"variants\":[\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"]},\"numbers\":{\"variants\":[0,-0.0,1000000000000000000000,0.0000001,1e-6,1,1E2,100,4.5,0.002,333333333.3333333,1e+30,1e-27,9007199254740992,-15e-1]},\"nested-meta\":{\"snapshotTag\":\"kept\",\"metrics\":{\"kept\":true},\"fetchedAt\":1,\"digest\":\"kept\",\"_origin\":\"kept\"},\"lines\":{\"variants\":[\"a\\u2028b\\u2029c\"]},\"html\":{\"variants\":[\"<a href=\\\"x\\\">&amp;</a>\"]},\"9\":{\"variants\":[9]},\"10\":{\"variants\":[10]},\"1\":{\"variants\":[1]}},\"configUpdatedAt\":1.76630012e12}",
+    "tag": "v2:jqHclHuDQjF2D9qZHzaTNA"
+  },
+  "edgeNestedChanged": {
+    "body": "{\"segments\":{},\"revision\":9.0,\"projectId\":\"prj_fixture\",\"futureKey\":{\"snapshotTag\":\"nested-kept\"},\"environment\":\"production\",\"digest\":\"business-key-kept\",\"definitions\":{\"\\ud83d\\ude00\":{\"variants\":[\"emoji\"]},\"\\ufb33\":{\"variants\":[\"dalet\"]},\"\\u20ac\":{\"variants\":[\"euro\"]},\"rfc-string\":{\"variants\":[\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"]},\"numbers\":{\"variants\":[0,-0.0,1000000000000000000000,0.0000001,1e-6,1,1E2,100,4.5,0.002,333333333.3333333,1e+30,1e-27,9007199254740992,-15e-1]},\"nested-meta\":{\"snapshotTag\":\"changed\",\"metrics\":{\"kept\":true},\"fetchedAt\":1,\"digest\":\"kept\",\"_origin\":\"kept\"},\"lines\":{\"variants\":[\"a\\u2028b\\u2029c\"]},\"html\":{\"variants\":[\"<a href=\\\"x\\\">&amp;</a>\"]},\"9\":{\"variants\":[9]},\"10\":{\"variants\":[10]},\"1\":{\"variants\":[1]}},\"configUpdatedAt\":1.76630012e12}",
+    "tag": "v2:uKOFwmrUMtR7tnhZ0jnj1w"
+  },
+  "invalid": ["{\"a\":1,}", "[1,2", "", "[1]", "\"x\""]
+}

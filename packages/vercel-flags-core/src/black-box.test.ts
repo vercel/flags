@@ -111,6 +111,7 @@ const streamRequestHeaders = Object.freeze({
   'User-Agent': `VercelFlagsCore/${version}`,
   'X-Retry-Attempt': '0',
   'X-Vercel-Env': 'production',
+  'x-vercel-flags-stream-capabilities': 'snapshot-tag-v2',
 });
 
 const datafileRequestHeaders = Object.freeze({

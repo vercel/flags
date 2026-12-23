@@ -1,4 +1,5 @@
 import type { DatafileInput, Metrics, WaitUntil } from '../types';
+import { isSnapshotTag, verifySnapshotCandidate } from '../utils/snapshot-tag';
 import { debug } from './debug';
 import { type DataOrigin, type TaggedData, tagData } from './tagged-data';
 
@@ -55,6 +56,10 @@ function parseConfigUpdatedAt(value: unknown): number | undefined {
   return undefined;
 }
 
+function isPositiveRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 /** Storage, serving policy, and fetching driven by source callbacks. */
 export class DatafileCache {
   private data: TaggedData | undefined;
@@ -97,6 +102,12 @@ export class DatafileCache {
   /** Retained revisions remain available for reconnecting after serving expires. */
   get revision(): number | undefined {
     return this.data?.revision;
+  }
+
+  /** Tag of the held data, when it is a valid one; sent along with `revision`. */
+  get snapshotTag(): string | undefined {
+    const tag = this.data?.snapshotTag;
+    return isSnapshotTag(tag) ? tag : undefined;
   }
 
   /** Time since the latest freshness evidence, if known. */
@@ -150,23 +161,80 @@ export class DatafileCache {
    * Accepts a newer source response, or keeps the stored data when the version
    * guard rejects it. A response for another project or environment than the
    * stored entry always replaces it, since versions are only comparable within
-   * one identity. Every successful response proves the source is reachable,
-   * so it renews cache age and clears the failure either way.
+   * one identity. Rejected tagged snapshots and protected lower revisions
+   * do not confirm freshness, even when the source is reachable.
    */
   updateFromSource(incoming: DatafileInput, origin: DataOrigin): void {
-    if (this.differsInIdentity(incoming) || this.isNewerData(incoming)) {
+    this.applyFromSource(incoming, origin);
+  }
+
+  /**
+   * Same as updateFromSource, and reports whether the message was resolved:
+   * stored, or legacy (untagged) data that is not a protected lower revision.
+   * False means the message was rejected and confirmed nothing.
+   *
+   * Tagged input must already be verified against its content: the cache
+   * trusts it. A full snapshot with the held identity, revision and tag is
+   * stored again, so it heals held contents that were mutated locally even
+   * when tag and timestamp are the same.
+   */
+  applyFromSource(incoming: DatafileInput, origin: DataOrigin): boolean {
+    const exact = this.isExactHeld(incoming);
+    const protectedLower = !exact && this.isLowerSnapshotRevision(incoming);
+    if (
+      !protectedLower &&
+      (exact ||
+        this.differsInIdentity(incoming) ||
+        this.isNewerData(incoming) ||
+        this.isTagCorrection(incoming))
+    ) {
       this.data = tagData({ ...incoming, fetchedAt: Date.now() }, origin);
       this.confirm(origin);
       debug(this.clientName, 'cache.update.accepted', this.debugState);
-      return;
+      return true;
     }
-    this.confirm(origin);
+    // One decision for both confirming and reporting: a message that was not
+    // stored is resolved only when it is legacy (untagged) data, and never
+    // when a lower revision was protected.
+    const resolved = !protectedLower && !isSnapshotTag(incoming.snapshotTag);
+    if (resolved) this.confirm(origin);
     debug(this.clientName, 'cache.update.ignored', () => ({
       ...this.debugState(),
       incomingOrigin: origin,
       incomingRevision: incoming.revision,
       incomingConfigUpdatedAt: parseConfigUpdatedAt(incoming.configUpdatedAt),
     }));
+    return resolved;
+  }
+
+  /** Same identity, same positive revision and the same valid tag as held. */
+  private isExactHeld(incoming: DatafileInput): boolean {
+    const held = this.data;
+    return (
+      held !== undefined &&
+      !this.differsInIdentity(incoming) &&
+      isPositiveRevision(held.revision) &&
+      incoming.revision === held.revision &&
+      isSnapshotTag(incoming.snapshotTag) &&
+      incoming.snapshotTag === this.snapshotTag
+    );
+  }
+
+  /**
+   * A lower positive revision of the same identity never replaces a higher
+   * held one when either side is snapshot-aware (tagged), whatever the
+   * timestamps say. Legacy-only data keeps timestamp semantics.
+   */
+  private isLowerSnapshotRevision(incoming: DatafileInput): boolean {
+    const held = this.data;
+    return (
+      held !== undefined &&
+      !this.differsInIdentity(incoming) &&
+      isPositiveRevision(held.revision) &&
+      isPositiveRevision(incoming.revision) &&
+      incoming.revision < held.revision &&
+      (isSnapshotTag(incoming.snapshotTag) || this.snapshotTag !== undefined)
+    );
   }
 
   /**
@@ -181,6 +249,69 @@ export class DatafileCache {
       (this.data.projectId !== incoming.projectId ||
         this.data.environment !== incoming.environment)
     );
+  }
+
+  /**
+   * Judges a primed message that carried a snapshot tag. Identity, positive
+   * revision and tag have to match, and the held contents are hashed again:
+   * a stored tag only says what the data was, not what it is now. A pod that
+   * is behind the held revision is not a mismatch: the held data is newer, so
+   * it stays unconfirmed and untouched. Everything else, including a failing
+   * digest, needs a full snapshot.
+   *
+   * 'changed' means the held data was replaced while the digest was pending
+   * and the message must be judged again; 'stale' that the caller's
+   * connection ended meanwhile, so nothing was confirmed or decided.
+   */
+  async confirmPrimed(
+    message: Pick<Confirmation, 'projectId' | 'environment' | 'revision'> & {
+      snapshotTag?: string;
+    },
+    isCurrent: () => boolean = () => true,
+  ): Promise<'confirmed' | 'behind' | 'mismatch' | 'changed' | 'stale'> {
+    const held = this.data;
+    if (
+      !held ||
+      held.projectId !== message.projectId ||
+      held.environment !== message.environment ||
+      !isPositiveRevision(held.revision) ||
+      !isPositiveRevision(message.revision)
+    ) {
+      return 'mismatch';
+    }
+    if (message.revision < held.revision) {
+      return 'behind';
+    }
+    const heldTag = this.snapshotTag;
+    if (
+      message.revision !== held.revision ||
+      !isSnapshotTag(message.snapshotTag) ||
+      heldTag !== message.snapshotTag
+    ) {
+      return 'mismatch';
+    }
+    let intact: boolean;
+    try {
+      intact = await verifySnapshotCandidate(held, heldTag);
+    } catch {
+      intact = false;
+    }
+    if (!isCurrent()) {
+      return 'stale';
+    }
+    if (this.data !== held) {
+      return 'changed';
+    }
+    if (!intact) {
+      return 'mismatch';
+    }
+    this.confirm('stream');
+    debug(this.clientName, 'cache.confirmed', () => ({
+      version: 'revision+tag',
+      source: 'stream',
+      ...this.debugState(),
+    }));
+    return 'confirmed';
   }
 
   /** Confirms a same-version message without replacing stored data. */
@@ -260,6 +391,31 @@ export class DatafileCache {
     }
 
     return incomingTs > currentTs;
+  }
+
+  /**
+   * An authoritative full message for the held revision whose tag differs
+   * from (or is new to) the held one replaces it, even at an equal
+   * configUpdatedAt: two snapshots of one revision can evaluate differently.
+   * Older messages never qualify, so an ahead client is not regressed.
+   */
+  private isTagCorrection(incoming: DatafileInput): boolean {
+    const held = this.data;
+    if (
+      !held ||
+      !isSnapshotTag(incoming.snapshotTag) ||
+      incoming.snapshotTag === this.snapshotTag ||
+      !isPositiveRevision(held.revision) ||
+      incoming.revision !== held.revision
+    ) {
+      return false;
+    }
+    const heldTs = parseConfigUpdatedAt(held.configUpdatedAt);
+    const incomingTs = parseConfigUpdatedAt(incoming.configUpdatedAt);
+    if (heldTs === undefined || incomingTs === undefined) {
+      return false;
+    }
+    return incomingTs >= heldTs;
   }
 
   fail(error: Error): void {

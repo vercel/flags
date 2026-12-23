@@ -2,6 +2,14 @@ import { version } from '../../package.json';
 import type { BundledDefinitions } from '../types';
 import { isBun } from '../utils/runtime';
 import { sleep } from '../utils/sleep';
+import {
+  grantsSnapshotTags,
+  isSnapshotTag,
+  SNAPSHOT_TAG_CAPABILITY,
+  SNAPSHOT_TAG_HEADER,
+  STREAM_CAPABILITIES_HEADER,
+  verifyTransportSnapshot,
+} from '../utils/snapshot-tag';
 import { authHeaders, unauthorizedMessage } from './auth';
 import { debug } from './debug';
 
@@ -10,10 +18,12 @@ export type PrimedMessage = {
   revision: number;
   projectId: string;
   environment: string;
+  /** Tag of the pod's snapshot. Only present when the server granted snapshot tags. */
+  snapshotTag?: string;
 };
 
 export type StreamMessage =
-  | { type: 'datafile'; data: BundledDefinitions }
+  | { type: 'datafile'; snapshotTag?: unknown; data: BundledDefinitions }
   | PrimedMessage
   | { type: 'ping' };
 
@@ -49,8 +59,27 @@ class TokenResolutionError extends Error {
 }
 
 export type StreamCallbacks = {
-  onDatafile: (data: BundledDefinitions) => void;
-  onPrimed?: (message: PrimedMessage) => void;
+  /**
+   * Called, in message order, with a full snapshot that is legacy (untagged)
+   * or whose tag was verified against its content. The call is synchronous
+   * after verification and only happens while the connection is current, so
+   * it never commits after an abort, stop or reconnect.
+   */
+  onDatafile: (data: BundledDefinitions) => boolean | undefined;
+  /** A tagged full snapshot did not verify; nothing was stored or confirmed. */
+  onRejectedDatafile?: (reason: string) => void;
+  /**
+   * `tagsGranted` is only passed when this attempt's response echoed the
+   * snapshot-tag-v2 capability. Without it the server is a legacy one and the
+   * message has no tag, whatever its body says. The next message is only read
+   * once the returned promise settled; `isCurrent` turns false once the
+   * connection was stopped, aborted or replaced.
+   */
+  onPrimed?: (
+    message: PrimedMessage,
+    tagsGranted: true | undefined,
+    isCurrent: () => boolean,
+  ) => undefined | Promise<boolean>;
   onPing?: () => void;
   onDisconnect?: () => void;
   onError?: (error: Error) => void;
@@ -63,6 +92,8 @@ export type StreamConfig = {
   fetch?: typeof globalThis.fetch;
   /** Returns the current revision number to send as X-Revision header */
   revision?: () => number | undefined;
+  /** Returns the tag of the held data; sent only together with a revision. */
+  snapshotTag?: () => string | undefined;
   resolveToken: () => Promise<string>;
   /** Sent as X-Vercel-Flags-Project-Id when reading another project's flags */
   sourceProjectId?: string;
@@ -84,7 +115,14 @@ export async function connectStream(
   callbacks: StreamCallbacks,
 ): Promise<void> {
   const { host, abortController, fetch: fetchFn = globalThis.fetch } = config;
-  const { onDatafile, onPrimed, onPing, onDisconnect, onError } = callbacks;
+  const {
+    onDatafile,
+    onRejectedDatafile,
+    onPrimed,
+    onPing,
+    onDisconnect,
+    onError,
+  } = callbacks;
   let retryCount = 0;
   let lastAttemptTime = 0;
 
@@ -166,6 +204,7 @@ export async function connectStream(
           ...authHeaders(token, config.sourceProjectId),
           'User-Agent': `VercelFlagsCore/${version}`,
           'X-Retry-Attempt': String(retryCount),
+          [STREAM_CAPABILITIES_HEADER]: SNAPSHOT_TAG_CAPABILITY,
         };
         // The stream is long-lived NDJSON; the server flushes the compressor
         // after every message. Bun's fetch negotiates br/gzip by default but
@@ -184,6 +223,10 @@ export async function connectStream(
         const revision = config.revision?.();
         if (revision !== undefined) {
           headers['X-Revision'] = String(revision);
+          const heldTag = config.snapshotTag?.();
+          if (isSnapshotTag(heldTag)) {
+            headers[SNAPSHOT_TAG_HEADER] = heldTag;
+          }
         }
         const response = await fetchFn(`${host}/v1/stream`, {
           headers,
@@ -212,6 +255,13 @@ export async function connectStream(
         if (!response.body) {
           throw new Error('stream body was not present');
         }
+
+        // Granted per attempt: a reconnect may reach another server version.
+        const tagsGranted = grantsSnapshotTags(
+          response.headers?.get(STREAM_CAPABILITIES_HEADER),
+        );
+        const isCurrent = (): boolean =>
+          !abortController.signal.aborted && !connectionAbort.signal.aborted;
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -257,7 +307,41 @@ export async function connectStream(
               }
 
               if (message.type === 'datafile') {
-                onDatafile(message.data);
+                // A flag flip may introduce a tagged broadcast even on a
+                // legacy handshake. Verify every v2 envelope before storing.
+                let snapshot: Awaited<
+                  ReturnType<typeof verifyTransportSnapshot<BundledDefinitions>>
+                >;
+                try {
+                  snapshot = await verifyTransportSnapshot(
+                    message.data,
+                    message.snapshotTag,
+                  );
+                } catch (error) {
+                  snapshot = {
+                    state: 'corrupt',
+                    reason:
+                      error instanceof Error
+                        ? error.message
+                        : 'snapshot verification failed',
+                  };
+                }
+                // The connection may have ended while the digest was pending.
+                if (!isCurrent()) {
+                  break;
+                }
+                if (snapshot.state === 'corrupt') {
+                  const { reason } = snapshot;
+                  debug(config.clientName, 'stream.datafile.rejected', () => ({
+                    reason,
+                  }));
+                  // No init, no retry reset: a corrupt snapshot proves nothing.
+                  onRejectedDatafile?.(reason);
+                  continue;
+                }
+                if (onDatafile(snapshot.data) === false) {
+                  continue;
+                }
                 retryCount = 0;
                 if (!initialDataReceived) {
                   initialDataReceived = true;
@@ -270,7 +354,25 @@ export async function connectStream(
               // so no full datafile is needed. Treat it like initial data
               // for init resolution purposes.
               if (message.type === 'primed') {
-                onPrimed?.(message);
+                const { snapshotTag: primedTag, ...primed } = message;
+                if (tagsGranted) {
+                  const accepted = await onPrimed?.(
+                    isSnapshotTag(primedTag)
+                      ? { ...primed, snapshotTag: primedTag }
+                      : primed,
+                    true,
+                    isCurrent,
+                  );
+                  if (!isCurrent() || accepted === false) {
+                    continue;
+                  }
+                } else {
+                  // Legacy servers: no tag, whatever the message claims.
+                  await onPrimed?.(primed, undefined, isCurrent);
+                }
+                if (abortController.signal.aborted) {
+                  break;
+                }
                 retryCount = 0;
                 if (!initialDataReceived) {
                   initialDataReceived = true;

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { version as PACKAGE_VERSION } from '../package.json';
+import { isSnapshotTag, verifySnapshotCandidate } from './snapshot-tag';
 
 const FLAGS_HOST = 'https://flags.vercel.com';
 const API_HOST = 'https://api.vercel.com';
@@ -14,6 +15,9 @@ const FETCH_MAX_RETRIES = 3;
 const FETCH_RETRY_BASE_DELAY_MS = 200;
 /** Upper bound for the best-effort connections lookup. */
 const CONNECTED_SOURCES_TIMEOUT_MS = 5_000;
+
+/** Header carrying the opaque tag the server issued for a datafile response. */
+const SNAPSHOT_TAG_HEADER = 'x-vercel-flags-snapshot-tag';
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -201,8 +205,26 @@ async function fetchDatafile(
     if (res.ok) {
       // No fetch time is embedded, so the output only changes when the
       // datafile does and builds stay deterministic.
-      const { fetchedAt: _fetchedAt, ...definitions } =
+      // The tag comes from the response header only. A v2 tag has to match
+      // the content of the response: a corrupt snapshot is never bundled and
+      // its tag is never stripped to bundle the data anyway. A tag in the body
+      // and a header of another version (legacy) are dropped, without hashing.
+      const { fetchedAt: _fetchedAt, ...received } =
         (await res.json()) as BundledDefinitions;
+      const { snapshotTag: _bodyTag, ...definitions } = received;
+      const snapshotTag = res.headers?.get(SNAPSHOT_TAG_HEADER);
+      if (typeof snapshotTag === 'string' && snapshotTag.startsWith('v2:')) {
+        if (
+          !isSnapshotTag(snapshotTag) ||
+          !verifySnapshotCandidate(definitions, snapshotTag)
+        ) {
+          lastError = new Error(
+            `Rejected corrupt flag definitions for ${label}: snapshot tag does not match the content`,
+          );
+          continue;
+        }
+        return { ...definitions, snapshotTag };
+      }
       return definitions;
     }
 
