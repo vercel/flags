@@ -2,6 +2,8 @@ name: Build package previews
 
 on:
   pull_request:
+    paths:
+      - 'packages/**'
   push:
     branches: [standard]
 
