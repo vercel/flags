@@ -2,7 +2,9 @@ import { waitUntil as defaultWaitUntil } from '@vercel/functions';
 import { dequal } from 'dequal/lite';
 import type {
   bulkEvaluate,
+  bulkEvaluateWithoutEntities,
   evaluate,
+  evaluateWithoutEntities,
   getDatafile,
   getFallbackDatafile,
   initialize,
@@ -17,6 +19,7 @@ import type {
   BulkEvaluateInput,
   BundledDefinitions,
   ControllerInterface,
+  EntitiesLoader,
   EvaluationResult,
   experimental_EvaluationOptions,
   experimental_Exposure,
@@ -29,6 +32,12 @@ import type {
 import { hasRequestHeaders } from './utils/request-context';
 
 let idCount = 0;
+
+function isEntitiesLoader<E>(
+  entities: E | EntitiesLoader<E> | undefined,
+): entities is EntitiesLoader<E> {
+  return typeof entities === 'function';
+}
 
 async function performInitialize(
   instance: ControllerInstance,
@@ -49,7 +58,9 @@ export function createCreateRawClient(fns: {
   shutdown: typeof shutdown;
   getFallbackDatafile: typeof getFallbackDatafile;
   evaluate: typeof evaluate;
+  evaluateWithoutEntities: typeof evaluateWithoutEntities;
   bulkEvaluate: typeof bulkEvaluate;
+  bulkEvaluateWithoutEntities: typeof bulkEvaluateWithoutEntities;
   getDatafile: typeof getDatafile;
 }) {
   return function createRawClient<Entities = Record<string, unknown>>({
@@ -188,13 +199,25 @@ export function createCreateRawClient(fns: {
             // chain (last known value → datafile → bundled → defaultValue → throw)
           }
         }
-        const entity = entities ?? ({} as E);
-        const result = await fns.evaluate<T, E>(
-          id,
-          flagKey,
-          defaultValue,
-          entity,
-        );
+        let entity: E;
+        let result: EvaluationResult<T>;
+        if (isEntitiesLoader(entities)) {
+          const withoutEntities = await fns.evaluateWithoutEntities<T>(
+            id,
+            flagKey,
+            defaultValue,
+          );
+          if (withoutEntities) {
+            // The definition cannot read entities, and a flag without an
+            // experiment reports no exposure.
+            return withoutEntities;
+          }
+          entity = await entities();
+          result = await fns.evaluate<T, E>(id, flagKey, defaultValue, entity);
+        } else {
+          entity = entities ?? ({} as E);
+          result = await fns.evaluate<T, E>(id, flagKey, defaultValue, entity);
+        }
         if (
           experimental_reportExposures &&
           options?.experimental_exposureLogging !== false
@@ -220,8 +243,24 @@ export function createCreateRawClient(fns: {
             // chain (last known value → datafile → bundled → defaultValue → throw)
           }
         }
-        const entity = entities ?? ({} as E);
-        const results = await fns.bulkEvaluate<T, E>(id, flags, entity);
+        let entity: E;
+        let results: Record<string, EvaluationResult<T>>;
+        if (isEntitiesLoader(entities)) {
+          const withoutEntities = await fns.bulkEvaluateWithoutEntities<T>(
+            id,
+            flags,
+          );
+          if (withoutEntities) {
+            // No definition can read entities, and flags without an
+            // experiment report no exposures.
+            return withoutEntities;
+          }
+          entity = await entities();
+          results = await fns.bulkEvaluate<T, E>(id, flags, entity);
+        } else {
+          entity = entities ?? ({} as E);
+          results = await fns.bulkEvaluate<T, E>(id, flags, entity);
+        }
         if (
           experimental_reportExposures &&
           options?.experimental_exposureLogging !== false
