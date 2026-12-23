@@ -79,7 +79,9 @@ Always `inspect` first so you know what each environment serves today, and match
 - **Datafile**: `datafile --environment <production|preview|development> --json` shows the current datafile used by SDKs for debugging. Do not use it to evaluate flags in the app.
 - **Retire**: remove the code first ([references/cleanup.md](references/cleanup.md)), verify no evaluations, then `archive`. Leave retired flags archived. See [Lifecycle and safety](references/cli.md#lifecycle-and-safety).
 
-Require explicit approval for the exact project, environment, flag and change before any remote write. Keep CLI confirmation prompts interactive. If a command needs noninteractive confirmation, let the user complete it. Only the user can perform irreversible operations.
+Start with read-only checks. Before a remote change, identify the current configuration, expected effect, and recovery procedure. If you cannot reverse the change, give the user instructions and stop.
+
+Require explicit approval for the exact project, environment, flag and change before any remote write. Keep CLI confirmation prompts interactive. If a command needs noninteractive confirmation, let the user complete it. Check the result against the approved change. If it differs, stop and report the difference. Only the user can perform irreversible operations.
 
 ## Credentials
 
