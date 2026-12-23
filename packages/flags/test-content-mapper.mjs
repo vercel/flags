@@ -40,6 +40,15 @@ try {
     cwd,
     stdio: 'inherit',
   });
+  writeFileSync(join(cwd, 'package.json'), '{"type":"module"}');
+  execFileSync(
+    'tsc',
+    ['--noEmit', '--runExternalCode', '--module', 'NodeNext'],
+    {
+      cwd,
+      stdio: 'inherit',
+    },
+  );
   assert.equal(existsSync(join(cwd, 'shop.flags.d.ts')), false);
 } finally {
   rmSync(cwd, { recursive: true, force: true });

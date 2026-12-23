@@ -79,6 +79,8 @@ export interface CompileFlagsFileOptions {
    * `src/flags/sources`.
    */
   readonly projectDir: string;
+  /** Keep the exact source extension in type-only imports for NodeNext ESM. */
+  readonly explicitTypeExtensions?: boolean;
   /**
    * The format of the module: an ES module (the default), or CommonJS,
    * e.g. for `require()` in Node.js.
@@ -620,12 +622,13 @@ export function compileFlagsFile(
     code = esModule(name, fileName, document.flags, bindings);
   }
 
+  const typePath = options.explicitTypeExtensions ? importPath : typeImportPath;
   const declaration = [
     `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,
     `import type { ${typeSpecifiers.join(', ')} } from 'flags';`,
     ...imports.map(
       ({ file, binding }) =>
-        `import type * as ${binding} from ${JSON.stringify(typeImportPath(fileName, file))};`,
+        `import type * as ${binding} from ${JSON.stringify(typePath(fileName, file))};`,
     ),
     '',
     ...document.flags.map((flag) => {

@@ -25,6 +25,7 @@ function handle(method, params) {
       try {
         const { declaration: text } = compileFlagsFile(content, {
           fileName,
+          explicitTypeExtensions: true,
           projectDir: projects.get(projectHandle),
         });
         // Map each exported name back to its definition for editor navigation.
