@@ -92,7 +92,7 @@ export function flag<
   ).__resolve;
   const { run, details } = getRun<ValueType, EntitiesType>(
     resolvedDefinition,
-    (capture) => {
+    (capture, readProvider) => {
       if (definition.decide) {
         return definition.decide;
       }
@@ -125,13 +125,14 @@ export function flag<
           ...params,
           key: definition.key,
           evaluateProvider: () => {
-            pending ??= read();
+            pending ??= readProvider?.() ?? read();
             return pending;
           },
         });
       };
     },
-    !definition.decide && !resolver ? sourceFlagTypeOf(definition) : undefined,
+    definition.decide ? undefined : sourceFlagTypeOf(definition),
+    Boolean(resolver),
   );
   const origin = getOrigin(resolvedDefinition);
   const options = normalizeOptions<ValueType>(definition.options);

@@ -341,15 +341,27 @@ function directScope(scope: RequestScope): RequestScope {
 
 type Capture = (details: Partial<ResolutionDetails<unknown>>) => void;
 
+type ReadProvider = () => Promise<ResolutionDetails<unknown>> | undefined;
+type ProviderBatches = Map<Provider, ReturnType<typeof providerBatch>>;
+
+function batchesFor(
+  providers: Map<ResolvedEntities<unknown>, ProviderBatches>,
+  resolved: ResolvedEntities<unknown>,
+) {
+  let group = providers.get(resolved);
+  if (!group) {
+    group = new Map();
+    providers.set(resolved, group);
+  }
+  return group;
+}
+
 // Keep batch state private to the call options created by evaluate().
 type Batch = {
   scope: RequestScope;
   overrides: Record<string, unknown> | null;
   contexts: Map<unknown, Promise<ResolvedEntities<unknown>>>;
-  providers: Map<
-    ResolvedEntities<unknown>,
-    Map<Provider, ReturnType<typeof providerBatch>>
-  >;
+  providers: Map<ResolvedEntities<unknown>, ProviderBatches>;
 };
 type BulkFlag = {
   definition: FlagInfo<unknown> & { source: AnySource };
@@ -375,15 +387,19 @@ type PendingReads = {
   context: Promise<ResolvedEntities<unknown>>;
   first: Provider;
   counts?: Map<Provider, number>;
-  providers?: Map<Provider, ReturnType<typeof providerBatch>>;
+  providers?: ProviderBatches;
 };
 const pendingReads = new WeakMap<RequestScope, Map<unknown, PendingReads>>();
 
 /** Both call forms use the same request, targeting and decision pipeline. */
 export function getRun<V, E>(
   definition: ResolvedFlagDeclaration<V, E>,
-  createDecide: (capture?: Capture) => Decide<V, E>,
+  createDecide: (
+    capture?: Capture,
+    readProvider?: ReadProvider,
+  ) => Decide<V, E>,
   bulkType?: SourceFlagType,
+  hasResolver = false,
 ) {
   const decide = createDecide();
   let cache:
@@ -487,32 +503,38 @@ export function getRun<V, E>(
       setSpanAttribute('method', 'cached');
       return cached as Promise<V>;
     }
-    let concurrent: PendingReads['providers'];
-    if (
+    let providers: ProviderBatches | undefined;
+    if (batch && bulkType && !contextError) {
+      providers = batchesFor(batch.providers, resolved);
+    } else if (
       reads &&
       !contextError &&
       (reads.counts?.get(definition.source.provider) ?? 0) > 1
     ) {
-      concurrent = reads.providers ??= new Map();
+      providers = reads.providers ??= new Map();
     }
     const provider = definition.source.provider;
     if (
-      (concurrent || batch) &&
+      providers &&
       bulkType &&
-      !contextError &&
       typeof provider.experimental_resolveBulkEvaluation === 'function'
     ) {
+      if (hasResolver) {
+        return evaluate(undefined, () => {
+          return getProviderBatch(providers, provider, entities).details({
+            key: definition.key,
+            type: bulkType,
+            defaultValue: definition.defaultValue,
+            providerOptions: definition.providerOptions,
+          });
+        });
+      }
       if (hasOverride(overrides, definition.key)) {
         const problem = definition.validate?.(overrides[definition.key]);
         if (!problem) {
           return evaluate();
         }
         console.warn(`flags: Ignoring the override. ${problem}`);
-      }
-      let providers = concurrent ?? batch?.providers.get(resolved);
-      if (!providers) {
-        providers = new Map();
-        batch?.providers.set(resolved, providers);
       }
       return enqueueDecision(
         { definition, type: bulkType },
@@ -524,7 +546,7 @@ export function getRun<V, E>(
       ) as Promise<V>;
     }
 
-    function evaluate(capture?: Capture) {
+    function evaluate(capture?: Capture, readProvider?: ReadProvider) {
       return applyResult({
         definition,
         scope,
@@ -538,7 +560,10 @@ export function getRun<V, E>(
           if (contextError) {
             throw contextError.error;
           }
-          const resolve = capture ? createDecide(capture) : decide;
+          const resolve =
+            capture || readProvider
+              ? createDecide(capture, readProvider)
+              : decide;
           return resolve({
             headers: requestScope.request.headers,
             cookies: requestScope.request.cookies,
@@ -701,24 +726,33 @@ const tracedEvaluate = trace(evaluateImpl, {
   }),
 });
 
+function getProviderBatch(
+  providers: ProviderBatches,
+  provider: Provider,
+  entities: unknown,
+) {
+  let group = providers.get(provider);
+  if (!group) {
+    group = providerBatch(
+      provider,
+      provider.experimental_resolveBulkEvaluation!,
+      entities,
+    );
+    providers.set(provider, group);
+  }
+  return group;
+}
+
 function enqueueDecision(
   { definition, type }: BulkFlag,
-  providers: Map<Provider, ReturnType<typeof providerBatch>>,
+  providers: ProviderBatches,
   scope: RequestScope,
   { entities, entitiesKey }: ResolvedEntities<unknown>,
   ignoreOverrides?: boolean,
   instrumented = false,
 ) {
   const provider = definition.source.provider;
-  let enqueue = providers.get(provider);
-  if (!enqueue) {
-    enqueue = providerBatch(
-      provider,
-      provider.experimental_resolveBulkEvaluation!,
-      entities,
-    );
-    providers.set(provider, enqueue);
-  }
+  const { enqueue } = getProviderBatch(providers, provider, entities);
   const read = enqueue(
     {
       key: definition.key,
@@ -745,6 +779,7 @@ function enqueueDecision(
 // decision. Only the group waits for context and provider initialization.
 async function evaluateGroup(
   group: Map<number, BulkFlag>,
+  batch: Batch,
   context: Promise<ResolvedEntities<unknown>>,
   scope: RequestScope,
   values: unknown[],
@@ -753,7 +788,7 @@ async function evaluateGroup(
   // The caller adds all flags synchronously before this continuation runs.
   const resolved = await context;
   const { entitiesKey, contextError } = resolved;
-  const providers = new Map<Provider, ReturnType<typeof providerBatch>>();
+  const providers = batchesFor(batch.providers, resolved);
   const reads: Promise<unknown>[] = [];
   for (const { definition, type } of group.values()) {
     const cached = scope.value(definition.key, entitiesKey);
@@ -860,6 +895,7 @@ async function evaluateImpl(
           pending.push(
             evaluateGroup(
               group,
+              batch,
               context,
               ignoreOverrides ? directScope(scope) : scope,
               values,
