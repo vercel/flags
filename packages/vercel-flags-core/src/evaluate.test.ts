@@ -919,6 +919,69 @@ describe('evaluate', () => {
       entities: { user: { teamIds: ['team1'] } },
       result: true,
     },
+    {
+      name: `${Comparator.CONTAINS_ALL_OF} non-string rhs with unique string lhs`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_ALL_OF,
+        ['team1', 123],
+      ],
+      entities: { user: { teamIds: ['team1'] } },
+      result: false,
+    },
+    {
+      name: `${Comparator.CONTAINS_ALL_OF} non-string rhs with empty lhs`,
+      condition: [['user', 'teamIds'], Comparator.CONTAINS_ALL_OF, [123]],
+      entities: { user: { teamIds: [] } },
+      result: false,
+    },
+    {
+      name: `${Comparator.CONTAINS_ALL_OF} non-string rhs with duplicate string lhs`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_ALL_OF,
+        ['team1', 123],
+      ],
+      entities: { user: { teamIds: ['team1', 'team1'] } },
+      result: false,
+    },
+    {
+      name: `${Comparator.CONTAINS_ALL_OF} matching non-string element`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_ALL_OF,
+        ['team1', 123],
+      ],
+      entities: { user: { teamIds: ['team1', 123] } },
+      result: true,
+    },
+    {
+      name: `${Comparator.CONTAINS_ALL_OF} does not coerce string and number`,
+      condition: [['user', 'teamIds'], Comparator.CONTAINS_ALL_OF, [123]],
+      entities: { user: { teamIds: ['123'] } },
+      result: false,
+    },
+    {
+      name: `${Comparator.CONTAINS_ALL_OF} null rhs with unique string lhs`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_ALL_OF,
+        ['team1', null] as unknown as Packed.RHS,
+      ],
+      entities: { user: { teamIds: ['team1'] } },
+      result: false,
+    },
+    {
+      name: `${Comparator.CONTAINS_ALL_OF} non-string rhs with ignoreCase`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_ALL_OF,
+        ['TEAM1', 123],
+        'i',
+      ],
+      entities: { user: { teamIds: ['team1'] } },
+      result: false,
+    },
 
     // CONTAINS_NONE_OF
     {
@@ -996,6 +1059,36 @@ describe('evaluate', () => {
       entities: { user: { teamIds: ['team1'] } },
       result: true,
     },
+    {
+      name: `${Comparator.CONTAINS_NONE_OF} non-string rhs match`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_NONE_OF,
+        ['team1', 123],
+      ],
+      entities: { user: { teamIds: [123] } },
+      result: false,
+    },
+    {
+      name: `${Comparator.CONTAINS_NONE_OF} does not coerce string and number`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_NONE_OF,
+        ['team1', 123],
+      ],
+      entities: { user: { teamIds: ['123'] } },
+      result: true,
+    },
+    {
+      name: `${Comparator.CONTAINS_NONE_OF} duplicate string rhs`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_NONE_OF,
+        ['team1', 'team1'],
+      ],
+      entities: { user: { teamIds: ['team1'] } },
+      result: false,
+    },
 
     // CONTAINS_ANY_OF
     {
@@ -1053,6 +1146,36 @@ describe('evaluate', () => {
       condition: [['user', 'teamIds'], Comparator.CONTAINS_ANY_OF, []],
       entities: { user: { teamIds: ['team1'] } },
       result: false,
+    },
+    {
+      name: `${Comparator.CONTAINS_ANY_OF} non-string rhs match`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_ANY_OF,
+        ['team1', 123],
+      ],
+      entities: { user: { teamIds: [123] } },
+      result: true,
+    },
+    {
+      name: `${Comparator.CONTAINS_ANY_OF} does not coerce string and number`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_ANY_OF,
+        ['team1', 123],
+      ],
+      entities: { user: { teamIds: ['123'] } },
+      result: false,
+    },
+    {
+      name: `${Comparator.CONTAINS_ANY_OF} duplicate string rhs`,
+      condition: [
+        ['user', 'teamIds'],
+        Comparator.CONTAINS_ANY_OF,
+        ['team1', 'team1'],
+      ],
+      entities: { user: { teamIds: ['team1'] } },
+      result: true,
     },
 
     // STARTS_WITH
@@ -1982,6 +2105,178 @@ describe('evaluate', () => {
         ? ResolutionReason.RULE_MATCH
         : ResolutionReason.FALLTHROUGH,
       outcomeType: OutcomeType.VALUE,
+    });
+  });
+
+  describe('entity property lookup', () => {
+    function evalCondition(
+      condition: Packed.Condition,
+      entities: Record<string, unknown>,
+    ): EvaluationResult<boolean> {
+      return evaluate({
+        definition: {
+          environments: {
+            production: {
+              rules: [{ conditions: [condition], outcome: 1 }],
+              fallthrough: 0,
+            },
+          },
+          variants: [false, true],
+        },
+        environment: 'production',
+        entities,
+      });
+    }
+
+    it.each([
+      'toString',
+      'constructor',
+      '__proto__',
+      'hasOwnProperty',
+    ])('ignores Object.prototype property "%s"', (key) => {
+      expect(
+        evalCondition([['user', key], Comparator.EXISTS], { user: {} }),
+      ).toEqual({
+        value: false,
+        variantId: null,
+        reason: ResolutionReason.FALLTHROUGH,
+        outcomeType: OutcomeType.VALUE,
+      });
+
+      expect(
+        evalCondition([['user', key], Comparator.NOT_EXISTS], { user: {} }),
+      ).toEqual({
+        value: true,
+        variantId: null,
+        reason: ResolutionReason.RULE_MATCH,
+        outcomeType: OutcomeType.VALUE,
+      });
+    });
+
+    it('ignores nested prototype-chain traversal', () => {
+      expect(
+        evalCondition(
+          [['user', 'constructor', 'name'], Comparator.EQ, 'Object'],
+          { user: {} },
+        ),
+      ).toEqual({
+        value: false,
+        variantId: null,
+        reason: ResolutionReason.FALLTHROUGH,
+        outcomeType: OutcomeType.VALUE,
+      });
+    });
+
+    it('ignores inherited properties on entity objects and targets', () => {
+      expect(
+        evalCondition([['user', 'role'], Comparator.EQ, 'admin'], {
+          user: Object.create({ role: 'admin' }),
+        }),
+      ).toEqual({
+        value: false,
+        variantId: null,
+        reason: ResolutionReason.FALLTHROUGH,
+        outcomeType: OutcomeType.VALUE,
+      });
+
+      expect(
+        evalCondition(
+          [['user', 'role'], Comparator.EQ, 'admin'],
+          Object.create({ user: { role: 'admin' } }),
+        ),
+      ).toEqual({
+        value: false,
+        variantId: null,
+        reason: ResolutionReason.FALLTHROUGH,
+        outcomeType: OutcomeType.VALUE,
+      });
+
+      expect(
+        evaluate({
+          definition: {
+            environments: {
+              production: {
+                targets: [{}, { user: { name: ['Joe'] } }],
+                fallthrough: 0,
+              },
+            },
+            variants: [false, true],
+          } satisfies Packed.FlagDefinition,
+          environment: 'production',
+          entities: { user: Object.create({ name: 'Joe' }) },
+        }),
+      ).toEqual({
+        value: false,
+        variantId: null,
+        reason: ResolutionReason.FALLTHROUGH,
+        outcomeType: OutcomeType.VALUE,
+      });
+    });
+
+    it('reads own properties on null-prototype objects', () => {
+      const user = Object.assign(Object.create(null), { id: 'u1' });
+      const entities = Object.assign(Object.create(null), { user });
+
+      expect(
+        evalCondition([['user', 'id'], Comparator.EQ, 'u1'], entities),
+      ).toEqual({
+        value: true,
+        variantId: null,
+        reason: ResolutionReason.RULE_MATCH,
+        outcomeType: OutcomeType.VALUE,
+      });
+    });
+
+    it('reads own array elements and ignores Array.prototype methods', () => {
+      const entities = { user: { tags: ['alpha', 'beta'] } };
+
+      expect(
+        evalCondition([['user', 'tags', 1], Comparator.EQ, 'beta'], entities)
+          .value,
+      ).toBe(true);
+
+      expect(
+        evalCondition([['user', 'tags', 'push'], Comparator.EXISTS], entities)
+          .value,
+      ).toBe(false);
+    });
+
+    it.each<{
+      label: string;
+      entities: Record<string, unknown>;
+      path: (string | number)[];
+    }>([
+      {
+        label: 'string property',
+        entities: { user: 'alice' },
+        path: ['user', 'id'],
+      },
+      { label: 'string index', entities: { user: 'alice' }, path: ['user', 0] },
+      {
+        label: 'string length',
+        entities: { user: 'alice' },
+        path: ['user', 'length'],
+      },
+      {
+        label: 'number property',
+        entities: { user: 42 },
+        path: ['user', 'id'],
+      },
+      {
+        label: 'boolean property',
+        entities: { user: true },
+        path: ['user', 'id'],
+      },
+    ])('treats traversal through primitive ($label) as missing without throwing', ({
+      entities,
+      path,
+    }) => {
+      expect(evalCondition([path, Comparator.EXISTS], entities)).toEqual({
+        value: false,
+        variantId: null,
+        reason: ResolutionReason.FALLTHROUGH,
+        outcomeType: OutcomeType.VALUE,
+      });
     });
   });
 
