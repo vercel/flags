@@ -1,5 +1,32 @@
 # @vercel/flags
 
+## 5.0.0-standard.11
+
+### Minor Changes
+
+- [#795](https://github.com/vercel/flags/pull/795) [`0c728a4`](https://github.com/vercel/flags/commit/0c728a42a83f4721b46a07eb5307d43836a9e69d) Thanks [@dferber90](https://github.com/dferber90)! - TypeScript 7.1 can now check imports from `.flags` files without generated `.flags.d.ts` files.
+  
+  To enable the mapper, add `contentMappers` at the top level of `tsconfig.json`, outside `compilerOptions`:
+  
+  ```json
+  {
+    "contentMappers": [{ "package": "flags", "extensions": [".flags"] }]
+  }
+  ```
+  
+  Run `tsc --noEmit --runExternalCode`. Add `--runExternalCode` to the `tsc` commands you use locally and in CI. This option lets TypeScript run the mapper.
+  
+  The framework plugins still generate declarations by default. If your editor and all build checks support the mapper, keep the runtime plugin and disable declaration generation:
+  
+  - Next.js: `withFlags(config, { declarations: false })`
+  - SvelteKit: `flags({ declarations: false })`
+  
+  Then delete the generated `.flags.d.ts` files and remove any separate `flags typegen` step.
+
+### Patch Changes
+
+- [#793](https://github.com/vercel/flags/pull/793) [`3cfffd4`](https://github.com/vercel/flags/commit/3cfffd41a6c1937032310cbd01d5af6eb9362b00) Thanks [@dferber90](https://github.com/dferber90)! - Share provider calls between concurrent flags and resolvers that call `evaluateProvider()`. Resolvers can still skip the provider or transform its result.
+
 ## 5.0.0-standard.10
 
 ### Patch Changes
