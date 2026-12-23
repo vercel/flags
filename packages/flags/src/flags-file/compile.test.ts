@@ -113,6 +113,36 @@ flag limit {
 `;
 
 describe('compileFlagsFile', () => {
+  it('selects outputs without changing source resolution or diagnostics', () => {
+    const projectDir = project({
+      'flags/sources/shop.ts': SHOP_SOURCE,
+      'src/flags/sources/plain.ts': PLAIN_SOURCE,
+    });
+    const options = {
+      projectDir,
+      fileName: join(projectDir, 'app/shop.flags'),
+    };
+    const { code, declaration, ...metadata } = compileFlagsFile(SHOP_FLAGS, {
+      ...options,
+      emit: ['code', 'declarations'],
+    });
+    expect(
+      compileFlagsFile(SHOP_FLAGS, { ...options, emit: ['code'] }),
+    ).toStrictEqual({ ...metadata, code });
+    expect(
+      compileFlagsFile(SHOP_FLAGS, { ...options, emit: ['declarations'] }),
+    ).toStrictEqual({ ...metadata, declaration });
+    expect(
+      compileFlagsFile(SHOP_FLAGS, { ...options, emit: [] }),
+    ).toStrictEqual(metadata);
+    expect(() =>
+      compileFlagsFile('source missing\nflag sale {}', {
+        ...options,
+        emit: [],
+      }),
+    ).toThrow(FlagsFileError);
+  });
+
   it('compiles a flags file into a module with the source modules', () => {
     const dir = project({
       'flags/sources/shop.ts': SHOP_SOURCE,
@@ -121,6 +151,7 @@ describe('compileFlagsFile', () => {
     });
 
     const result = compileFlagsFile(SHOP_FLAGS, {
+      emit: ['code', 'declarations'],
       fileName: join(dir, 'app/shop.flags'),
       projectDir: dir,
     });
@@ -181,6 +212,7 @@ export type LimitValue = Json;
     });
 
     const result = compileFlagsFile(SHOP_FLAGS, {
+      emit: ['code', 'declarations'],
       fileName: join(dir, 'app/shop.flags'),
       projectDir: dir,
       target: 'browser',
@@ -218,6 +250,7 @@ export const limit = /* @__PURE__ */ stub("limit");
     const dir = project({ 'flags/sources/shop.ts': SHOP_SOURCE });
 
     const { code } = compileFlagsFile(text, {
+      emit: ['code'],
       fileName: join(dir, 'shop.flags'),
       projectDir: dir,
       target: 'browser',
@@ -235,6 +268,7 @@ export const limit = /* @__PURE__ */ stub("limit");
     const dir = project({ 'flags/sources/shop.ts': SHOP_SOURCE });
 
     const { code } = compileFlagsFile(text, {
+      emit: ['code'],
       fileName: join(dir, 'shop.flags'),
       projectDir: dir,
       format: 'commonjs',
@@ -282,6 +316,7 @@ export async function page(): Promise<boolean[]> {
     const fileName = join(dir, 'names.flags');
 
     const { code, declaration } = compileFlagsFile(text, {
+      emit: ['code', 'declarations'],
       fileName,
       projectDir: dir,
     });
@@ -299,6 +334,7 @@ export const FlagOfSource = __flag({ key: "FlagOfSource", source: _source_0, typ
 
     // The CommonJS module runs, and each flag gets its options
     const commonJs = compileFlagsFile(text, {
+      emit: ['code', 'declarations'],
       fileName,
       projectDir: dir,
       format: 'commonjs',
@@ -370,6 +406,7 @@ export const wrong: FlagValue<typeof phase> = 'gamma';
     const fileName = join(dir, 'app.flags');
 
     const { code, declaration } = compileFlagsFile(text, {
+      emit: ['code', 'declarations'],
       fileName,
       projectDir: dir,
     });
@@ -442,6 +479,7 @@ export const wrong: FlagValue<typeof flatRateCdnTier> = 'premium';
     const fileName = join(dir, 'app.flags');
 
     const { code, declaration } = compileFlagsFile(text, {
+      emit: ['code', 'declarations'],
       fileName,
       projectDir: dir,
     });
@@ -536,6 +574,7 @@ export const wrongValue = new TypedInMemoryProvider<typeof codeFlags>({
     });
     const fileName = join(dir, 'code.flags');
     const { declaration } = compileFlagsFile(text, {
+      emit: ['declarations'],
       fileName,
       projectDir: dir,
     });
@@ -576,6 +615,7 @@ export const provider = new TypedInMemoryProvider<typeof maybeFlags>({
     });
     const fileName = join(dir, 'maybe.flags');
     const { declaration } = compileFlagsFile(text, {
+      emit: ['declarations'],
       fileName,
       projectDir: dir,
     });
@@ -619,6 +659,7 @@ any(heroText);
     });
     const fileName = join(dir, 'app.flags');
     const { declaration } = compileFlagsFile(text, {
+      emit: ['declarations'],
       fileName,
       projectDir: dir,
     });
@@ -631,6 +672,7 @@ any(heroText);
 
     expect(() =>
       compileFlagsFile('source shop\n\nflag a\n', {
+        emit: ['code', 'declarations'],
         fileName: join(dir, 'shop.flags'),
         projectDir: dir,
       }),
@@ -648,6 +690,7 @@ any(heroText);
     let error: unknown;
     try {
       compileFlagsFile(text, {
+        emit: ['code', 'declarations'],
         fileName: join(dir, 'shop.flags'),
         projectDir: dir,
       });
@@ -669,7 +712,11 @@ any(heroText);
     const dir = project({ 'flags/sources/shop.ts': PLAIN_SOURCE });
     const result = compileFlagsFile(
       'source shop\nflag a {\n  type: "string"\n  options: ["x"]\n  defaultValue: "y"\n}\n',
-      { fileName: join(dir, 'shop.flags'), projectDir: dir },
+      {
+        emit: ['code', 'declarations'],
+        fileName: join(dir, 'shop.flags'),
+        projectDir: dir,
+      },
     );
     expect(result.warnings).toMatchObject([
       { message: '"defaultValue" is not one of the options of "a".' },
@@ -740,11 +787,13 @@ describe('the path of a flags file in the generated code', () => {
     const fileName = join(dir, `evil${payload}dir`, `a${payload}.flags`);
 
     const { code, declaration } = compileFlagsFile('source shop\n\nflag a\n', {
+      emit: ['code', 'declarations'],
       fileName,
       projectDir: dir,
     });
 
     const { code: commonJs } = compileFlagsFile('source shop\n\nflag a\n', {
+      emit: ['code'],
       fileName,
       projectDir: dir,
       format: 'commonjs',
@@ -775,6 +824,7 @@ describe('the path of a flags file in the generated code', () => {
     mkdirSync(directory, { recursive: true });
     const fileName = join(directory, 'app.flags');
     const { code } = compileFlagsFile('source plain\n\nflag a\n', {
+      emit: ['code'],
       fileName,
       projectDir: dir,
     });
@@ -810,6 +860,7 @@ describe('the compiled module', () => {
     );
     const fileName = join(dir, 'shop.flags');
     const { code } = compileFlagsFile(SHOP_FLAGS, {
+      emit: ['code'],
       fileName,
       projectDir: dir,
     });
@@ -871,6 +922,7 @@ export async function page() {
     });
     const fileName = join(dir, 'app/shop.flags');
     const { declaration } = compileFlagsFile(SHOP_FLAGS, {
+      emit: ['declarations'],
       fileName,
       projectDir: dir,
     });
@@ -952,7 +1004,11 @@ context team
 flag a { defaultValue: false }
 flag b { context: "user", defaultValue: false }
 flag c { context: null, defaultValue: false }`,
-    { projectDir, fileName: join(projectDir, 'test.flags') },
+    {
+      emit: ['code', 'declarations'],
+      projectDir,
+      fileName: join(projectDir, 'test.flags'),
+    },
   );
   expect(result.code).toContain('getEvaluationContext: undefined');
   expect(result.declaration).toContain('contexts/team');
@@ -964,7 +1020,11 @@ it('passes exposure options and origin through to the runtime', () => {
   const result = compileFlagsFile(
     `source shop
 flag banner {providerOptions: {experimental_exposureLogging:false},origin:"https://example.com"}`,
-    { projectDir, fileName: join(projectDir, 'test.flags') },
+    {
+      emit: ['code', 'declarations'],
+      projectDir,
+      fileName: join(projectDir, 'test.flags'),
+    },
   );
   expect(result.code).toContain('experimental_exposureLogging');
   expect(result.code).toContain('https://example.com');
@@ -979,6 +1039,7 @@ it('runs a local resolver with the selected context', async () => {
 flag banner {resolver:"banner", key:"banner-key"}
 flag other {resolver:"banner"}`,
     {
+      emit: ['code'],
       projectDir,
       fileName: join(projectDir, 'test.flags'),
       format: 'commonjs',
@@ -1020,6 +1081,7 @@ it('reads provider details on demand and returns the public value', async () => 
 flag banner {key:"banner-key", resolver:"banner"}
 flag skip {resolver:"banner"}`,
     {
+      emit: ['code'],
       projectDir,
       fileName: join(projectDir, 'test.flags'),
       format: 'commonjs',
@@ -1086,7 +1148,11 @@ it('exports public value types and avoids collisions with flag names', () => {
 flag layout { type: "string", options: ["a", "b"], defaultValue: "a", additionalOptions: false }
 flag LayoutValue
 flag enabled`,
-    { projectDir, fileName: join(projectDir, 'shop.flags') },
+    {
+      emit: ['code', 'declarations'],
+      projectDir,
+      fileName: join(projectDir, 'shop.flags'),
+    },
   );
   expect(declaration).toContain('export type _LayoutValue = "a" | "b";');
   expect(declaration).toContain('export type EnabledValue = boolean;');
@@ -1104,6 +1170,7 @@ context team
 flag named
 flag cleared {context:null}`,
     {
+      emit: ['code'],
       projectDir,
       fileName: join(projectDir, 'test.flags'),
       format: 'commonjs',
@@ -1148,7 +1215,7 @@ it('uses CommonJS defaults for source, context and resolver namespaces', async (
     `flag named {source:"shop",context:"team"}
 flag cleared {source:"shop",context:null}
 flag local {resolver:"local"}`,
-    { projectDir, fileName: join(projectDir, 'test.flags') },
+    { emit: ['code'], projectDir, fileName: join(projectDir, 'test.flags') },
   );
   const file = join(projectDir, 'test.mjs');
   writeFileSync(

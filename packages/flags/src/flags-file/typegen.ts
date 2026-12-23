@@ -82,7 +82,11 @@ export function generateFlagsFileTypes(options: TypegenOptions): TypegenResult {
     }
     let declaration: string;
     try {
-      ({ declaration } = compileFlagsFile(text, { fileName, projectDir }));
+      ({ declaration } = compileFlagsFile(text, {
+        fileName,
+        projectDir,
+        emit: ['declarations'],
+      }));
     } catch (error) {
       if (error instanceof FlagsFileError) {
         errors.push(error);
@@ -248,7 +252,11 @@ export function resolveFlagsFileTypeConflicts(options: {
     }
     let declaration: string;
     try {
-      ({ declaration } = compileFlagsFile(text, { fileName, projectDir }));
+      ({ declaration } = compileFlagsFile(text, {
+        fileName,
+        projectDir,
+        emit: ['declarations'],
+      }));
     } catch (error) {
       if (error instanceof FlagsFileError) {
         blocked.push({ file: id, reason: error.message });

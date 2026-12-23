@@ -24,6 +24,7 @@ function handle(method, params) {
     case 'transform': {
       try {
         const { declaration: text } = compileFlagsFile(content, {
+          emit: ['declarations'],
           fileName,
           explicitTypeExtensions: true,
           projectDir: projects.get(projectHandle),

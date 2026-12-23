@@ -45,6 +45,7 @@ export default function flagsFileLoader(
     }
   }
   const result = compileFlagsFile(source, {
+    emit: declarations ? ['code', 'declarations'] : ['code'],
     fileName: this.resourcePath,
     projectDir,
     target,
@@ -57,7 +58,7 @@ export default function flagsFileLoader(
       new Error(formatDiagnostic(this.resourcePath, source, warning)),
     );
   }
-  if (declarations) {
+  if (result.declaration !== undefined) {
     writeFlagsFileDeclaration(this.resourcePath, result.declaration);
   }
   return result.code;

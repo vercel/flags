@@ -20,6 +20,7 @@ export function compileForNode(
 ): string {
   const text = readFileSync(fileName, 'utf8');
   const result = compileFlagsFile(text, {
+    emit: ['code', 'declarations'],
     fileName,
     projectDir: findProjectDirectory(fileName),
     format,

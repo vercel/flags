@@ -204,6 +204,7 @@ export function flags({
       // In the browser, each flag is a stub with its data, without the
       // sources and the SDK
       const result = compileFlagsFile(code, {
+        emit: declarations ? ['code', 'declarations'] : ['code'],
         fileName,
         projectDir: root,
         target: options?.ssr ? 'server' : 'browser',
@@ -214,7 +215,7 @@ export function flags({
       for (const warning of result.warnings) {
         this.warn(formatDiagnostic(relative(root, fileName), code, warning));
       }
-      if (declarations) {
+      if (result.declaration !== undefined) {
         writeFlagsFileDeclaration(fileName, result.declaration);
       }
       return { code: result.code, map: null };

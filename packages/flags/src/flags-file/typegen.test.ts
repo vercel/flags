@@ -47,6 +47,7 @@ const SOURCE =
 function declarationOf(dir: string, id: string): string {
   const fileName = join(dir, id);
   return compileFlagsFile(readFileSync(fileName, 'utf8'), {
+    emit: ['declarations'],
     fileName,
     projectDir: dir,
   }).declaration;
