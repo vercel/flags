@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { IncomingHttpHeaders } from 'node:http';
 import { RequestCookies } from '@edge-runtime/cookies';
+import { ensureAdapterInitialized } from '../lib/ensure-adapter-initialized';
 import { logEvaluation, setEvaluationError } from '../lib/logging';
 import { internalReportValue, reportValue } from '../lib/report-value';
 import { setSpanAttribute, setSpanError, trace } from '../lib/tracing';
@@ -40,27 +41,6 @@ const evaluationCache = new WeakMap<
   Headers | IncomingHttpHeaders,
   Map</* flagKey */ string, Map</* entitiesKey */ string, any>>
 >();
-
-const adapterInitializationCache = new WeakMap<object, Promise<void>>();
-
-async function ensureAdapterInitialized(
-  adapter: Pick<Adapter<unknown, unknown>, 'initialize'>,
-): Promise<void> {
-  if (!adapter.initialize) return;
-
-  let initialization = adapterInitializationCache.get(adapter);
-  if (!initialization) {
-    initialization = adapter.initialize();
-    adapterInitializationCache.set(adapter, initialization);
-  }
-
-  try {
-    await initialization;
-  } catch (error) {
-    adapterInitializationCache.delete(adapter);
-    throw error;
-  }
-}
 
 function getCachedValuePromise(
   /**
