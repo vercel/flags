@@ -14,7 +14,11 @@ import {
 
 interface LoaderContext {
   readonly resourcePath: string;
-  getOptions(): { projectDir: string; target?: 'server' | 'browser' };
+  getOptions(): {
+    projectDir: string;
+    declarations?: boolean;
+    target?: 'server' | 'browser';
+  };
   addDependency(file: string): void;
   addContextDependency?(directory: string): void;
   emitWarning?(warning: Error): void;
@@ -27,7 +31,11 @@ export default function flagsFileLoader(
   this: LoaderContext,
   source: string,
 ): string {
-  const { projectDir, target = 'server' } = this.getOptions();
+  const {
+    projectDir,
+    declarations = true,
+    target = 'server',
+  } = this.getOptions();
   // A new or removed source module changes the module. The directories
   // are small, so a watch of them is cheap.
   for (const directory of SOURCE_DIRECTORIES) {
@@ -49,6 +57,8 @@ export default function flagsFileLoader(
       new Error(formatDiagnostic(this.resourcePath, source, warning)),
     );
   }
-  writeFlagsFileDeclaration(this.resourcePath, result.declaration);
+  if (declarations) {
+    writeFlagsFileDeclaration(this.resourcePath, result.declaration);
+  }
   return result.code;
 }

@@ -682,3 +682,25 @@ export default defineConfig({
 The plugin looks for sources, contexts and resolvers under the Vite project root. Set Vite's `root` to the application directory if you run tests from a monorepo root.
 
 Vite server transforms support flag evaluation. Browser transforms expose only the flag key. Evaluate flags on the server and pass the values to the client.
+
+### Use the TypeScript 7.1 content mapper
+
+For projects that run their own type check, add this top-level entry to
+`tsconfig.json`:
+
+```json
+{
+  "contentMappers": [{ "package": "flags", "extensions": [".flags"] }]
+}
+```
+
+Run `tsc --noEmit --runExternalCode`. The mapper reads unsaved file content
+from TypeScript and resolves sources relative to the config directory.
+Set `"options": { "dir": "../app" }` on the entry to change that directory.
+
+Only disable declaration generation if all your type checkers support
+content mappers and allow external code. This includes framework build checks
+and your editor. Use `withFlags(config, { declarations: false })` in Next.js
+or `flags({ declarations: false })` in SvelteKit. Remove old generated
+`.flags.d.ts` files and omit the separate `flags typegen` step.
+The mapper supplies types only. Keep the runtime plugin.

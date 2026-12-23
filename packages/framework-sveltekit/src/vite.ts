@@ -146,7 +146,11 @@ function importForServer(
  * export default defineConfig({ plugins: [sveltekit(), flags()] });
  * ```
  */
-export function flags(): Plugin {
+export function flags({
+  declarations = true,
+}: {
+  declarations?: boolean;
+} = {}): Plugin {
   let root = process.cwd();
   let isBuild = false;
   // The emitted chunk of each flags module, by its id
@@ -210,7 +214,9 @@ export function flags(): Plugin {
       for (const warning of result.warnings) {
         this.warn(formatDiagnostic(relative(root, fileName), code, warning));
       }
-      writeFlagsFileDeclaration(fileName, result.declaration);
+      if (declarations) {
+        writeFlagsFileDeclaration(fileName, result.declaration);
+      }
       return { code: result.code, map: null };
     },
     buildStart() {
@@ -230,7 +236,9 @@ export function flags(): Plugin {
         throw error;
       }
       // The declaration files of the flags files, e.g. for svelte-check
-      const errors = writeFlagsFilesDeclarations(root, modules);
+      const errors = declarations
+        ? writeFlagsFilesDeclarations(root, modules)
+        : [];
       if (errors.length > 0) {
         this.error(errors.map((error) => error.message).join('\n\n'));
       }
@@ -272,25 +280,27 @@ export function flags(): Plugin {
         // The flags modules: one scan, then only the files which the watcher
         // of Vite reports. It does not watch node_modules.
         let index: FlagsModulesIndex | undefined;
-        // The types of the flags files, when the server starts and after
-        // each change of a flags file
-        for (const error of writeFlagsFilesDeclarations(
-          root,
-          findFlagsModulesOrNone(root),
-        )) {
-          console.error(error.message);
-        }
-        server.watcher?.on('add', (path: string) => {
-          updateDeclaration(root, path);
-        });
-        server.watcher?.on('change', (path: string) => {
-          updateDeclaration(root, path);
-        });
-        server.watcher?.on('unlink', (path: string) => {
-          if (path.endsWith('.flags')) {
-            removeFlagsFileDeclaration(path);
+        if (declarations) {
+          // The types of the flags files, when the server starts and after
+          // each change of a flags file
+          for (const error of writeFlagsFilesDeclarations(
+            root,
+            findFlagsModulesOrNone(root),
+          )) {
+            console.error(error.message);
           }
-        });
+          server.watcher?.on('add', (path: string) => {
+            updateDeclaration(root, path);
+          });
+          server.watcher?.on('change', (path: string) => {
+            updateDeclaration(root, path);
+          });
+          server.watcher?.on('unlink', (path: string) => {
+            if (path.endsWith('.flags')) {
+              removeFlagsFileDeclaration(path);
+            }
+          });
+        }
         // The virtual module with the list must load again when it changes
         const invalidateModules = () => {
           const graph =
