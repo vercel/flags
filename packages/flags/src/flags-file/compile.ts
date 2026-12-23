@@ -68,7 +68,10 @@ export function isGeneratedDeclaration(text: string): boolean {
   );
 }
 
-export interface CompileFlagsFileOptions {
+type Emit = readonly ('code' | 'declarations')[];
+export interface CompileFlagsFileOptions<T extends Emit = Emit> {
+  /** Use an empty array to validate only. */
+  readonly emit: T;
   /**
    * The path of the flags file, e.g. `/app/shop.flags`. The imports of the
    * module are relative to it.
@@ -79,6 +82,8 @@ export interface CompileFlagsFileOptions {
    * `src/flags/sources`.
    */
   readonly projectDir: string;
+  /** Keep the exact source extension in type-only imports for NodeNext ESM. */
+  readonly explicitTypeExtensions?: boolean;
   /**
    * The format of the module: an ES module (the default), or CommonJS,
    * e.g. for `require()` in Node.js.
@@ -502,15 +507,40 @@ function commonJsModule(
   ].join('\n');
 }
 
+type SelectiveResult = Omit<CompiledFlagsFile, 'code' | 'declaration'> & {
+  code?: string;
+  declaration?: string;
+};
+
 /**
  * Compiles a flags file into a module and its declaration file. Throws a
  * `FlagsFileError` with each error of the file, also for a source without
- * a source module.
+ * a source module. Pass emit: [] to validate only.
  */
 export function compileFlagsFile(
   text: string,
+  options: CompileFlagsFileOptions<
+    readonly ['code', 'declarations'] | readonly ['declarations', 'code']
+  >,
+): CompiledFlagsFile;
+export function compileFlagsFile(
+  text: string,
+  options: CompileFlagsFileOptions<
+    readonly ['code'] | readonly ['code', 'declarations']
+  >,
+): SelectiveResult & { code: string };
+export function compileFlagsFile(
+  text: string,
+  options: CompileFlagsFileOptions<readonly ['declarations']>,
+): SelectiveResult & { declaration: string };
+export function compileFlagsFile(
+  text: string,
   options: CompileFlagsFileOptions,
-): CompiledFlagsFile {
+): SelectiveResult;
+export function compileFlagsFile(
+  text: string,
+  options: CompileFlagsFileOptions,
+): SelectiveResult {
   const { fileName, projectDir } = options;
   const document = parseFlagsFile(text);
   const diagnostics = [...document.diagnostics];
@@ -585,73 +615,82 @@ export function compileFlagsFile(
   }
 
   const imports = [...sources.values()];
-  const bindings: Bindings = { flag: freeName('flag', taken), sources };
-  const flagOfSource = freeName('FlagOfSource', taken);
-  // The types of values which the declaration file imports, e.g. `Json`
-  const typeBindings = new Map<string, string>();
-  for (const flag of document.flags) {
-    if (flag.additionalOptions === false) {
-      continue;
-    }
-    const valueType = VALUE_TYPES[flag.type];
-    if ('import' in valueType && !typeBindings.has(valueType.import)) {
-      typeBindings.set(valueType.import, freeName(valueType.import, taken));
-    }
-  }
-  const valueTypeOf = (type: FlagType): string => {
-    const valueType = VALUE_TYPES[type];
-    if ('keyword' in valueType) {
-      return valueType.keyword;
-    }
-    return typeBindings.get(valueType.import) as string;
-  };
-  const typeSpecifiers = [
-    importSpecifier('FlagOfSource', flagOfSource),
-    ...[...typeBindings].map(([name, binding]) =>
-      importSpecifier(name, binding),
-    ),
-  ];
-  let code: string;
-  if (options.target === 'browser') {
-    code = browserModule(document.flags, freeName('stub', taken));
-  } else if (options.format === 'commonjs') {
-    code = commonJsModule(name, fileName, document.flags, bindings);
-  } else {
-    code = esModule(name, fileName, document.flags, bindings);
-  }
-
-  const declaration = [
-    `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,
-    `import type { ${typeSpecifiers.join(', ')} } from 'flags';`,
-    ...imports.map(
-      ({ file, binding }) =>
-        `import type * as ${binding} from ${JSON.stringify(typeImportPath(fileName, file))};`,
-    ),
-    '',
-    ...document.flags.map((flag) => {
-      const binding = sources.get(
-        flag.context ? `context:${flag.context}` : flag.source,
-      )?.binding as string;
-      const valueType = declaredValueType(flag, valueTypeOf);
-      return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<${!binding || flag.context === null ? '{}' : `typeof ${binding}`}, ${valueType}, ${JSON.stringify(flag.key)}>;`;
-    }),
-    '',
-    ...document.flags.map((flag) => {
-      const name = freeName(
-        `${flag.name.charAt(0).toUpperCase()}${flag.name.slice(1)}Value`,
-        taken,
-      );
-      return `export type ${name} = ${declaredValueType(flag, valueTypeOf)};`;
-    }),
-    '',
-  ].join('\n');
-
-  return {
-    code,
-    declaration,
+  const result: SelectiveResult = {
     sources: imports.map(({ file }) => file),
     warnings: diagnostics.filter(({ severity }) => severity === 'warning'),
   };
+
+  if (options.emit.includes('code')) {
+    const bindings: Bindings = { flag: freeName('flag', taken), sources };
+    let code: string;
+    if (options.target === 'browser') {
+      code = browserModule(document.flags, freeName('stub', taken));
+    } else if (options.format === 'commonjs') {
+      code = commonJsModule(name, fileName, document.flags, bindings);
+    } else {
+      code = esModule(name, fileName, document.flags, bindings);
+    }
+
+    result.code = code;
+  }
+  if (options.emit.includes('declarations')) {
+    const flagOfSource = freeName('FlagOfSource', taken);
+    // The types of values which the declaration file imports, e.g. `Json`
+    const typeBindings = new Map<string, string>();
+    for (const flag of document.flags) {
+      if (flag.additionalOptions === false) {
+        continue;
+      }
+      const valueType = VALUE_TYPES[flag.type];
+      if ('import' in valueType && !typeBindings.has(valueType.import)) {
+        typeBindings.set(valueType.import, freeName(valueType.import, taken));
+      }
+    }
+    const valueTypeOf = (type: FlagType): string => {
+      const valueType = VALUE_TYPES[type];
+      if ('keyword' in valueType) {
+        return valueType.keyword;
+      }
+      return typeBindings.get(valueType.import) as string;
+    };
+    const typeSpecifiers = [
+      importSpecifier('FlagOfSource', flagOfSource),
+      ...[...typeBindings].map(([name, binding]) =>
+        importSpecifier(name, binding),
+      ),
+    ];
+    const typePath = options.explicitTypeExtensions
+      ? importPath
+      : typeImportPath;
+    const declaration = [
+      `${DECLARATION_HEADER} from ${commentText(name)}. Do not edit. Run "${TYPEGEN_COMMAND}" after a change.`,
+      `import type { ${typeSpecifiers.join(', ')} } from 'flags';`,
+      ...imports.map(
+        ({ file, binding }) =>
+          `import type * as ${binding} from ${JSON.stringify(typePath(fileName, file))};`,
+      ),
+      '',
+      ...document.flags.map((flag) => {
+        const binding = sources.get(
+          flag.context ? `context:${flag.context}` : flag.source,
+        )?.binding as string;
+        const valueType = declaredValueType(flag, valueTypeOf);
+        return `${jsDocOf(flag)}export declare const ${flag.name}: ${flagOfSource}<${!binding || flag.context === null ? '{}' : `typeof ${binding}`}, ${valueType}, ${JSON.stringify(flag.key)}>;`;
+      }),
+      '',
+      ...document.flags.map((flag) => {
+        const name = freeName(
+          `${flag.name.charAt(0).toUpperCase()}${flag.name.slice(1)}Value`,
+          taken,
+        );
+        return `export type ${name} = ${declaredValueType(flag, valueTypeOf)};`;
+      }),
+      '',
+    ].join('\n');
+
+    result.declaration = declaration;
+  }
+  return result;
 }
 
 /**
@@ -736,7 +775,11 @@ export function writeFlagsFilesDeclarations(
       continue;
     }
     try {
-      const { declaration } = compileFlagsFile(text, { fileName, projectDir });
+      const { declaration } = compileFlagsFile(text, {
+        fileName,
+        projectDir,
+        emit: ['declarations'],
+      });
       writeFlagsFileDeclaration(fileName, declaration);
     } catch (error) {
       if (error instanceof FlagsFileError) {

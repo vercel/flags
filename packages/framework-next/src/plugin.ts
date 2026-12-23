@@ -37,6 +37,8 @@ const FLAGS_FILE_LOADER = '@flags-sdk/next/flags-file-loader';
 const modulesModule = /[\\/]dist[\\/]modules\.c?js$/;
 
 export interface FlagsPluginOptions {
+  /** Set to false when TypeScript uses the flags content mapper. */
+  declarations?: boolean;
   /**
    * The directory of the application, where the plugin looks for flags
    * modules (`*.flags.ts`, `*.flags.js`, …). The default is the current
@@ -113,7 +115,12 @@ const watches = new Map<string, () => void>();
  * fails `next build`. In `next dev`, it is logged, and the loader shows it
  * as the error of the manifest route.
  */
-function prepareModules(phase: string, dir: string, file: string): void {
+function prepareModules(
+  phase: string,
+  dir: string,
+  file: string,
+  declarations: boolean,
+): void {
   if (phase !== PHASE_DEVELOPMENT_SERVER && phase !== PHASE_PRODUCTION_BUILD) {
     return;
   }
@@ -126,7 +133,9 @@ function prepareModules(phase: string, dir: string, file: string): void {
   }
   // The declaration files of the flags files, so that the type check of
   // next build and the editor find the types before a loader runs
-  const errors = writeFlagsFilesDeclarations(dir, index.modules());
+  const errors = declarations
+    ? writeFlagsFilesDeclarations(dir, index.modules())
+    : [];
   if (phase === PHASE_PRODUCTION_BUILD && errors.length > 0) {
     throw new Error(errors.map((error) => error.message).join('\n\n'));
   }
@@ -139,6 +148,9 @@ function prepareModules(phase: string, dir: string, file: string): void {
       console.error(describeConflicts(conflicts));
     }
     writeModulesFile(file, modules, conflicts);
+    if (!declarations) {
+      return;
+    }
     // A new flags file gets its types, and a removed one loses them
     const added = modules.filter((id) => !previous.has(id));
     for (const error of writeFlagsFilesDeclarations(dir, added)) {
@@ -241,6 +253,7 @@ function turbopackRules(
   existing: TurbopackRules | undefined,
   projectDir: string,
   modulesFile: string,
+  declarations: boolean,
 ): TurbopackRules {
   const rules: TurbopackRules = { ...existing };
   // The flags files compile into JavaScript modules. In the browser, each
@@ -253,7 +266,11 @@ function turbopackRules(
       loaders: [
         {
           loader: FLAGS_FILE_LOADER,
-          options: { projectDir, target: 'browser' },
+          options: {
+            projectDir,
+            ...(!declarations && { declarations }),
+            target: 'browser',
+          },
         },
       ],
       as: '*.js',
@@ -263,7 +280,11 @@ function turbopackRules(
       loaders: [
         {
           loader: FLAGS_FILE_LOADER,
-          options: { projectDir, target: 'server' },
+          options: {
+            projectDir,
+            ...(!declarations && { declarations }),
+            target: 'server',
+          },
         },
       ],
       as: '*.js',
@@ -289,6 +310,7 @@ function addFlags<T extends object>(
   input: T,
   dir: string,
   modulesFile: string,
+  declarations: boolean,
 ): T {
   // Typed loosely, so that a `next` version other than ours does not clash
   const config: NextConfig = input;
@@ -312,7 +334,12 @@ function addFlags<T extends object>(
         // modules of the application
         'flags/modules': MODULES,
       },
-      rules: turbopackRules(config.turbopack?.rules, dir, modulesFile),
+      rules: turbopackRules(
+        config.turbopack?.rules,
+        dir,
+        modulesFile,
+        declarations,
+      ),
     },
     // Next.js calls it only for a build with webpack
     webpack() {
@@ -366,7 +393,7 @@ export function withFlags<T extends object>(
         : config;
     // The project of Next.js: Next.js loads the configuration there
     const modulesFile = modulesFileOf(process.cwd());
-    prepareModules(phase, dir, modulesFile);
-    return addFlags(resolved, dir, modulesFile);
+    prepareModules(phase, dir, modulesFile, options.declarations ?? true);
+    return addFlags(resolved, dir, modulesFile, options.declarations ?? true);
   };
 }

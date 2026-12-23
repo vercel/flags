@@ -8,6 +8,7 @@ function process(
   { config }: { config: { rootDir: string } },
 ): { code: string } {
   const { code } = compileFlagsFile(source, {
+    emit: ['code'],
     fileName,
     projectDir: config.rootDir,
     format: 'commonjs',

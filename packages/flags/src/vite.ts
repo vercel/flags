@@ -16,6 +16,7 @@ export function flags() {
       }
       return {
         code: compileFlagsFile(code, {
+          emit: ['code'],
           fileName,
           projectDir,
           target: options?.ssr ? 'server' : 'browser',

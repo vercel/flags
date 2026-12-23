@@ -88,10 +88,19 @@
       ]
     }
   },
+  "typescript": {
+    "contentMapper": {
+      "exec": [
+        "node",
+        "content-mapper.mjs"
+      ]
+    }
+  },
   "bin": {
     "flags": "./dist/cli.js"
   },
   "files": [
+    "content-mapper.mjs",
     "dist",
     "CHANGELOG.md"
   ],
