@@ -56,6 +56,13 @@ Do not treat a response header as proof of the host's cache order.
 In local Next.js 16.4.6 tests a plain static rewrite advertised shared caching.
 The explicit header changed the public response without removing the static
 files. [Vercel documents middleware before cache lookup](https://vercel.com/docs/routing-middleware).
+
+The same distinction applies to ISR. In the [filtered quickstart](../docs/nextjs.md#limit-build-work)
+on Next.js 16.4.6 with `next start`, only the US page existed at build time.
+Requests to `/pricing` with `x-market` set to US, DE, DE, US returned
+`x-nextjs-cache` values of `HIT`, `MISS`, `HIT`, `HIT` respectively. Each
+response had the correct price and `Cache-Control: private, no-store`.
+
 Live CDN behavior, including a warm cache across visitors, remains unverified.
 See [verification](verification.md). Keep access checks for protected data and
 server actions independent of this public routing mechanism.

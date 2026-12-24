@@ -106,8 +106,10 @@ rejects direct requests to coded paths before your callback runs.
 
 ## Limit build work
 
-Use a filter to prerender a subset of valid pages. For the single-group
-[quickstart](../README.md), this generates only the US price at build time:
+Use Incremental Static Regeneration (ISR) to keep build times short when
+some variants get little traffic. Keep both markets in `options`. In the
+[quickstart](../README.md), replace the page's `generateStaticParams` export
+with this filter:
 
 ```ts
 export const generateStaticParams = precomputed.pricing.staticParams({
@@ -115,9 +117,22 @@ export const generateStaticParams = precomputed.pricing.staticParams({
 });
 ```
 
-A filter does not prohibit other values at request time. Use it where Next.js
-can generate the remaining variants on demand. Use [constraints](constraints.md)
-for combinations that should never occur.
+Next.js builds only the US page. The first request with `x-market: DE`
+generates the German page. Later requests for Germany reuse the cached page
+until it expires or is invalidated. Proxy still selects the market on each
+request. Next.js caches the internal variant, not the shared `/pricing` URL.
+
+The filter controls **when** a valid page is generated. Use
+[constraints](constraints.md) for combinations that should never occur.
+
+Keep the default `dynamicParams = true` in the quickstart. Setting it to
+`false` returns 404 for omitted variants. To generate every variant on
+first use, [return an empty array from `generateStaticParams`](https://nextjs.org/docs/app/api-reference/functions/generate-static-params#all-paths-at-runtime).
+With [Cache Components](https://nextjs.org/docs/app/guides/incremental-static-regeneration-cache-components),
+`dynamicParams` is unavailable and `generateStaticParams` must return at
+least one parameter set.
+
+## Generate parent and child parameters together
 
 If a parent has no valid child, generating each group separately fails.
 Remove the generator from the shared layout. Export the root generator on

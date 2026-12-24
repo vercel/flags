@@ -10,9 +10,14 @@ switching prices in the browser.
 **The visitor's market depends on the request. The prices are already known.**
 Precompute separates those two parts:
 
-- **At build time**, Next.js renders a static page for each market.
+- **At build time**, Next.js creates a static page for each selected market.
 - **At request time**, Proxy selects the matching page. The URL stays
   `/pricing`, and the page itself never reads a request header.
+
+**Declare all options up front. Prerender only the ones you need.** For
+example, build the US page and let [Incremental Static Regeneration (ISR)](docs/nextjs.md#limit-build-work)
+generate the German page on its first request. Next.js caches that page
+for later requests.
 
 ## Features
 
