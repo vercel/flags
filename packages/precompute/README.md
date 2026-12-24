@@ -4,20 +4,20 @@
 
 **Dynamic at the speed of static.**
 
-Run A/B tests from your CDN and keep your pages static. With Precompute,
-you render once per variant and choose what to serve on each request.
-For a two-variant experiment, **two page renders can serve a million visits.**
+Run A/B tests from your CDN. **Next.js prerenders both versions at build
+time. Proxy decides which one to serve when a visitor arrives.**
 
-| Where you choose the variant | What happens on each visit |
-| --- | --- |
-| In the browser | The page stays static, but visitors wait for JavaScript to resolve the flag or see the default variant flash first. |
-| On the server (SSR) | The first HTML response contains the right variant, but you pay for a fresh render on every request. |
-| **In Proxy with Precompute** | Proxy resolves the flag before the cache lookup. The CDN serves the matching prerendered HTML. |
+You write one page and declare the possible flag values. Next.js uses
+static site generation (SSG) to produce separate HTML for each combination.
+Only the choice of which page to serve depends on the request.
 
-When Proxy makes the decision at the edge, a nearby CDN location can serve
-the cached page without a trip to your origin. The first paint shows the
-right variant. No waiting for the browser to load JavaScript and then fetch
-a flag. No layout shift from swapping variants.
+Proxy evaluates the flags and selects the matching page without changing
+the URL. When that decision happens at the edge, a nearby CDN location
+can serve the cached HTML without a trip to your origin.
+
+Visitors see the right variant on first paint. You avoid rendering the
+page on every request, and the browser never has to fetch a flag and
+swap the content after it loads.
 
 ## Features
 
