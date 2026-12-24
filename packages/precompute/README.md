@@ -1,3 +1,5 @@
+<img width="115" height="86" style="margin-bottom: -10px" alt="Toasty, the pixel-art toaster" src=".github/assets/logo.png" />
+
 # @flags-sdk/precompute
 
 **Render once per variant. Choose one for each request.**
