@@ -107,11 +107,11 @@ rejects direct requests to coded paths before your callback runs.
 ## Limit build work
 
 Use a filter to prerender a subset of valid pages. For the single-group
-[quickstart](../README.md), this generates only the monthly price at build time:
+[quickstart](../README.md), this generates only the US price at build time:
 
 ```ts
 export const generateStaticParams = precomputed.pricing.staticParams({
-  filter: ({ billing }) => billing === 'monthly',
+  filter: ({ market }) => market === 'US',
 });
 ```
 

@@ -2,6 +2,52 @@
 
 [Quickstart](../README.md) · [Nested pages](nextjs.md) · [Working definitions](../../../tests/next-16/variants.ts)
 
+## Offer a discount in one market
+
+Start with the [two currencies in the quickstart](../README.md). Suppose a
+boolean `discount` flag offers 20% off to some US visitors. In Germany it
+always returns `false`. The three possible prices are $100, $80 and €90.
+
+Keep the existing market resolver. Add the flag and tell the build which
+combination it can skip:
+
+```ts
+import { definePrecomputed, item } from '@flags-sdk/precompute';
+import { discount } from './shop.flags';
+
+export const precomputed = definePrecomputed(
+  {
+    pricing: {
+      market: item({
+        options: ['US', 'DE'],
+        resolve: ({ request }) =>
+          request.headers.get('x-market') === 'DE' ? 'DE' : 'US',
+      }),
+      discount,
+    },
+  },
+  {
+    constraints: [{ forbid: { pricing: { market: 'DE', discount: true } } }],
+  },
+);
+```
+
+In the page, read both values and render the matching price:
+
+```tsx
+const { market, discount } = precomputed.pricing.read(await params, notFound);
+if (market === 'DE') {
+  return <h1>€90 a month</h1>;
+}
+return <h1>{discount ? '$80 a month' : '$100 a month'}</h1>;
+```
+
+The flag must already use the same market decision. The rule saves one
+static page. It does not turn off the discount for German visitors.
+If the flag returns `true` for Germany, resolution fails.
+
+## Combine rules across nested pages
+
 A pricing page has a banner, a theme and two discounts. Each has two possible
 values. A build that treats them all as independent produces 16 pages.
 Three rules cut that to **8 pages**.

@@ -2,26 +2,31 @@
 
 **Render once per variant. Choose one for each request.**
 
-A million people can visit `/pricing`, but your page only shows two prices:
-**$12 a month** or **$120 a year**. Read the visitor's preference in the
-page and Next.js needs the request to render it. Read it in the browser
-and the visitor may see the wrong price first.
+Everyone visits `/pricing`. Customers in the US see **$100 a month**.
+Customers in Germany see **€90 a month**. You want the right currency in
+the first HTML response, without rendering the page for every visitor or
+switching prices in the browser.
 
-Precompute lets you keep the page static. **The build needs to know every
-possible price, but it doesn't need to know who will see each one.**
+**The visitor's market depends on the request. The prices are already known.**
+Precompute separates those two parts:
 
-- **At build time**, Next.js renders both versions from the options you declare.
-- **At request time**, Proxy reads the preference and selects the matching HTML.
-  The visitor sees the right price in the first response, at the same URL.
+- **At build time**, Next.js renders a static page for each market.
+- **At request time**, Proxy selects the matching page. The URL stays
+  `/pricing`, and the page itself never reads a request header.
 
-This works for preferences, experiments and [feature flags](docs/items.md)
-with a small set of public outcomes. You can change who sees a variant
-without rebuilding the page. No signing key is required.
+## Features
 
-## Quickstart: two prices, one route
+- **Zero secrets.** No signing keys or environment variables required for precompute.
+- **Static by default.** Resolve flags in Proxy and serve the matching prerendered page.
+- **Fewer permutations.** Declare constraints between values so Next.js skips impossible combinations.
+- **Bring your own Proxy.** Keep your existing `proxy.ts`. The build catches missing matchers.
+- **Beyond feature flags.** Precompute any request-dependent value with a finite set of options.
+- **Framework-independent.** A standalone core package, with Next.js as the first integration.
 
-Start with a Next.js 16 App Router project using Turbopack. This example uses
-a query parameter. You only need Precompute. No Flags SDK or provider is required.
+## Quickstart: two currencies, one static route
+
+Start with a Next.js 16 App Router project using Turbopack. You only need
+Precompute. No Flags SDK or provider is required.
 
 **Install the preview.** Download `precompute.tgz`
 from the [package preview](https://github.com/vercel/flags/pull/804#issuecomment-8031781850)
@@ -31,10 +36,11 @@ into your project root, then run:
 pnpm add ./precompute.tgz
 ```
 
-### 1. Declare the possible outcomes
+### 1. Define your markets
 
-`options` tells the build what to render. `resolve` runs only when a request
-arrives. You can switch between the two prices without a rebuild.
+List the markets in `options`. Proxy calls `resolve` when a request arrives.
+This demo reads an `x-market` header so you can test both markets locally.
+It defaults to the US price. In your app, use your existing market selection logic.
 
 ```ts
 // variants.ts
@@ -42,12 +48,10 @@ import { definePrecomputed, item } from '@flags-sdk/precompute';
 
 export const precomputed = definePrecomputed({
   pricing: {
-    billing: item({
-      options: ['monthly', 'yearly'],
+    market: item({
+      options: ['US', 'DE'],
       resolve: ({ request }) =>
-        new URL(request.url).searchParams.get('billing') === 'yearly'
-          ? 'yearly'
-          : 'monthly',
+        request.headers.get('x-market') === 'DE' ? 'DE' : 'US',
     }),
   },
 });
@@ -80,11 +84,12 @@ export const config = {
 export default withPrecomputed(precomputed);
 ```
 
-### 3. Render both prices
+### 3. Build one static page per market
 
 Create the page below, or move your existing `app/pricing/page.tsx` here.
-The folder `[=pricing]` selects the `pricing` group. The page reads its
-precomputed value from the route parameters.
+The folder `[=pricing]` selects the `pricing` group. Next.js calls
+`generateStaticParams` to get both variants. The page reads the market
+from the route parameters, so it can render before any visitor arrives.
 
 ```tsx
 // app/pricing/[=pricing]/page.tsx
@@ -94,8 +99,8 @@ import { precomputed } from '../../../variants';
 export const generateStaticParams = precomputed.pricing.generateStaticParams;
 
 export default async function Page({ params }: PageProps<'/pricing/[=pricing]'>) {
-  const { billing } = precomputed.pricing.read(await params, notFound);
-  return <h1>{billing === 'yearly' ? '$120 a year' : '$12 a month'}</h1>;
+  const { market } = precomputed.pricing.read(await params, notFound);
+  return <h1>{market === 'DE' ? '€90 a month' : '$100 a month'}</h1>;
 }
 ```
 
@@ -114,17 +119,20 @@ Look for two static HTML paths in the build output:
 └ ● /pricing/flg~1~1
 ```
 
-Those paths are internal. Try the public URL with and without the preference:
+Those paths are internal. Request the **same public URL** twice:
 
-| Open | Price in the initial HTML |
-| --- | --- |
-| [/pricing](http://localhost:3000/pricing) | $12 a month |
-| [/pricing?billing=yearly](http://localhost:3000/pricing?billing=yearly) | $120 a year |
+```sh
+curl -s -H 'x-market: US' http://localhost:3000/pricing
+curl -s -H 'x-market: DE' http://localhost:3000/pricing
+```
+
+The first response contains `<h1>$100 a month</h1>`. The second contains
+`<h1>€90 a month</h1>`. You can see the correct price without running JavaScript.
 
 ## Go further
 
+- [Add a US-only discount without building a discounted euro page](docs/constraints.md#offer-a-discount-in-one-market)
 - [Use an existing flag or evaluate it with different contexts](docs/items.md)
 - [Keep your own Proxy logic and share values across nested pages](docs/nextjs.md)
-- [Build only possible combinations: 16 pricing variants down to 8](docs/constraints.md)
 - [Use the core API without Next.js](docs/core.md)
 - [How it works, including caching and the limits of public variants](architecture/README.md)
