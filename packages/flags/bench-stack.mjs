@@ -6,8 +6,7 @@ import { createRequire } from 'node:module';
 const dir = process.argv[2] ?? 'dist';
 const { flag, evaluate, setTracerProvider } = await import(`./${dir}/index.js`);
 const core = `../vercel-flags-core/${dir}`;
-// next-js.cjs exercises untransformed wrappers only, not an RSC render.
-const entry = process.argv[3] ?? 'default.js';
+const entry = process.argv[3] ?? 'js';
 const { createClient } = await import(`${core}/index.${entry}`);
 const { VercelProvider } = await import(`${core}/openfeature.${entry}`);
 const keys = Array.from({ length: 160 }, (_, i) => `key${i}`);

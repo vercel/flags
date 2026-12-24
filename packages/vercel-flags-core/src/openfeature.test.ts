@@ -1,51 +1,37 @@
 import { StandardResolutionReasons } from '@openfeature/server-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import * as fns from './controller-fns';
-import { createCreateRawClient } from './create-raw-client';
-import { VercelProvider } from './openfeature.default';
-import type {
-  ControllerInterface,
-  Datafile,
-  FlagsClient,
-  Packed,
-} from './types';
+import { createClient } from './index';
+import { VercelProvider } from './openfeature';
+import type { FlagsClient, Packed } from './types';
 
-function createStaticController(opts: {
+vi.mock('./utils/ingest', () => ({
+  sendIngestEvents: vi.fn().mockResolvedValue(undefined),
+}));
+
+function createStaticClient(opts: {
   data: Packed.Data;
   projectId: string;
   environment: string;
-}): ControllerInterface {
-  const datafile: Datafile = {
-    ...opts.data,
-    projectId: opts.projectId,
-    environment: opts.environment,
-    metrics: {
-      readMs: 0,
-      source: 'in-memory',
-      cacheStatus: 'HIT',
-      connectionState: 'connected',
-      mode: 'streaming',
+}) {
+  return createClient({
+    buildStep: true,
+    datafile: {
+      ...opts.data,
+      projectId: opts.projectId,
+      environment: opts.environment,
     },
-  };
-  return {
-    initialize: () => Promise.resolve(),
-    read: () => Promise.resolve(datafile),
-    getDatafile: () => Promise.resolve(datafile),
-    shutdown: () => {},
-  };
+  });
 }
-
-const createRawClient = createCreateRawClient(fns);
 
 describe('VercelProvider', () => {
   describe('the extensions for the Flags SDK', () => {
     it('turns off the report of values of the Flags SDK, because the client reports them', () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: { definitions: {}, segments: {} },
         projectId: 'test',
         environment: 'production',
       });
-      const provider = new VercelProvider(createRawClient({ controller }));
+      const provider = new VercelProvider(client);
 
       expect(provider.config).toEqual({ reportValue: false });
     });
@@ -182,12 +168,11 @@ describe('VercelProvider', () => {
 
   describe('constructor', () => {
     it('should accept a FlagsClient', () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: { definitions: {}, segments: {} },
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       expect(provider.metadata.name).toBe('vercel-nodejs-provider');
@@ -206,7 +191,7 @@ describe('VercelProvider', () => {
 
   describe('resolveBooleanEvaluation', () => {
     it('should resolve a boolean flag', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: {
           definitions: {
             'boolean-flag': {
@@ -219,7 +204,6 @@ describe('VercelProvider', () => {
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveBooleanEvaluation(
@@ -233,12 +217,11 @@ describe('VercelProvider', () => {
     });
 
     it('should return default value when flag is not found', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: { definitions: {}, segments: {} },
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveBooleanEvaluation(
@@ -253,7 +236,7 @@ describe('VercelProvider', () => {
     });
 
     it('should use fallthrough outcome for active flags', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: {
           definitions: {
             'active-flag': {
@@ -270,7 +253,6 @@ describe('VercelProvider', () => {
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveBooleanEvaluation(
@@ -286,7 +268,7 @@ describe('VercelProvider', () => {
 
   describe('resolveStringEvaluation', () => {
     it('should resolve a string flag', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: {
           definitions: {
             'string-flag': {
@@ -299,7 +281,6 @@ describe('VercelProvider', () => {
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveStringEvaluation(
@@ -314,12 +295,11 @@ describe('VercelProvider', () => {
     });
 
     it('should return default value when flag is not found', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: { definitions: {}, segments: {} },
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveStringEvaluation(
@@ -336,7 +316,7 @@ describe('VercelProvider', () => {
 
   describe('resolveNumberEvaluation', () => {
     it('should resolve a number flag', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: {
           definitions: {
             'number-flag': {
@@ -349,7 +329,6 @@ describe('VercelProvider', () => {
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveNumberEvaluation(
@@ -363,12 +342,11 @@ describe('VercelProvider', () => {
     });
 
     it('should return default value when flag is not found', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: { definitions: {}, segments: {} },
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveNumberEvaluation(
@@ -385,7 +363,7 @@ describe('VercelProvider', () => {
 
   describe('resolveObjectEvaluation', () => {
     it('should resolve an object flag', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: {
           definitions: {
             'object-flag': {
@@ -398,7 +376,6 @@ describe('VercelProvider', () => {
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveObjectEvaluation(
@@ -412,12 +389,11 @@ describe('VercelProvider', () => {
     });
 
     it('should return default value when flag is not found', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: { definitions: {}, segments: {} },
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveObjectEvaluation(
@@ -434,12 +410,11 @@ describe('VercelProvider', () => {
 
   describe('initialize', () => {
     it('should initialize without errors', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: { definitions: {}, segments: {} },
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       await expect(provider.initialize()).resolves.toBeUndefined();
@@ -448,12 +423,11 @@ describe('VercelProvider', () => {
 
   describe('onClose', () => {
     it('should close without errors', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: { definitions: {}, segments: {} },
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       await expect(provider.onClose()).resolves.toBeUndefined();
@@ -462,7 +436,7 @@ describe('VercelProvider', () => {
 
   describe('context passing', () => {
     it('should pass evaluation context to the client', async () => {
-      const controller = createStaticController({
+      const client = createStaticClient({
         data: {
           definitions: {
             'context-flag': {
@@ -480,7 +454,6 @@ describe('VercelProvider', () => {
         projectId: 'test',
         environment: 'production',
       });
-      const client = createRawClient({ controller });
       const provider = new VercelProvider(client);
 
       const result = await provider.resolveStringEvaluation(

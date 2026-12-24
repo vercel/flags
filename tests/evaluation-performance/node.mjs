@@ -1,5 +1,5 @@
 import { createHook } from 'node:async_hooks';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { flagCount, verify, workload } from './workload.mjs';
 
@@ -13,10 +13,12 @@ if (sdk.version.startsWith('4.')) {
     await load('adapter-vercel/dist/index.js'),
   );
 }
-const { createClient } = await load('vercel-flags-core/dist/index.default.js');
-const { VercelProvider } = await load(
-  'vercel-flags-core/dist/openfeature.default.js',
-);
+const coreDir = 'vercel-flags-core/dist';
+const entry = existsSync(`${root}/packages/${coreDir}/index.js`)
+  ? 'js'
+  : 'default.js';
+const { createClient } = await load(`${coreDir}/index.${entry}`);
+const { VercelProvider } = await load(`${coreDir}/openfeature.${entry}`);
 const bench = workload(sdk, createClient, VercelProvider);
 const { single, concurrent, batch, core, openfeature, providerBatch } =
   bench.operations;

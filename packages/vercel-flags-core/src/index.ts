@@ -1,4 +1,10 @@
 export {
+  type CreateClientOptions,
+  createClient,
+  flagsClient,
+  resetDefaultFlagsClient,
+} from './client';
+export {
   Controller,
   /** @deprecated Use `Controller` instead */
   Controller as FlagNetworkDataSource,
@@ -11,7 +17,6 @@ export {
   FallbackNotFoundError,
 } from './errors';
 export { evaluate } from './evaluate';
-export type { CreateClientOptions } from './index.make';
 export {
   type BundledDefinitions,
   type Datafile,

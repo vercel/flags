@@ -93,41 +93,6 @@ export type InitializeOptions = {
   prepareRequest?: boolean;
 };
 
-/**
- * DataSource interface for the Vercel Flags client
- */
-export interface ControllerInterface {
-  /**
-   * Initialize the data source by fetching the initial file or setting up polling or
-   * subscriptions.
-   *
-   * @see https://openfeature.dev/specification/sections/providers#requirement-241
-   */
-  initialize: (options?: InitializeOptions) => Promise<void>;
-
-  /**
-   * Returns the in-memory data file, which was loaded from initialize and maybe updated from streams.
-   */
-  read(): Promise<Datafile>;
-
-  /**
-   * End polling or subscriptions. Flush any remaining data.
-   */
-  shutdown(): void;
-
-  /**
-   * Return the actual datafile containing flag definitions.
-   */
-  getDatafile(): Promise<Datafile>;
-
-  /**
-   * Returns the bundled fallback definitions.
-   * Throws FallbackNotFoundError if the fallback file doesn't exist.
-   * Throws FallbackEntryNotFoundError if the file exists but has no entry for the SDK key.
-   */
-  getFallbackDatafile?(): Promise<BundledDefinitions>;
-}
-
 export type Source = {
   orgId: string;
   orgSlug: string;

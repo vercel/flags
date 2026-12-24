@@ -9,11 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { version } from '../package.json';
 import type { StreamMessage } from './controller/stream-connection';
-import {
-  type BundledDefinitions,
-  createClient,
-  type Packed,
-} from './index.default';
+import { type BundledDefinitions, createClient, type Packed } from './index';
 import { internalReportValue } from './lib/report-value';
 import { setRequestContext } from './test-utils';
 import { readBundledDefinitions } from './utils/read-bundled-definitions';

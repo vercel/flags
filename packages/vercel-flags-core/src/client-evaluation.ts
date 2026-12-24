@@ -1,3 +1,4 @@
+import type { Controller } from './controller';
 import {
   type BulkEvaluationInput,
   bulkEvaluate as bulkEvalFlags,
@@ -6,78 +7,20 @@ import {
 import { internalReportValue } from './lib/report-value';
 import type {
   BulkEvaluateInput,
-  BundledDefinitions,
-  ControllerInterface,
   Datafile,
   EvaluationResult,
-  InitializeOptions,
   Metrics,
   Packed,
 } from './types';
 import { ErrorCode, ResolutionReason } from './types';
 import type { TrackEvaluationOptions } from './utils/usage/flags-evaluation';
 
-export type ControllerInstance = {
-  controller: ControllerInterface;
-  initialized: boolean;
-  initPromise: Promise<void> | null;
-};
-
-export const controllerInstanceMap = new Map<number, ControllerInstance>();
-
-type EvaluationTrackingController = ControllerInterface & {
-  trackEvaluation?: (
-    options: TrackEvaluationOptions,
-    scheduleFlush?: boolean,
-  ) => void;
-};
-
-function getInstance(id: number): ControllerInstance {
-  const instance = controllerInstanceMap.get(id);
-  if (!instance) {
-    throw new Error(
-      `@vercel/flags-core: Client instance ${id} not found. It may have been shut down.`,
-    );
-  }
-  return instance;
-}
-
-export function initialize(
-  id: number,
-  options?: InitializeOptions,
-): Promise<void> {
-  return getInstance(id).controller.initialize(options);
-}
-
-export function shutdown(id: number): void | Promise<void> {
-  return getInstance(id).controller.shutdown();
-}
-
-export function getDatafile(id: number) {
-  return getInstance(id).controller.getDatafile();
-}
-
-export function getFallbackDatafile(id: number): Promise<BundledDefinitions> {
-  const ds = getInstance(id).controller;
-  if (ds.getFallbackDatafile) return ds.getFallbackDatafile();
-  throw new Error('flags: This data source does not support fallbacks');
-}
-
-function trackEvaluation(
-  controller: EvaluationTrackingController,
-  options: TrackEvaluationOptions,
-): void {
-  controller.trackEvaluation?.(options);
-}
-
 export async function evaluate<T, E = Record<string, unknown>>(
-  id: number,
+  controller: Controller,
   flagKey: string,
   defaultValue?: T,
   entities?: E,
 ): Promise<EvaluationResult<T>> {
-  const controller = getInstance(id).controller as EvaluationTrackingController;
-
   let datafile: Datafile;
   try {
     datafile = await controller.read();
@@ -92,7 +35,7 @@ export async function evaluate<T, E = Record<string, unknown>>(
           error instanceof Error ? error.message : 'Failed to read datafile',
       };
 
-      trackEvaluation(controller, {
+      controller.trackEvaluation({
         flagKey,
         variant: null,
         reason: result.reason,
@@ -129,7 +72,7 @@ export async function evaluate<T, E = Record<string, unknown>>(
         mode: datafile.metrics.mode,
       },
     };
-    trackEvaluation(controller, {
+    controller.trackEvaluation({
       flagKey,
       variant: null,
       reason: result.reason,
@@ -161,7 +104,7 @@ export async function evaluate<T, E = Record<string, unknown>>(
     });
   }
 
-  trackEvaluation(controller, {
+  controller.trackEvaluation({
     flagKey,
     variant: result.variantId,
     reason: result.reason,
@@ -181,17 +124,15 @@ export async function evaluate<T, E = Record<string, unknown>>(
 }
 
 export async function bulkEvaluate<T, E = Record<string, unknown>>(
-  id: number,
+  controller: Controller,
   flags: BulkEvaluateInput<T>[],
   entities?: E,
 ): Promise<Record<string, EvaluationResult<T>>> {
-  const controller = getInstance(id).controller as EvaluationTrackingController;
-
   // All tracking after the read is synchronous. The first event schedules
   // the flush for the entire batch, including any subsequent errors.
   let scheduled = false;
   function track(options: TrackEvaluationOptions) {
-    controller.trackEvaluation?.(options, !scheduled);
+    controller.trackEvaluation(options, !scheduled);
     scheduled = true;
   }
 
