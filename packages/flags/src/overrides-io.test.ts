@@ -80,8 +80,7 @@ describe('a flag with an override cookie', () => {
 
     await expect(ioFlag()).resolves.toBe(true);
 
-    // After the request, and again before the token is read
-    expect(mocks.beforeSyncIO).toHaveBeenCalledTimes(2);
+    expect(mocks.beforeSyncIO).toHaveBeenCalledTimes(1);
     expect(mocks.order[0]).toBe('beforeSyncIO');
     expect(mocks.order).toContain('clock');
   });
@@ -92,7 +91,7 @@ describe('a flag with an override cookie', () => {
 
     await expect(ioFlag()).resolves.toBe(true);
 
-    expect(mocks.order).toEqual(['beforeSyncIO', 'beforeSyncIO', 'verify']);
+    expect(mocks.order).toEqual(['beforeSyncIO', 'verify']);
   });
 
   it('does not read the token while beforeSyncIO is pending', async () => {
@@ -110,13 +109,13 @@ describe('a flag with an override cookie', () => {
     expect(settled).not.toHaveBeenCalled();
   });
 
-  it('calls beforeSyncIO only after the request without an override cookie', async () => {
+  it('skips beforeSyncIO without an override cookie', async () => {
     requestWith(undefined);
     const ioFlag = createFlag();
 
     await expect(ioFlag()).resolves.toBe(false);
 
-    expect(mocks.beforeSyncIO).toHaveBeenCalledTimes(1);
+    expect(mocks.beforeSyncIO).not.toHaveBeenCalled();
   });
 
   it('reads the token with a framework without beforeSyncIO', async () => {

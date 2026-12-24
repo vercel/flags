@@ -260,12 +260,7 @@ class RuntimeImpl {
     }
     // Each call reads the request of the framework, e.g. headers() of
     // Next.js, which makes the page dynamic, as expected for a flag
-    const scope = this.scopeOf(await requireFramework().getRequest());
-    // Older bindings only have the synchronous I/O hook.
-    if (!framework?.beforeEvaluation && framework?.beforeSyncIO) {
-      await framework.beforeSyncIO();
-    }
-    return scope;
+    return this.scopeOf(await requireFramework().getRequest());
   }
 
   /**
