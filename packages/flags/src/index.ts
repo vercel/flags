@@ -76,6 +76,7 @@ export {
   type ReadonlyRequestCookies,
   RequestCookiesAdapter,
 } from './spec-extension/adapters/request-cookies';
+export { experimental_measureFlags, type FlagTimings } from './timings';
 export {
   type InMemoryResolver,
   type InMemoryResolvers,

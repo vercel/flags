@@ -2,6 +2,7 @@ import { inputKey } from './lib/input-key';
 import type { EvaluationContextCheck, Provider } from './provider-types';
 import type { FlagsRequest } from './request';
 import type { RequestScope } from './runtime';
+import { measurePhase } from './timings';
 import type { Origin } from './types';
 
 // All copies of the package in one process know the sources of each other,
@@ -338,7 +339,9 @@ export function evaluationContextOf(
       if (!getEvaluationContext) {
         return undefined;
       }
-      return getEvaluationContext({ request: scope.request, input });
+      return measurePhase('identify', () =>
+        getEvaluationContext({ request: scope.request, input }),
+      );
     },
   );
 }

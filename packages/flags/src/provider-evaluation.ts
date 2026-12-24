@@ -1,6 +1,7 @@
 /**
  * Evaluates a flag of a source with the OpenFeature provider of the source.
  */
+
 import { FlagEvaluationError } from './errors';
 import { type FlagType, hasFlagType } from './lib/flag-type';
 import type {
@@ -10,6 +11,7 @@ import type {
   Provider,
   ResolutionDetails,
 } from './provider-types';
+import { measurePhase, observeInitialization } from './timings';
 
 /** The type of the values of a flag of a source */
 export type SourceFlagType = FlagType;
@@ -96,6 +98,13 @@ const store = globalThis as unknown as Record<
 >;
 store[key] ??= new WeakMap();
 const initializations = store[key];
+const pendingKey = Symbol.for('flags.v5.pendingInitializations');
+const pendingStore = globalThis as unknown as Record<
+  symbol,
+  WeakSet<Provider> | undefined
+>;
+pendingStore[pendingKey] ??= new WeakSet<Provider>();
+const pending = pendingStore[pendingKey];
 
 function isFatal(error: unknown): boolean {
   return (
@@ -121,15 +130,25 @@ export function initializeProvider(
   }
   let initialization = initializations.get(provider);
   if (!initialization) {
+    pending.add(provider);
     initialization = Promise.resolve()
       .then(() => provider.initialize?.(context))
-      .catch((error: unknown) => {
-        if (!isFatal(error)) {
-          initializations.delete(provider);
-        }
-        throw error;
-      });
+      .then(
+        () => {
+          pending.delete(provider);
+        },
+        (error: unknown) => {
+          pending.delete(provider);
+          if (!isFatal(error)) {
+            initializations.delete(provider);
+          }
+          throw error;
+        },
+      );
     initializations.set(provider, initialization);
+  }
+  if (pending.has(provider)) {
+    observeInitialization(initialization);
   }
   return initialization;
 }
@@ -175,13 +194,15 @@ export async function resolveWithProvider(options: {
       ? PLACEHOLDERS[type]
       : options.defaultValue;
   const { providerOptions } = options;
-  const details = await method.call(
-    provider,
-    flagKey,
-    defaultValue,
-    context,
-    logger,
-    ...(providerOptions ? ([providerOptions] as const) : ([] as const)),
+  const details = await measurePhase('evaluate', () =>
+    method.call(
+      provider,
+      flagKey,
+      defaultValue,
+      context,
+      logger,
+      ...(providerOptions ? ([providerOptions] as const) : ([] as const)),
+    ),
   );
   const value = checkedValue(flagKey, type, details);
   options.capture?.(details);
@@ -239,7 +260,9 @@ export function providerBatch(
       if (provider.initialize) {
         await initializeProvider(provider, context);
       }
-      return method.call(provider, items, context, logger);
+      return measurePhase('evaluate', () =>
+        method.call(provider, items, context, logger),
+      );
     })
     .then(
       (results) => finish(() => results),

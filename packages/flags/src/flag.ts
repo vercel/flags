@@ -20,6 +20,7 @@ import {
   type SourceFlagType,
 } from './provider-evaluation';
 import { originOfSource, type Source, sourceOf } from './source';
+import { measurePhase } from './timings';
 import type {
   Decide,
   FlagDeclaration,
@@ -94,7 +95,8 @@ export function flag<
     resolvedDefinition,
     (capture, readProvider) => {
       if (definition.decide) {
-        return definition.decide;
+        const decide = definition.decide;
+        return (params) => measurePhase('resolve', () => decide(params));
       }
       if (!resolver) {
         return providerDecide<ValueType, EntitiesType>(
@@ -121,14 +123,16 @@ export function flag<
           }
           return result;
         }
-        return resolver({
-          ...params,
-          key: definition.key,
-          evaluateProvider: () => {
-            pending ??= readProvider?.() ?? read();
-            return pending;
-          },
-        });
+        return measurePhase('resolve', () =>
+          resolver({
+            ...params,
+            key: definition.key,
+            evaluateProvider: () => {
+              pending ??= readProvider?.() ?? read();
+              return pending;
+            },
+          }),
+        );
       };
     },
     definition.decide ? undefined : sourceFlagTypeOf(definition),

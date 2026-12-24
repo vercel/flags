@@ -25,6 +25,7 @@ import {
 import type { Provider, ResolutionDetails } from './provider-types';
 import { RequestScope, runtime } from './runtime';
 import { type AnySource, evaluationContextOf, type Source } from './source';
+import { measurePhase } from './timings';
 import type { Decide, ResolvedFlagDeclaration } from './types';
 
 /**
@@ -164,14 +165,16 @@ async function reportOverride(
   if (provider.experimental_reportOverride) {
     const context = toOpenFeatureContext(entities);
     await initializeProvider(provider, context);
-    await provider.experimental_reportOverride({
-      key: definition.key,
-      value,
-      context,
-      ...(definition.providerOptions && {
-        providerOptions: definition.providerOptions,
+    await measurePhase('reportOverride', () =>
+      provider.experimental_reportOverride!({
+        key: definition.key,
+        value,
+        context,
+        ...(definition.providerOptions && {
+          providerOptions: definition.providerOptions,
+        }),
       }),
-    });
+    );
   }
 }
 
