@@ -134,4 +134,75 @@ describe('beforeSyncIO of the binding', () => {
 
     expect(mocks.io).not.toHaveBeenCalled();
   });
+
+  it('returns the promise from io() directly without an extra wrapper', async () => {
+    const pending = Promise.resolve();
+    const io = vi.fn(() => pending);
+    const binding = await loadBinding({ io });
+
+    await binding.getRequest();
+    const returned = binding.beforeSyncIO?.();
+
+    expect(returned).toBe(pending);
+  });
+});
+
+describe('React.cache coalescing of the binding', () => {
+  afterEach(() => {
+    vi.doUnmock('react');
+    vi.doUnmock('next/headers');
+    vi.doUnmock('next/cache');
+  });
+
+  it('coalesces concurrent getRequest and getHeaders calls within a render scope', async () => {
+    vi.resetModules();
+
+    let scope: Map<unknown, unknown> = new Map();
+    const headersSpy = vi.fn(async () => new Headers({ 'x-req': '1' }));
+    const cookiesSpy = vi.fn(async () => ({
+      get: () => undefined,
+    }));
+
+    vi.doMock('next/headers', () => ({
+      headers: headersSpy,
+      cookies: cookiesSpy,
+    }));
+    vi.doMock('next/cache', () => ({ io: async () => {} }));
+    vi.doMock('react', () => ({
+      cache: <T extends () => unknown>(fn: T): T => {
+        return (() => {
+          if (!scope.has(fn)) {
+            scope.set(fn, fn());
+          }
+          return scope.get(fn);
+        }) as T;
+      },
+    }));
+
+    const { binding } = await import('./binding');
+
+    const [r1, r2, r3] = await Promise.all([
+      binding.getRequest(),
+      binding.getRequest(),
+      binding.getRequest(),
+    ]);
+    expect(r1).toBe(r2);
+    expect(r2).toBe(r3);
+    expect(headersSpy).toHaveBeenCalledTimes(1);
+    expect(cookiesSpy).toHaveBeenCalledTimes(1);
+
+    const [h1, h2] = await Promise.all([
+      binding.getHeaders(),
+      binding.getHeaders(),
+    ]);
+    expect(h1).toBe(h2);
+    expect(headersSpy).toHaveBeenCalledTimes(2);
+
+    // A new render scope reads fresh headers and cookies.
+    scope = new Map();
+    const r4 = await binding.getRequest();
+    expect(r4).not.toBe(r1);
+    expect(headersSpy).toHaveBeenCalledTimes(3);
+    expect(cookiesSpy).toHaveBeenCalledTimes(2);
+  });
 });

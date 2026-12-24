@@ -16,5 +16,5 @@ export default defineConfig({
   clean: true,
   skipNodeModulesBundle: true,
   dts: true,
-  external: [/^node:.*/],
+  external: [/^node:.*/, 'react'],
 });

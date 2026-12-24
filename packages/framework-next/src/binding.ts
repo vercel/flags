@@ -27,18 +27,63 @@ let headersModule: typeof import('next/headers') | undefined;
  */
 let ioOfNext: (() => Promise<void>) | undefined;
 
+type RequestPair = {
+  headers: ReadonlyHeaders;
+  cookies: ReadonlyRequestCookies;
+};
+
+let cachedGetHeaders: (() => Promise<ReadonlyHeaders>) | undefined;
+let cachedGetRequest: (() => Promise<RequestPair>) | undefined;
+
+const resolvedVoid: Promise<void> = Promise.resolve();
+
+function createRequestReaders(mod: typeof import('next/headers')) {
+  const readHeaders = (): Promise<ReadonlyHeaders> => {
+    return readRequest(() => mod.headers() as Promise<ReadonlyHeaders>);
+  };
+  const readRequestPair = (): Promise<RequestPair> => {
+    return readRequest(async () => {
+      const [headersStore, cookiesStore] = await Promise.all([
+        mod.headers(),
+        mod.cookies(),
+      ]);
+      return {
+        headers: headersStore as ReadonlyHeaders,
+        cookies: cookiesStore as ReadonlyRequestCookies,
+      };
+    });
+  };
+  return { readHeaders, readRequestPair };
+}
+
 async function loadHeadersModule(): Promise<typeof import('next/headers')> {
   if (!headersModulePromise) {
-    // Both together, so io is known before the first request is read
+    // Load together so io and React.cache are ready before the first request is read
     headersModulePromise = Promise.all([
       import('next/headers'),
       import('next/cache'),
-    ]).then(([headersOfNext, cache]) => {
+      // @ts-expect-error -- react is provided by the Next.js runtime when available
+      import('react').catch(() => undefined) as Promise<
+        { cache?: <T extends () => unknown>(fn: T) => T } | undefined
+      >,
+    ]).then(([headersOfNext, cache, react]) => {
       // Next.js before 16.3.0 has no io
       const io: unknown = cache.io;
       if (typeof io === 'function') {
         ioOfNext = io as () => Promise<void>;
       }
+      const { readHeaders, readRequestPair } =
+        createRequestReaders(headersOfNext);
+      const reactCache: unknown = react?.cache;
+      if (typeof reactCache === 'function') {
+        const cacheFn = reactCache as <T extends () => unknown>(fn: T) => T;
+        cachedGetHeaders = cacheFn(readHeaders);
+        cachedGetRequest = cacheFn(readRequestPair);
+      } else {
+        cachedGetHeaders = readHeaders;
+        cachedGetRequest = readRequestPair;
+      }
+      headersModule = headersOfNext;
       return headersOfNext;
     });
   }
@@ -135,10 +180,11 @@ export function isNextSignal(error: unknown): boolean {
  *
  * @internal
  */
-export async function beforeSyncIO(): Promise<void> {
+export function beforeSyncIO(): Promise<void> {
   if (ioOfNext) {
-    await ioOfNext();
+    return ioOfNext();
   }
+  return resolvedVoid;
 }
 
 /**
@@ -149,19 +195,21 @@ export async function beforeSyncIO(): Promise<void> {
  */
 export const binding: FrameworkBinding = {
   name: 'next',
-  async getHeaders() {
-    const { headers } = await loadHeadersModule();
-    return readRequest(async () => (await headers()) as ReadonlyHeaders);
+  getHeaders() {
+    if (cachedGetHeaders) {
+      return cachedGetHeaders();
+    }
+    return loadHeadersModule().then(() => {
+      return cachedGetHeaders!();
+    });
   },
-  async getRequest() {
-    const { headers, cookies } = await loadHeadersModule();
-    const [headersStore, cookiesStore] = await readRequest(() =>
-      Promise.all([headers(), cookies()]),
-    );
-    return {
-      headers: headersStore as ReadonlyHeaders,
-      cookies: cookiesStore as ReadonlyRequestCookies,
-    };
+  getRequest() {
+    if (cachedGetRequest) {
+      return cachedGetRequest();
+    }
+    return loadHeadersModule().then(() => {
+      return cachedGetRequest!();
+    });
   },
   isFrameworkSignal: isNextSignal,
   beforeSyncIO,
