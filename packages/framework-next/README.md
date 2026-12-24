@@ -95,51 +95,13 @@ export const GET = createFlagsDiscoveryEndpoint(() => getProviderData(flags));
 
 ## Precomputed pages
 
-Install `@flags-sdk/precompute` alongside `flags` and `@flags-sdk/next`. Use `withFlags` in the Next config as shown above. The new API is independent of the signed precompute API in `flags` and needs no signing key.
+A flag can change which page a visitor sees without making the page render
+on each request. Next.js builds the variants ahead of time. `withPrecomputed`
+selects one in Proxy and keeps the public URL.
 
-Declare [item groups](https://github.com/vercel/flags/tree/standard/packages/precompute) as a named export in a local module, for example `variants.ts`. Use literal group and item keys. A dynamic segment such as `[=pricing]` selects the group named `pricing`. The plugin removes those segments to derive each public path.
+[Build a static pricing page with two billing options](../precompute/README.md#quickstart-two-prices-one-route).
+The example uses the App Router and Turbopack. It needs no flag provider or signing key.
 
-```text
-app/variants/[=root]/layout.tsx                   root group
-app/variants/[=root]/page.tsx                     /variants
-app/variants/[=root]/pricing/[=pricing]/page.tsx  /variants/pricing
-```
-
-Keep your own Proxy file. Add an unconditional matcher for each public page and one for direct code requests at any depth. You can keep unrelated matchers.
-
-```ts
-// proxy.ts
-import { withPrecomputed } from '@flags-sdk/next';
-import { precomputed } from './variants';
-
-export const config = {
-  matcher: ['/variants', '/variants/pricing', '/:path*/flg~:code/:rest*'],
-};
-
-export default withPrecomputed(precomputed);
-```
-
-For custom logic, pass a second argument: `async (request, event, next) => { return next(); }`. You can return a response early or set headers on the result of `await next()`. Call `next()` instead of `NextResponse.next()` to select the variant. The wrapper rejects incoming code segments before it calls your handler.
-
-In the parent layout, export `precomputed.root.generateStaticParams` as `generateStaticParams`. In the child, generate only the child's parameters. Next runs the child generator for each parent variant.
-
-If the registry specifies [constraints](https://github.com/vercel/flags/tree/standard/packages/precompute#constraints), the child generator uses the parent values to exclude impossible combinations. If an entire parent variant has no valid child, remove the parent generator from the shared layout. Instead, export `precomputed.staticParams(['root', 'pricing'])` as the leaf page's generator.
-
-```tsx
-// app/variants/[=root]/pricing/[=pricing]/page.tsx
-import { notFound } from 'next/navigation';
-import { precomputed } from '@/variants';
-
-export const generateStaticParams = precomputed.pricing.generateStaticParams;
-
-export default async function Page({
-  params,
-}: PageProps<'/variants/[=root]/pricing/[=pricing]'>) {
-  const { theme, monthly, yearly } = precomputed.read(await params, notFound);
-  return <p data-theme={theme}>{[monthly, yearly].join(', ')}</p>;
-}
-```
-
-The plugin checks the route tree, matcher literals, wrapper and group definitions at the start of development and production builds. Restart the dev server after changing them. It supports literal public paths, route groups and nested `[=name]` segments under `app` or `src/app`. Keep ordinary dynamic routes outside these trees. Use a direct wrapper export and a relative named registry import. The plugin reads declarations without executing application code.
-
-Reserve path segments starting with `flg~` for the SDK. Avoid competing rewrites into variant paths. The plugin rejects local rewrite destinations that can supply a code or an ambiguous parameter there. Proxy must run before cache lookup. The wrapper sets `private, no-store` on the public response; the generated variants remain static behind Proxy. Static export and disabled Proxy URL normalization are unsupported. Use these codes only for public UI variants. Check authorization separately at the data source.
+- [Use an existing flag](../precompute/docs/items.md)
+- [Add precompute to your Proxy and share values across nested pages](../precompute/docs/nextjs.md)
+- [Skip impossible combinations](../precompute/docs/constraints.md)

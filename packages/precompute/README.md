@@ -1,74 +1,130 @@
 # @flags-sdk/precompute
 
-Resolve a finite set of request values into short route codes. The core package has no dependency on a framework or a flag provider. Use flags directly alongside callable items. The package does not import the Flags SDK.
+**Render once per variant. Choose one for each request.**
+
+A million people can visit `/pricing`, but your page only shows two prices:
+**$12 a month** or **$120 a year**. Read the visitor's preference in the
+page and Next.js needs the request to render it. Read it in the browser
+and the visitor may see the wrong price first.
+
+Precompute lets you keep the page static. **The build needs to know every
+possible price, but it doesn't need to know who will see each one.**
+
+- **At build time**, Next.js renders both versions from the options you declare.
+- **At request time**, Proxy reads the preference and selects the matching HTML.
+  The visitor sees the right price in the first response, at the same URL.
+
+This works for preferences, experiments and [feature flags](docs/items.md)
+with a small set of public outcomes. You can change who sees a variant
+without rebuilding the page. No signing key is required.
+
+## Quickstart: two prices, one route
+
+Start with a Next.js 16 App Router project using Turbopack. This example uses
+a query parameter so you can try both prices without setting up a flag provider.
+
+**Install the preview.** Download `flags.tgz`, `next.tgz` and `precompute.tgz`
+from the same [package preview](https://github.com/vercel/flags/pull/804#issuecomment-8031781850)
+into your project root, then run:
+
+```sh
+pnpm add ./flags.tgz ./next.tgz ./precompute.tgz
+```
+
+### 1. Declare the possible outcomes
+
+`options` tells the build what to render. `resolve` runs only when a request
+arrives. You can switch between the two prices without a rebuild.
 
 ```ts
+// variants.ts
 import { definePrecomputed, item } from '@flags-sdk/precompute';
-import { banner, discount } from './shop.flags';
 
 export const precomputed = definePrecomputed({
-  root: {
-    banner,
-    theme: item({
-      options: ['light', 'dark'],
+  pricing: {
+    billing: item({
+      options: ['monthly', 'yearly'],
       resolve: ({ request }) =>
-        request.headers.get('x-theme') === 'dark' ? 'dark' : 'light',
+        new URL(request.url).searchParams.get('billing') === 'yearly'
+          ? 'yearly'
+          : 'monthly',
     }),
   },
-  pricing: {
-    monthly: item(discount, { evaluationContext: { cycle: 'month' } }),
-    yearly: item(discount, { evaluationContext: { cycle: 'year' } }),
-  },
-}, {
-  constraints: [
-    { when: { pricing: { monthly: true } }, requires: { root: { banner: true } } },
-    { forbid: { root: { theme: 'dark' }, pricing: { yearly: true } } },
-    { forbid: { pricing: { monthly: true, yearly: true } } },
-  ],
 });
 ```
 
-The property name is the item key. Both a flag and the function returned by `item` accept a request. For custom logic, `item({ options, resolve })` attaches the finite options to the function. A resolver can be async. It receives the current Web Request. It can also combine several flags into one value. Only the index of a matching option enters the code. An unlisted value is an error.
+### 2. Route requests to the right page
 
-Use the flag directly when it only needs the request. A flag supplies its declared option values or, for a boolean without options, both booleans. Use `item(flag, options)` to bind `input` or `evaluationContext` and optionally `ignoreOverrides`. A flag with a required input needs that input or an explicit context. Two items can use the same flag with different contexts.
-
-A **group** generates one code for each combination of its items. Order matters: keep item and option order consistent between the build and the server. Clear old variant caches when the definitions change.
-
-- `precomputed.pricing.generateStaticParams()` returns an array of `{ '=pricing': code }` objects without running any resolvers.
-- `precomputed.pricing.staticParams({ filter: values => values.yearly })` returns a generator for a subset. This limits build work, not request-time values.
-- `await precomputed.resolve(['root', 'pricing'], request)` returns `{ root: code, pricing: code }`. The framework puts the codes into route parameters.
-- `precomputed.pricing.read(params)` reads one group. `precomputed.read(params)` merges all groups identified by `=` keys in the parameters. Both throw `InvalidCodeError` for invalid codes. Pass a second argument such as Next.js's `notFound` to handle them instead.
-
-An item key must be unique along a route, not across the entire registry. Siblings can reuse keys. A child reads inherited items from the parent's code. A route with two root variants and four pricing variants has eight pricing combinations.
-
-## Constraints
-
-The example above has four root variants and four discount combinations. The rules reduce 16 possible pricing pages to eight. A rule applies only when all groups it mentions are present. It does not restrict a sibling page that has no pricing group.
-
-- `when` and `requires`: If every condition matches, all required values must match.
-- `forbid`: Exclude assignments that match all specified values.
-- `allowed`: Permit only the listed rows for a set of items. Each row must name the same items. Other items remain independent. For example, to require exactly one discount:
+Wrap your Next.js config. The plugin finds the pages and checks the matchers.
 
 ```ts
-{
-  allowed: [
-    { pricing: { monthly: true, yearly: false } },
-    { pricing: { monthly: false, yearly: true } },
-  ],
+// next.config.ts
+import { withFlags } from '@flags-sdk/next/plugin';
+
+export default withFlags({});
+```
+
+The first matcher selects `/pricing`. The second lets Proxy reject direct
+requests for internal variants. Other pages skip Proxy. If you already use
+Proxy, [keep your handler and matchers](docs/nextjs.md#keep-your-proxy-logic).
+
+```ts
+// proxy.ts
+import { withPrecomputed } from '@flags-sdk/next';
+import { precomputed } from './variants';
+
+export const config = {
+  matcher: ['/pricing', '/:path*/flg~:code/:rest*'],
+};
+
+export default withPrecomputed(precomputed);
+```
+
+### 3. Render both prices
+
+Create the page below, or move your existing `app/pricing/page.tsx` here.
+The folder `[=pricing]` selects the `pricing` group. The page reads its
+precomputed value from the route parameters.
+
+```tsx
+// app/pricing/[=pricing]/page.tsx
+import { notFound } from 'next/navigation';
+import { precomputed } from '../../../variants';
+
+export const generateStaticParams = precomputed.pricing.generateStaticParams;
+
+export default async function Page({ params }: PageProps<'/pricing/[=pricing]'>) {
+  const { billing } = precomputed.pricing.read(await params, notFound);
+  return <h1>{billing === 'yearly' ? '$120 a year' : '$12 a month'}</h1>;
 }
 ```
 
-TypeScript infers names and values from the definitions. For a separate rule list, use `as const satisfies readonly Constraint<typeof definitions>[]`. The registry validates all rules against declared options, including flags whose TypeScript type is wider than their options.
+### 4. See what Next.js built
 
-For nested routes, export the parent's and child's `generateStaticParams` functions as usual. The child receives `{ params }` from Next.js, fixes the parent's values, and emits only the child's code. The solver discards incompatible branches before it constructs the list. A build filter runs after the rules.
-
-If some parent has no valid child, the generator reports an error. Next.js with Cache Components cannot drop that parent by returning an empty child list. Instead, let the leaf page generate both parameters and remove the parent generator from its shared layout. An index page can still generate just the root group:
-
-```ts
-// app/[=root]/pricing/[=pricing]/page.tsx
-export const generateStaticParams = precomputed.staticParams(['root', 'pricing']);
+```sh
+pnpm exec next build
+pnpm exec next start --hostname localhost
 ```
 
-Declare only relationships that hold for actual requests. The solver never changes provider decisions. If a request violates a rule, `resolve` throws `ConstraintViolationError` before any rewrite. Reads also check rules for the groups present in the supplied params. Pass `notFound` as the second argument to `read` to handle a conflicting code combination.
+Look for two static HTML paths in the build output:
 
-Codes are public, unsigned indexes. They do not prove assignment or authorize access to data. The integration must reject direct requests to coded URLs before serving cached variants. See [Next.js integration](https://github.com/vercel/flags/tree/standard/packages/framework-next#precomputed-pages).
+```text
+/pricing/[=pricing]
+├ ● /pricing/flg~1~0
+└ ● /pricing/flg~1~1
+```
+
+Those paths are internal. Try the public URL with and without the preference:
+
+| Open | Price in the initial HTML |
+| --- | --- |
+| [/pricing](http://localhost:3000/pricing) | $12 a month |
+| [/pricing?billing=yearly](http://localhost:3000/pricing?billing=yearly) | $120 a year |
+
+## Go further
+
+- [Use an existing flag or evaluate it with different contexts](docs/items.md)
+- [Keep your own Proxy logic and share values across nested pages](docs/nextjs.md)
+- [Build only possible combinations: 16 pricing variants down to 8](docs/constraints.md)
+- [Use the core API without Next.js](docs/core.md)
+- [How it works, including caching and the limits of public variants](architecture/README.md)
