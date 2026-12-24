@@ -4,25 +4,23 @@
 
 **Dynamic at the speed of static.**
 
-Run A/B tests from your CDN. **Next.js prerenders both versions at build
-time. Proxy decides which one to serve when a visitor arrives.**
+Run A/B tests from your CDN. You write one page and define its variants.
 
-You write one page and declare the possible flag values. Next.js uses
-static site generation (SSG) to produce separate HTML for each combination.
-Only the choice of which page to serve depends on the request.
+**At build time, Next.js prerenders each variant. When a visitor arrives,
+your code decides which one to serve.**
 
-Proxy evaluates the flags and selects the matching page without changing
-the URL. When that decision happens at the edge, a nearby CDN location
-can serve the cached HTML without a trip to your origin.
+Make that decision at the edge and a nearby CDN location can serve the
+cached page without a trip to your origin. Everyone visits the same URL
+and sees the right variant on first paint.
 
-Visitors see the right variant on first paint. You avoid rendering the
-page on every request, and the browser never has to fetch a flag and
-swap the content after it loads.
+You avoid the cost of rendering the page on every request. The browser
+doesn't have to wait for JavaScript to pick a variant or swap content
+after the page loads.
 
 ## Features
 
 - **Zero secrets.** No signing keys or environment variables required for precompute.
-- **Static by default.** Resolve flags in Proxy and serve the matching prerendered page.
+- **Static by default.** Your code selects a variant. The CDN serves the prerendered page.
 - **Fewer permutations.** Declare constraints between values so Next.js skips impossible combinations.
 - **Bring your own Proxy.** Keep your existing `proxy.ts`. The build catches missing matchers.
 - **Beyond feature flags.** Precompute any request-dependent value with a finite set of options.
@@ -31,12 +29,12 @@ swap the content after it loads.
 ## Example: show local prices on a static page
 
 Everyone visits `/pricing`. A customer in the US sees **$100 a month**.
-A customer in Germany sees **€90 a month**. Both get the correct price
-in the initial HTML.
+A customer in Germany sees **€90 a month**. Both see the correct price
+as soon as the page appears.
 
 You know both prices at build time. You only learn the visitor's market
 when the request arrives. Next.js builds both pages ahead of time, and
-Proxy selects the right one without a redirect.
+your code selects the right one without a redirect.
 
 **Declare all options up front. Prerender only the ones you need.** You can
 also build just the US page and let [Incremental Static Regeneration (ISR)](docs/nextjs.md#limit-build-work)
