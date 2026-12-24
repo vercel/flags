@@ -9,6 +9,8 @@ Run A/B tests from your CDN. You write one page and define its variants.
 **At build time, Next.js prerenders each variant. When a visitor arrives,
 your code decides which one to serve.**
 
+![Next.js builds variants A and B. Your code selects B for this visitor, and the CDN serves it.](.github/assets/01-precompute.png)
+
 Make that decision at the edge and a nearby CDN location can serve the
 cached page without a trip to your origin. Everyone visits the same URL
 and sees the right variant on first paint.
@@ -35,6 +37,8 @@ as soon as the page appears.
 You know both prices at build time. You only learn the visitor's market
 when the request arrives. Next.js builds both pages ahead of time, and
 your code selects the right one without a redirect.
+
+![Visitors in the US and Germany both request /pricing. The US page shows $100 a month and the German page shows €90 a month.](.github/assets/02-local-pricing.png)
 
 **Declare all options up front. Prerender only the ones you need.** You can
 also build just the US page and let [Incremental Static Regeneration (ISR)](docs/nextjs.md#limit-build-work)

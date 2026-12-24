@@ -8,6 +8,8 @@ Start with the [two currencies in the quickstart](../README.md). Suppose a
 boolean `discount` flag offers 20% off to some US visitors. In Germany it
 always returns `false`. The three possible prices are $100, $80 and €90.
 
+![Next.js builds two US pages at $100 and $80, and one German page at €90. It skips the discounted German page.](../.github/assets/04-constraints.png)
+
 Keep the existing market resolver. Add the flag and tell the build which
 combination it can skip:
 

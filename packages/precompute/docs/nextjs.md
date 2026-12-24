@@ -122,6 +122,8 @@ generates the German page. Later requests for Germany reuse the cached page
 until it expires or is invalidated. Proxy still selects the market on each
 request. Next.js caches the internal variant, not the shared `/pricing` URL.
 
+![Only the US page is built ahead of time. The first request for the German page generates and caches it. Later requests reuse it.](../.github/assets/03-isr.png)
+
 The filter controls **when** a valid page is generated. Use
 [constraints](constraints.md) for combinations that should never occur.
 
