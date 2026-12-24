@@ -134,12 +134,12 @@ describe('request boundary', () => {
     }
   });
 
-  it('allows a supplied Pages Router request without an App Router store', async () => {
-    const error = new Error('`connection` was called outside a request scope.');
+  it('propagates errors from connection even for a supplied request', async () => {
+    const error = new Error('Unexpected request error');
     mocks.connection.mockRejectedValue(error);
     const feature = createFlag();
-    await expect(feature(new Request('https://example.com'))).resolves.toBe(
-      false,
+    await expect(feature(new Request('https://example.com'))).rejects.toBe(
+      error,
     );
     await expect(feature()).rejects.toBe(error);
   });

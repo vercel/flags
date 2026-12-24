@@ -6,7 +6,7 @@ import {
   FlagInCacheError,
   isCacheScopeError,
   isNextSignal,
-} from './binding';
+} from './binding.shared';
 
 const mocks = vi.hoisted(() => ({
   headers: vi.fn(async () => new Headers()),

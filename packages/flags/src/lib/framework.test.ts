@@ -57,6 +57,35 @@ describe('the framework binding', () => {
     expect(b.getFramework()).toBe(replacement);
   });
 
+  it('uses the binding of the calling layer even when another layer loaded first', async () => {
+    async function loadFlag() {
+      await loadCopy();
+      const { flag } = await import('../flag');
+      const { codeSource } = await import('../__fixtures__/provider');
+      return flag<boolean>({
+        key: 'layer',
+        source: codeSource,
+        decide: () => true,
+      });
+    }
+    const pages = binding('pages');
+    const beforeEvaluation = vi.fn(async () => {});
+    const app = binding('app', { beforeEvaluation });
+    try {
+      vi.doMock('flags/framework', () => ({ binding: pages }));
+      const pagesFlag = await loadFlag();
+      vi.doMock('flags/framework', () => ({ binding: app }));
+      const appFlag = await loadFlag();
+      const request = new Request('https://example.com');
+      await appFlag(request);
+      expect(beforeEvaluation).toHaveBeenCalledOnce();
+      await pagesFlag(request);
+      expect(beforeEvaluation).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock('flags/framework');
+    }
+  });
+
   it('asks the binding for the signals of the framework', async () => {
     const { isFrameworkSignal, setFramework } = await loadCopy();
     setFramework(
@@ -85,6 +114,7 @@ describe('the framework binding', () => {
 
 describe('without a framework binding', () => {
   it('throws a clear error when the request is needed', async () => {
+    vi.doMock('flags/framework', () => ({ binding: undefined }));
     const { requireFramework, setFramework } = await loadCopy();
     // A binding which is not there: as an application without a plugin
     setFramework(undefined);
@@ -100,6 +130,7 @@ describe('without a framework binding', () => {
         'flags: No framework gives the current request. In Next.js, wrap the configuration in next.config.ts with withFlags of @flags-sdk/next/plugin.',
       );
     } finally {
+      vi.doUnmock('flags/framework');
       if (state) {
         state.aliased = aliased;
       }

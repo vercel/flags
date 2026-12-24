@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: 'src/index.ts',
     binding: 'src/binding.ts',
+    'binding.shared': 'src/binding.shared.ts',
     manifest: 'src/manifest.ts',
     modules: 'src/modules.ts',
     'manifest-loader': 'src/manifest-loader.ts',

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
-  getFramework,
+  type FrameworkBinding,
   loadFrameworkEnv,
   requireFramework,
 } from './lib/framework';
@@ -236,13 +236,13 @@ class RuntimeImpl {
    * @internal
    */
   async currentScope(
+    framework: FrameworkBinding | undefined,
     request?: FlagsRequestInit,
     secret?: string,
   ): Promise<RequestScope> {
     const stored = this.#storage.getStore();
-    const framework = getFramework();
     if (framework?.beforeEvaluation) {
-      await framework.beforeEvaluation(Boolean(request || stored));
+      await framework.beforeEvaluation();
     }
     if (request) {
       // The same request as the one of onInvoke: its state, with its secret
@@ -260,7 +260,7 @@ class RuntimeImpl {
     }
     // Each call reads the request of the framework, e.g. headers() of
     // Next.js, which makes the page dynamic, as expected for a flag
-    return this.scopeOf(await requireFramework().getRequest());
+    return this.scopeOf(await (framework ?? requireFramework()).getRequest());
   }
 
   /**

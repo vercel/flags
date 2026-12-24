@@ -55,7 +55,8 @@ export default async function Page() {
 - Only Turbopack is supported. A build with webpack throws.
 - `withFlags` can also take a configuration function of the phase. Use it as the outer plugin, e.g. `withFlags(withOtherPlugin({}))`.
 - In the Pages Router and in routing middleware, pass the request, e.g. `showBanner(request)` or `precompute(flags, request)`.
-- The SDK waits for `connection()` before it evaluates a flag. This suspends runtime prefetches and prevents evaluation in `"use cache"`, `"use cache: private"` and `unstable_cache()`. Evaluate the flag outside the cached function and pass the value in.
+- In the App Router, the SDK waits for `connection()` before it evaluates a flag. This suspends runtime prefetches and prevents evaluation in `"use cache"`, `"use cache: private"` and `unstable_cache()`. Evaluate the flag outside the cached function and pass the value in.
+- Turbopack selects the App Router binding with the `react-server` export condition. The Pages Router does not call `connection()`.
 - On Next.js 16.3 and later, the SDK also calls `io()` before it checks the expiry of an override token.
 
 ## The manifest of the flags
