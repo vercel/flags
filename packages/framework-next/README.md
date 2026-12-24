@@ -100,7 +100,8 @@ on each request. Next.js builds the variants ahead of time. `withPrecomputed`
 selects one in Proxy and keeps the public URL.
 
 [Build a static pricing page with two billing options](../precompute/README.md#quickstart-two-prices-one-route).
-The example uses the App Router and Turbopack. It needs no flag provider or signing key.
+Precompute has its own Next.js plugin. If you use `withFlags`, [wrap it with
+`withPrecomputedRoutes`](../precompute/docs/nextjs.md#combine-precompute-with-the-flags-sdk).
 
 - [Use an existing flag](../precompute/docs/items.md)
 - [Add precompute to your Proxy and share values across nested pages](../precompute/docs/nextjs.md)

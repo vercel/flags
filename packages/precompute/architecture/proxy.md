@@ -1,13 +1,13 @@
 # Proxy integration
 
-[Architecture index](README.md) · [Wrapper](../../framework-next/src/precomputed.ts) · [Wrapper test](../../framework-next/src/precomputed.test.ts) · [Example Proxy](../../../tests/next-16/proxy.ts)
+[Architecture index](README.md) · [Wrapper](../src/next/proxy.ts) · [Wrapper test](../src/next/proxy.test.ts) · [Example Proxy](../../../tests/next-16/proxy.ts)
 
 ## Order matters
 
 The customer exports `withPrecomputed(precomputed)` or supplies a second
 argument, `async (request, event, next) => { … }`. There is one Proxy entry
 point. The wrapper needs the [route manifest](route-discovery.md) from
-`withFlags` and throws if it is absent.
+`withPrecomputedRoutes` and throws if it is absent.
 
 1. **Before application code**, clone `request.nextUrl`, remove a trailing
    slash for lookup and check for segments beginning with `flg~`. Return

@@ -19,13 +19,13 @@ a visitor's identity or permission to see protected data.
 | Typed rules, pruning or conflicting assignments | [Constraint solver](constraint-solver.md) |
 | Reproducing the example or checking a change | [Verification and open work](verification.md) |
 
-## One request through all three packages
+## One request in an app that also uses flags
 
 Use the [actual definitions](../../../tests/next-16/variants.ts) throughout these
 notes. For `/variants/pricing` with `x-demo-banner: on`, `x-demo-theme: dark` and
 `x-demo-cycle: month`:
 
-1. At configuration time, `withFlags` maps the public path to
+1. At configuration time, `withPrecomputedRoutes` maps the public path to
    `variants/[=root]/pricing/[=pricing]`. It checks the app's declarations
    without importing the provider.
 2. At build time, the root and pricing generators enumerate compatible options.
@@ -47,8 +47,11 @@ notes. For `/variants/pricing` with `x-demo-banner: on`, `x-demo-theme: dark` an
   [signed precompute API](../../flags/src/precompute.ts).
 - `@flags-sdk/precompute` owns finite values, rules and the code format.
   A framework supplies a Web Request and route parameters.
-- `@flags-sdk/next` owns filesystem conventions, build checks and HTTP behavior.
-  The application owns its Proxy, route exports and authorization policy.
+- `@flags-sdk/precompute/next/plugin` owns route discovery and build checks.
+  `@flags-sdk/precompute/next` owns Proxy behavior. Both ship in Precompute.
+- `@flags-sdk/next` supplies the optional Flags SDK integration. Only apps
+  that use it need to compose the two plugins. The application owns its
+  Proxy, route exports and authorization policy.
 
 When changing a contract, update its decision note and the linked checks
 together. Keep proposed behavior separate from behavior a test demonstrates.

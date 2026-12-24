@@ -1415,17 +1415,7 @@ importers:
   packages/framework-hono: {}
 
   packages/framework-next:
-    dependencies:
-      '@babel/parser':
-        specifier: 7.29.7
-        version: 7.29.7
-      '@flags-sdk/precompute':
-        specifier: workspace:*
-        version: link:../precompute
     devDependencies:
-      '@babel/types':
-        specifier: 7.29.7
-        version: 7.29.7
       '@types/node':
         specifier: 22.14.0
         version: 22.14.0
@@ -1482,13 +1472,23 @@ importers:
   packages/framework-vite: {}
 
   packages/precompute:
+    dependencies:
+      '@babel/parser':
+        specifier: 7.29.7
+        version: 7.29.7
     devDependencies:
+      '@babel/types':
+        specifier: 7.29.7
+        version: 7.29.7
       '@types/node':
         specifier: 22.14.0
         version: 22.14.0
       flags:
         specifier: workspace:*
         version: link:../flags
+      next:
+        specifier: 16.4.6
+        version: 16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.9.0)(@playwright/test@1.65.1)(@types/node@22.14.0)(react-dom@19.2.4(react@19.3.0-canary-ff8f88fc-20260915))(react@19.3.0-canary-ff8f88fc-20260915)
       tsup:
         specifier: 8.5.1
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.26)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)

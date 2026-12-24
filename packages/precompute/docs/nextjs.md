@@ -2,9 +2,25 @@
 
 [Quickstart](../README.md) · [Working Proxy](../../../tests/next-16/proxy.ts) · [Example groups](../../../tests/next-16/variants.ts)
 
-Use the App Router with Turbopack and wrap your config with `withFlags`.
+Use the App Router with Turbopack and wrap your config with `withPrecomputedRoutes`.
 The plugin reads your declarations at startup. Restart the development server
 after changing the routes, registry structure or matchers.
+
+## Combine Precompute with the Flags SDK
+
+Precompute does not require `flags` or `@flags-sdk/next`. If you already use
+`withFlags` for flag files, request binding or the flag manifest, keep it.
+Wrap the result so Precompute checks the final routes and rewrites:
+
+```ts
+// next.config.ts
+import { withFlags } from '@flags-sdk/next/plugin';
+import { withPrecomputedRoutes } from '@flags-sdk/precompute/next/plugin';
+
+export default withPrecomputedRoutes(withFlags({}));
+```
+
+Use the same Proxy wrapper with or without the Flags SDK.
 
 ## Share a layout across pages
 
@@ -65,7 +81,7 @@ have a Proxy, put your logic in the callback.
 
 ```ts
 // proxy.ts
-import { withPrecomputed } from '@flags-sdk/next';
+import { withPrecomputed } from '@flags-sdk/precompute/next';
 import { NextResponse } from 'next/server';
 import { precomputed } from './variants';
 

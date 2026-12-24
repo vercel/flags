@@ -1,4 +1,5 @@
 import { withFlags } from '@flags-sdk/next/plugin';
+import { withPrecomputedRoutes } from '@flags-sdk/precompute/next/plugin';
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
@@ -6,4 +7,4 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
 };
 
-export default withFlags(nextConfig);
+export default withPrecomputedRoutes(withFlags(nextConfig));

@@ -2,6 +2,25 @@
 
 [Architecture index](README.md) · [Item implementation](../src/item.ts) · [Flag types](../../flags/src/flag-types.ts) · [Tests](../src/index.test.ts)
 
+## Why Precompute owns the Next.js plugin
+
+A pricing page can select a billing cycle from a URL without evaluating
+a flag. The first draft put route checks in `withFlags` and the Proxy wrapper
+in `@flags-sdk/next`. That required a peer installation of `flags` and ran
+flag file discovery for a page with no flags. It also made every Flags app
+install Precompute and scan for marked routes.
+
+Precompute now ships three entry points. Import the root for values and
+rules, `/next` for Proxy, and `/next/plugin` for configuration. Next.js is
+an optional peer. Keep the filesystem and Babel parser in the plugin so
+that neither the core nor Proxy loads them. Keep `flags` in dev dependencies
+for compatibility tests only.
+
+Apps using both integrations wrap `withFlags(config)` in
+`withPrecomputedRoutes`. The outer plugin sees the resolved config and
+checks rewrites. The inner plugin still owns flag files, framework binding
+and the flag manifest. See the [example](../../../tests/next-16/next.config.ts).
+
 ## The property identifies the evaluation
 
 The declaration in [variants.ts](../../../tests/next-16/variants.ts) has four

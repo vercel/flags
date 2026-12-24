@@ -1,10 +1,10 @@
-import { CODE_PREFIX, type Precomputed } from '@flags-sdk/precompute';
 import {
   type NextFetchEvent,
   type NextProxy,
   type NextRequest,
   NextResponse,
 } from 'next/server.js';
+import { CODE_PREFIX, type Precomputed } from '../index';
 
 type Continue = (
   init?: Parameters<typeof NextResponse.next>[0],
@@ -37,7 +37,7 @@ export function withPrecomputed(
   const manifest = process.env.FLAGS_PRECOMPUTED_ROUTES;
   if (!manifest) {
     throw new Error(
-      'withPrecomputed requires withFlags and at least one [=group] page',
+      'withPrecomputed requires withPrecomputedRoutes in next.config and at least one [=group] page',
     );
   }
   const routes: Record<string, string[]> = JSON.parse(manifest);

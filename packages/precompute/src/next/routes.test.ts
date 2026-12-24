@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { NextConfig } from 'next';
 import { afterEach, expect, it } from 'vitest';
-import { checkedRewrites, precomputedRoutes } from './precomputed-routes';
+import { withPrecomputedRoutes } from './plugin';
+import { checkedRewrites, precomputedRoutes } from './routes';
 
 const guard = '/:path*/flg~:code/:rest*';
 const dirs: string[] = [];
@@ -32,7 +34,7 @@ function app({
   writeFileSync(
     join(dir, 'src/proxy.ts'),
     `
-    import {withPrecomputed} from '@flags-sdk/next';
+    import {withPrecomputed} from '@flags-sdk/precompute/next';
     import {registry} from './groups';
     export const config = {matcher:[${matcher}]};
     export default ${wrapper}(registry, handler);
@@ -67,10 +69,31 @@ it('reports duplicate item keys with the conflicting route before running any ap
   ).rejects.toThrow(/\[=root\].*discount.*already defined in "root"/);
 });
 
-it('requires the guard even if all public paths match', async () => {
-  await expect(
-    precomputedRoutes(app({ matcher: "'/', '/pricing', '/checkout'" }), {}),
-  ).rejects.toThrow(guard);
+it('requires the guard in dev and at build time even if all public paths match', async () => {
+  const dir = app({ matcher: "'/', '/pricing', '/checkout'" });
+  const configure = withPrecomputedRoutes({}, { dir });
+  for (const phase of ['phase-development-server', 'phase-production-build']) {
+    await expect(configure(phase, { defaultConfig: {} })).rejects.toThrow(
+      guard,
+    );
+  }
+});
+
+it('checks the resolved config and preserves the app environment without mutating it', async () => {
+  const config: NextConfig = {
+    env: { SITE: 'store' },
+    rewrites: async () => [{ source: '/sale', destination: '/flg~1~0' }],
+  };
+  const configure = withPrecomputedRoutes(async () => config, { dir: app() });
+  const result = await configure('phase-production-build', {
+    defaultConfig: {},
+  });
+  expect(result.env?.SITE).toBe('store');
+  expect(JSON.parse(result.env!.FLAGS_PRECOMPUTED_ROUTES!)['/pricing']).toEqual(
+    ['[=root]', 'pricing', '[=pricing]'],
+  );
+  expect(config.env).toEqual({ SITE: 'store' });
+  await expect(result.rewrites!()).rejects.toThrow('Only withPrecomputed');
 });
 
 it('does not count a conditional matcher or an unrelated wrapper', async () => {

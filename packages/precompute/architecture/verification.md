@@ -14,19 +14,27 @@ changing Next.js code. The local reference build used Node 24 and Next.js
 | --- | --- |
 | Callable items, flags or codes | [Core tests](../src/index.test.ts): type errors for missing inputs, distinct contexts, option lookup and round trips |
 | Constraints or generation | [Solver tests](../src/constraints.test.ts): nested vs joint results, fixed parents, impossible children, pruning and runtime conflicts |
-| Build checks | [Route tests](../../framework-next/src/precomputed-routes.test.ts): matchers, import bindings, key collisions and rewrite destinations |
-| Proxy behavior | [Wrapper test](../../framework-next/src/precomputed.test.ts): ordering, custom responses, query preservation and single evaluation |
+| Build checks | [Route tests](../src/next/routes.test.ts): matchers, import bindings, key collisions and rewrite destinations |
+| Proxy behavior | [Wrapper test](../src/next/proxy.test.ts): ordering, custom responses, query preservation and single evaluation |
 | Framework or transport changes | Production build and Playwright below; unit tests do not establish host cache behavior |
 
 Run from the repository root. The package builds supply the entry points
 that the fixture imports. Type checking is separate from Vitest.
 
 ```sh
-pnpm --filter '@flags-sdk/next...' run build
+pnpm --filter '@flags-sdk/next...' --filter @flags-sdk/precompute run build
 pnpm --filter @flags-sdk/precompute --filter @flags-sdk/next run type-check
 pnpm --filter @flags-sdk/precompute --filter @flags-sdk/next run test
 pnpm --filter @flags-sdk/precompute --filter @flags-sdk/next run check
 ```
+
+## Check the package boundary
+
+Build the [quickstart](../README.md) with the packed Precompute package in
+a Next.js 16 project that cannot resolve `flags` or `@flags-sdk/next`.
+Expect two static pricing pages and a 404 for a direct request to either
+internal path. The workspace fixture alone cannot catch an accidental
+dependency because it has both Flags packages installed.
 
 ## Reproduce the production example
 

@@ -21,14 +21,14 @@ without rebuilding the page. No signing key is required.
 ## Quickstart: two prices, one route
 
 Start with a Next.js 16 App Router project using Turbopack. This example uses
-a query parameter so you can try both prices without setting up a flag provider.
+a query parameter. You only need Precompute. No Flags SDK or provider is required.
 
-**Install the preview.** Download `flags.tgz`, `next.tgz` and `precompute.tgz`
-from the same [package preview](https://github.com/vercel/flags/pull/804#issuecomment-8031781850)
+**Install the preview.** Download `precompute.tgz`
+from the [package preview](https://github.com/vercel/flags/pull/804#issuecomment-8031781850)
 into your project root, then run:
 
 ```sh
-pnpm add ./flags.tgz ./next.tgz ./precompute.tgz
+pnpm add ./precompute.tgz
 ```
 
 ### 1. Declare the possible outcomes
@@ -59,9 +59,9 @@ Wrap your Next.js config. The plugin finds the pages and checks the matchers.
 
 ```ts
 // next.config.ts
-import { withFlags } from '@flags-sdk/next/plugin';
+import { withPrecomputedRoutes } from '@flags-sdk/precompute/next/plugin';
 
-export default withFlags({});
+export default withPrecomputedRoutes({});
 ```
 
 The first matcher selects `/pricing`. The second lets Proxy reject direct
@@ -70,7 +70,7 @@ Proxy, [keep your handler and matchers](docs/nextjs.md#keep-your-proxy-logic).
 
 ```ts
 // proxy.ts
-import { withPrecomputed } from '@flags-sdk/next';
+import { withPrecomputed } from '@flags-sdk/precompute/next';
 import { precomputed } from './variants';
 
 export const config = {

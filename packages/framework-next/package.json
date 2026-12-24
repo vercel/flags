@@ -108,11 +108,6 @@
     "next": "16.4.6",
     "tsup": "8.5.1",
     "typescript": "^5.9.3",
-    "vitest": "4.1.12",
-    "@babel/types": "7.29.7"
-  },
-  "dependencies": {
-    "@babel/parser": "7.29.7",
-    "@flags-sdk/precompute": "workspace:*"
+    "vitest": "4.1.12"
   }
 }

@@ -1,4 +1,4 @@
-import { withPrecomputed } from '@flags-sdk/next';
+import { withPrecomputed } from '@flags-sdk/precompute/next';
 import { precompute } from 'flags';
 import { NextResponse } from 'next/server';
 import { precomputedFlags } from './precomputed-flags';

@@ -1,6 +1,6 @@
 # Route discovery and build checks
 
-[Architecture index](README.md) · [Plugin](../../framework-next/src/plugin.ts) · [Discovery and analysis](../../framework-next/src/precomputed-routes.ts) · [Tests](../../framework-next/src/precomputed-routes.test.ts)
+[Architecture index](README.md) · [Plugin](../src/next/plugin.ts) · [Discovery and analysis](../src/next/routes.ts) · [Tests](../src/next/routes.test.ts)
 
 ## Why two markers
 
@@ -19,12 +19,11 @@ that slot with a different sibling parameter such as `[locale]`.
 
 ## From page to manifest
 
-During `next dev` startup and `next build`, `withFlags` runs `precomputedRoutes`.
+During `next dev` startup and `next build`, `withPrecomputedRoutes` runs `precomputedRoutes`.
 It scans `app` or `src/app` for page files using the configured extensions.
 Private and hidden directories are skipped. The integration has no work to do
 if there are no marked pages. Restart development after changing routes,
-the registry shape or Proxy configuration; the flags-module watcher is not a
-watcher for this manifest.
+the registry shape or Proxy configuration. The plugin does not watch files.
 
 For `app/variants/[=root]/(shop)/pricing/[=pricing]/page.tsx`:
 
@@ -55,7 +54,7 @@ or providers to find the registry keys.
   unconditional entries. A string or a literal object containing just
   `source` counts. An entry with `has` or `missing` does not. Extra customer
   entries are allowed. No attempt is made to prove equivalent regex coverage.
-- Check a direct `withPrecomputed` call imported from `@flags-sdk/next`.
+- Check a direct `withPrecomputed` call imported from `@flags-sdk/precompute/next`.
   The registry must be a visible `definePrecomputed` call. Prefer a named
   export in a relative module, as in [the example](../../../tests/next-16/proxy.ts).
   The parser follows a limited set of local imports, not arbitrary re-exports
@@ -66,6 +65,6 @@ or providers to find the registry keys.
   flattened together. The core repeats this check for non-Next consumers.
 
 The plugin rejects static export and disabled Proxy URL normalization.
-It also checks [config rewrites](proxy.md). These checks require `withFlags`.
+It also checks [config rewrites](proxy.md). These checks require `withPrecomputedRoutes`.
 Source analysis does not prove that an arbitrary handler calls `next()` or
 that a host routes traffic through the compiled Proxy.

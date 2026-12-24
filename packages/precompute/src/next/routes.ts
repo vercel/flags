@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import type { Node, Program } from '@babel/types';
-import { CODE_PREFIX, validateHierarchy } from '@flags-sdk/precompute';
 import type { NextConfig } from 'next';
+import { CODE_PREFIX, validateHierarchy } from '../index';
 
 const code = /^\[=(\w+)\]$/;
 const guard = `/:path*/${CODE_PREFIX}:code/:rest*`;
@@ -35,13 +35,13 @@ export function checkedRewrites(
           }
           if (part.includes(':') || part.includes('*')) {
             throw new Error(
-              `flags: Cannot verify rewrite to "${destination}" before a precomputed segment in /${template.join('/')}`,
+              `precompute: Cannot verify rewrite to "${destination}" before a precomputed segment in /${template.join('/')}`,
             );
           }
           if (code.test(segment)) {
             if (part.startsWith(CODE_PREFIX)) {
               throw new Error(
-                `flags: Only withPrecomputed can rewrite to "${destination}"`,
+                `precompute: Only withPrecomputed can rewrite to "${destination}"`,
               );
             }
             break;
@@ -81,13 +81,13 @@ function discover(app: string, extensions: string[]) {
     for (const part of template) {
       if (!code.test(part) && !/^[a-zA-Z0-9_-]+$/.test(part)) {
         throw new Error(
-          `flags: Unsupported precomputed route app/${parts.join('/')}. Use literal segments and [=group].`,
+          `precompute: Unsupported precomputed route app/${parts.join('/')}. Use literal segments and [=group].`,
         );
       }
     }
     const path = `/${template.filter((p) => !code.test(p)).join('/')}`;
     if (routes[path]) {
-      throw new Error(`flags: More than one precomputed page for ${path}`);
+      throw new Error(`precompute: More than one precomputed page for ${path}`);
     }
     routes[path] = template;
   }
@@ -105,7 +105,7 @@ async function parseFile(file: string) {
 
 function properties(node: Node | null | undefined, label: string) {
   if (node?.type !== 'ObjectExpression') {
-    throw new Error(`flags: Use an object literal for ${label}`);
+    throw new Error(`precompute: Use an object literal for ${label}`);
   }
   const result = new Map<string, Node>();
   for (const prop of node.properties) {
@@ -114,11 +114,11 @@ function properties(node: Node | null | undefined, label: string) {
       prop.computed ||
       (prop.key.type !== 'Identifier' && prop.key.type !== 'StringLiteral')
     ) {
-      throw new Error(`flags: Use explicit keys for ${label}`);
+      throw new Error(`precompute: Use explicit keys for ${label}`);
     }
     const key = prop.key.type === 'Identifier' ? prop.key.name : prop.key.value;
     if (result.has(key)) {
-      throw new Error(`flags: Duplicate key "${key}" in ${label}`);
+      throw new Error(`precompute: Duplicate key "${key}" in ${label}`);
     }
     result.set(key, prop.value);
   }
@@ -175,7 +175,9 @@ function checkMatchers(program: Program, routes: Record<string, string[]>) {
         paths.add(source.value);
       }
     } else {
-      throw new Error('flags: Use literal config.matcher entries in proxy.ts');
+      throw new Error(
+        'precompute: Use literal config.matcher entries in proxy.ts',
+      );
     }
   }
   const missing = [...Object.keys(routes), guard].filter(
@@ -188,7 +190,7 @@ function checkMatchers(program: Program, routes: Record<string, string[]>) {
       return `  '${path}' (${reason})`;
     });
     throw new Error(
-      'flags: Add unconditional entries to proxy.ts config.matcher:\n' +
+      'precompute: Add unconditional entries to proxy.ts config.matcher:\n' +
         lines.join('\n'),
     );
   }
@@ -206,7 +208,7 @@ function sdkCall(
       return node.arguments[0];
     }
   }
-  throw new Error(`flags: Expected ${name}(...) from ${source}`);
+  throw new Error(`precompute: Expected ${name}(...) from ${source}`);
 }
 
 // Read only keys. Never load a provider or evaluate application code in next.config.
@@ -214,13 +216,18 @@ async function itemKeys(proxy: string, program: Program) {
   const entry =
     program.body.find((s) => s.type === 'ExportDefaultDeclaration')
       ?.declaration ?? declaration(program, 'proxy');
-  let registry = sdkCall(program, entry, '@flags-sdk/next', 'withPrecomputed');
+  let registry = sdkCall(
+    program,
+    entry,
+    '@flags-sdk/precompute/next',
+    'withPrecomputed',
+  );
   if (registry?.type === 'Identifier') {
     const ref = imported(program, registry.name);
     if (ref) {
       if (!ref.source.startsWith('.') && !ref.source.startsWith('@/')) {
         throw new Error(
-          'flags: Use a local import for the precomputed registry',
+          'precompute: Use a local import for the precomputed registry',
         );
       }
       const base = resolve(dirname(proxy), ref.source.replace(/^@\//, './'));
@@ -229,7 +236,7 @@ async function itemKeys(proxy: string, program: Program) {
         .find((path) => statSync(path, { throwIfNoEntry: false })?.isFile());
       if (!file) {
         throw new Error(
-          `flags: Cannot find precomputed registry ${ref.source}`,
+          `precompute: Cannot find precomputed registry ${ref.source}`,
         );
       }
       program = await parseFile(file);
@@ -267,7 +274,7 @@ export async function precomputedRoutes(dir: string, config: NextConfig) {
     config.skipMiddlewareUrlNormalize
   ) {
     throw new Error(
-      'flags: Precomputed pages require Proxy with URL normalization',
+      'precompute: Precomputed pages require Proxy with URL normalization',
     );
   }
   const proxy = extensions
@@ -275,7 +282,7 @@ export async function precomputedRoutes(dir: string, config: NextConfig) {
     .find(existsSync);
   if (!proxy) {
     throw new Error(
-      'flags: Add proxy.ts with withPrecomputed for [=group] pages',
+      'precompute: Add proxy.ts with withPrecomputed for [=group] pages',
     );
   }
   const program = await parseFile(proxy);
@@ -289,7 +296,7 @@ export async function precomputedRoutes(dir: string, config: NextConfig) {
       validateHierarchy(keys, names);
     } catch (error) {
       throw new Error(
-        `flags: ${relative(dir, app)}/${template.join('/')}: ${(error as Error).message}`,
+        `precompute: ${relative(dir, app)}/${template.join('/')}: ${(error as Error).message}`,
       );
     }
   }

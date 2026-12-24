@@ -26,11 +26,27 @@
     ".": {
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./next": {
+      "import": "./dist/next.js",
+      "require": "./dist/next.cjs"
+    },
+    "./next/plugin": {
+      "import": "./dist/next-plugin.js",
+      "require": "./dist/next-plugin.cjs"
     }
   },
   "main": "./dist/index.js",
   "typesVersions": {
     "*": {
+      "next": [
+        "dist/next.d.ts",
+        "dist/next.d.cts"
+      ],
+      "next/plugin": [
+        "dist/next-plugin.d.ts",
+        "dist/next-plugin.d.cts"
+      ],
       "*": [
         "dist/*.d.ts",
         "dist/*.d.cts"
@@ -43,9 +59,22 @@
     "type-check": "tsc --noEmit",
     "test": "vitest --run"
   },
+  "dependencies": {
+    "@babel/parser": "7.29.7"
+  },
+  "peerDependencies": {
+    "next": ">=16.0.0"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@babel/types": "7.29.7",
     "@types/node": "22.14.0",
     "flags": "workspace:*",
+    "next": "16.4.6",
     "tsup": "8.5.1",
     "typescript": "^5.9.3",
     "vitest": "4.1.12"

@@ -1,7 +1,7 @@
-import { definePrecomputed, item } from '@flags-sdk/precompute';
 import { type NextFetchEvent, NextRequest, NextResponse } from 'next/server.js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { withPrecomputed } from './precomputed';
+import { definePrecomputed, item } from '../index';
+import { withPrecomputed } from './proxy';
 
 afterEach(() => {
   vi.unstubAllEnvs();

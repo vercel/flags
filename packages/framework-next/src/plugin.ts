@@ -19,7 +19,6 @@ import {
   writeFlagsFilesDeclarations,
 } from 'flags/tooling';
 import type { NextConfig } from 'next';
-import { checkedRewrites, precomputedRoutes } from './precomputed-routes';
 
 /**
  * The module behind the alias `flags/framework`: the binding of Next.js.
@@ -395,28 +394,6 @@ export function withFlags<T extends object>(
     // The project of Next.js: Next.js loads the configuration there
     const modulesFile = modulesFileOf(process.cwd());
     prepareModules(phase, dir, modulesFile, options.declarations ?? true);
-    const result = addFlags(
-      resolved,
-      dir,
-      modulesFile,
-      options.declarations ?? true,
-    );
-    if (
-      phase === PHASE_DEVELOPMENT_SERVER ||
-      phase === PHASE_PRODUCTION_BUILD
-    ) {
-      const routes = await precomputedRoutes(dir, result);
-      if (routes) {
-        const config: NextConfig = result;
-        if (config.rewrites) {
-          config.rewrites = checkedRewrites(config.rewrites, routes);
-        }
-        config.env = {
-          ...config.env,
-          FLAGS_PRECOMPUTED_ROUTES: JSON.stringify(routes),
-        };
-      }
-    }
-    return result;
+    return addFlags(resolved, dir, modulesFile, options.declarations ?? true);
   };
 }
