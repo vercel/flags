@@ -12,6 +12,7 @@ import type {
   ReadonlyRequestCookies,
 } from 'flags';
 import { unstable_rethrow } from 'next/navigation';
+import { connection } from 'next/server';
 import { isInternalNextError } from './is-internal-next-error';
 
 // An async import, because the alias puts this module into each bundle,
@@ -19,33 +20,10 @@ import { isInternalNextError } from './is-internal-next-error';
 // imported at the top level. The module is kept, so that each later call
 // needs no extra await.
 let headersModulePromise: Promise<typeof import('next/headers')> | undefined;
-let headersModule: typeof import('next/headers') | undefined;
 
-/**
- * `io` of `next/cache`, which Next.js has since 16.3.0. It is loaded with
- * `next/headers`, so only in the App Router, and is not known before then.
- */
-let ioOfNext: (() => Promise<void>) | undefined;
-
-async function loadHeadersModule(): Promise<typeof import('next/headers')> {
-  if (!headersModulePromise) {
-    // Both together, so io is known before the first request is read
-    headersModulePromise = Promise.all([
-      import('next/headers'),
-      import('next/cache'),
-    ]).then(([headersOfNext, cache]) => {
-      // Next.js before 16.3.0 has no io
-      const io: unknown = cache.io;
-      if (typeof io === 'function') {
-        ioOfNext = io as () => Promise<void>;
-      }
-      return headersOfNext;
-    });
-  }
-  if (!headersModule) {
-    headersModule = await headersModulePromise;
-  }
-  return headersModule;
+function loadHeadersModule() {
+  headersModulePromise ??= import('next/headers');
+  return headersModulePromise;
 }
 
 /**
@@ -65,7 +43,7 @@ export class FlagInCacheError extends Error {
 }
 
 /**
- * Whether Next.js rejected `headers()` or `cookies()` because of a cache
+ * Whether Next.js rejected a request API because of a cache
  * scope. Next.js has no public API for it, so the message is the signal. The
  * wording changes between versions, e.g. `inside "use cache"` before 16.4.6,
  * and ``inside `"use cache"` `` since, so the check only looks for the name
@@ -85,7 +63,7 @@ export function isCacheScopeError(error: unknown): boolean {
 }
 
 /**
- * Calls a function of `next/headers`, and replaces the error of a cache
+ * Calls a request API, and replaces the error of a cache
  * scope with a clear error. Other errors stay as they are.
  */
 async function readRequest<T>(read: () => Promise<T>): Promise<T> {
@@ -120,24 +98,33 @@ export function isNextSignal(error: unknown): boolean {
 }
 
 /**
- * Call and await it before a synchronous read of the clock or of randomness
- * which follows the request data, e.g. `Date.now()` after `cookies()`.
- *
- * With Cache Components, Next.js prerenders a page also at runtime, for a
- * prefetch, and `cookies()` resolves there. A read of the clock after it
- * aborts that prerender. `io()` of Next.js suspends the prerender instead,
- * so only the code after it is left out. In a real request it resolves
- * immediately.
- *
- * It does nothing before the request was read from `next/headers`, and in
- * Next.js before 16.3.0. Only a render of the App Router can be such a
- * prerender, and it reads the request from `next/headers` first.
- *
- * @internal
+ * Unlike cookies() and headers(), connection() suspends runtime prefetches
+ * and rejects private caches. Check even when the caller supplies a request:
+ * the current render can still be inside a cache scope.
  */
+async function beforeEvaluation(hasSuppliedRequest: boolean): Promise<void> {
+  try {
+    await readRequest(connection);
+  } catch (error) {
+    // Pages Router and proxy calls have a request but no App Router store.
+    if (
+      hasSuppliedRequest &&
+      error instanceof Error &&
+      error.message.includes('was called outside a request scope')
+    ) {
+      return;
+    }
+    throw error;
+  }
+}
+
+/** Checking token expiry needs the clock, not another request lookup. */
 export async function beforeSyncIO(): Promise<void> {
-  if (ioOfNext) {
-    await ioOfNext();
+  const cache = await import('next/cache');
+  // Next.js before 16.3 has no io(). Avoid a named import on those versions.
+  const io = Reflect.get(cache, 'io');
+  if (typeof io === 'function') {
+    await io();
   }
 }
 
@@ -164,5 +151,6 @@ export const binding: FrameworkBinding = {
     };
   },
   isFrameworkSignal: isNextSignal,
+  beforeEvaluation,
   beforeSyncIO,
 };

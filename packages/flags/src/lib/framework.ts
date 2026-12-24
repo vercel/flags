@@ -50,6 +50,12 @@ export interface FrameworkBinding {
    */
   isFrameworkSignal(error: unknown): boolean;
   /**
+   * Wait for a live request before the SDK reads a flag, including a value
+   * already evaluated in this request. The caller can supply the request
+   * directly or through onInvoke, even outside the framework's request scope.
+   */
+  beforeEvaluation?(hasSuppliedRequest: boolean): Promise<void>;
+  /**
    * The SDK calls and awaits it before a synchronous read of the clock which
    * follows the request data, e.g. the check of the expiry of an override
    * token. A framework which prerenders with the request data, e.g. Next.js

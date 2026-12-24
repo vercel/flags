@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
+vi.mock('next/server', () => ({ connection: async () => {} }));
+
 vi.mock('next/headers', () => ({
   headers: mocks.headers,
   cookies: mocks.cookies,
