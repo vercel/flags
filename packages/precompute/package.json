@@ -1,0 +1,53 @@
+{
+  "name": "@flags-sdk/precompute",
+  "description": "Precompute finite groups of request values for static routes",
+  "version": "0.1.0-standard.0",
+  "keywords": [
+    "feature flags",
+    "precompute",
+    "static generation"
+  ],
+  "author": "Dominik Ferber <dominik@vercel.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vercel/flags.git",
+    "directory": "packages/precompute"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "main": "./dist/index.js",
+  "typesVersions": {
+    "*": {
+      "*": [
+        "dist/*.d.ts",
+        "dist/*.d.cts"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "check": "biome check",
+    "type-check": "tsc --noEmit",
+    "test": "vitest --run"
+  },
+  "devDependencies": {
+    "@types/node": "22.14.0",
+    "flags": "workspace:*",
+    "tsup": "8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "4.1.12"
+  }
+}

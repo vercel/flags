@@ -1415,7 +1415,17 @@ importers:
   packages/framework-hono: {}
 
   packages/framework-next:
+    dependencies:
+      '@babel/parser':
+        specifier: 7.29.7
+        version: 7.29.7
+      '@flags-sdk/precompute':
+        specifier: workspace:*
+        version: link:../precompute
     devDependencies:
+      '@babel/types':
+        specifier: 7.29.7
+        version: 7.29.7
       '@types/node':
         specifier: 22.14.0
         version: 22.14.0
@@ -1470,6 +1480,24 @@ importers:
   packages/framework-tanstack-start: {}
 
   packages/framework-vite: {}
+
+  packages/precompute:
+    devDependencies:
+      '@types/node':
+        specifier: 22.14.0
+        version: 22.14.0
+      flags:
+        specifier: workspace:*
+        version: link:../flags
+      tsup:
+        specifier: 8.5.1
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.26)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.14.0)(msw@2.6.4(@types/node@22.14.0)(typescript@5.9.3))(vite@8.1.7(@types/node@22.14.0)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/prepare-flags-definitions:
     devDependencies:
@@ -1555,6 +1583,9 @@ importers:
       '@flags-sdk/next':
         specifier: workspace:*
         version: link:../../packages/framework-next
+      '@flags-sdk/precompute':
+        specifier: workspace:*
+        version: link:../../packages/precompute
       flags:
         specifier: workspace:*
         version: link:../../packages/flags
