@@ -2,24 +2,22 @@
 
 # @flags-sdk/precompute
 
-**Render once per variant. Choose one for each request.**
+**Dynamic at the speed of static.**
 
-Everyone visits `/pricing`. Customers in the US see **$100 a month**.
-Customers in Germany see **€90 a month**. You want the right currency in
-the first HTML response, without rendering the page for every visitor or
-switching prices in the browser.
+Run A/B tests from your CDN and keep your pages static. With Precompute,
+you render once per variant and choose what to serve on each request.
+For a two-variant experiment, **two page renders can serve a million visits.**
 
-**The visitor's market depends on the request. The prices are already known.**
-Precompute separates those two parts:
+| Where you choose the variant | What happens on each visit |
+| --- | --- |
+| In the browser | The page stays static, but visitors wait for JavaScript to resolve the flag or see the default variant flash first. |
+| On the server (SSR) | The first HTML response contains the right variant, but you pay for a fresh render on every request. |
+| **In Proxy with Precompute** | Proxy resolves the flag before the cache lookup. The CDN serves the matching prerendered HTML. |
 
-- **At build time**, Next.js creates a static page for each selected market.
-- **At request time**, Proxy selects the matching page. The URL stays
-  `/pricing`, and the page itself never reads a request header.
-
-**Declare all options up front. Prerender only the ones you need.** For
-example, build the US page and let [Incremental Static Regeneration (ISR)](docs/nextjs.md#limit-build-work)
-generate the German page on its first request. Next.js caches that page
-for later requests.
+When Proxy makes the decision at the edge, a nearby CDN location can serve
+the cached page without a trip to your origin. The first paint shows the
+right variant. No waiting for the browser to load JavaScript and then fetch
+a flag. No layout shift from swapping variants.
 
 ## Features
 
@@ -29,6 +27,20 @@ for later requests.
 - **Bring your own Proxy.** Keep your existing `proxy.ts`. The build catches missing matchers.
 - **Beyond feature flags.** Precompute any request-dependent value with a finite set of options.
 - **Framework-independent.** A standalone core package, with Next.js as the first integration.
+
+## Example: show local prices on a static page
+
+Everyone visits `/pricing`. A customer in the US sees **$100 a month**.
+A customer in Germany sees **€90 a month**. Both get the correct price
+in the initial HTML.
+
+You know both prices at build time. You only learn the visitor's market
+when the request arrives. Next.js builds both pages ahead of time, and
+Proxy selects the right one without a redirect.
+
+**Declare all options up front. Prerender only the ones you need.** You can
+also build just the US page and let [Incremental Static Regeneration (ISR)](docs/nextjs.md#limit-build-work)
+generate the German page on its first request. Next.js caches it for later visits.
 
 ## Quickstart: two currencies, one static route
 
