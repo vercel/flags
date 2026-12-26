@@ -1,12 +1,22 @@
+import { withPrecomputed } from '@flags-sdk/precompute';
 import { precompute } from 'flags';
-import { type NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { precomputedFlags } from './precomputed-flags';
 
 export const config = {
-  matcher: ['/', '/pages-router', '/app-router-static', '/pages-router-static'],
+  matcher: [
+    '/',
+    '/pages-router',
+    '/app-router-static',
+    '/pages-router-static',
+    '/variants/pricing',
+    '/variants/:root/pricing/:pricing',
+    '/offers/plans',
+    '/offers/:session/plans/:offer',
+  ],
 };
 
-export default async function proxy(request: NextRequest) {
+export default withPrecomputed(async (request, _event, next) => {
   if (
     request.nextUrl.pathname === '/' ||
     request.nextUrl.pathname === '/pages-router'
@@ -44,5 +54,7 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.rewrite(nextUrl.toString(), { request });
   }
 
-  return NextResponse.next();
-}
+  const response = await next();
+  response.headers.set('x-app-proxy', 'yes');
+  return response;
+});

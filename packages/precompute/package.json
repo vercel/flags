@@ -1,0 +1,67 @@
+{
+  "name": "@flags-sdk/precompute",
+  "description": "Prerender variants of Next.js pages and choose one per request",
+  "version": "0.1.0-standard.0",
+  "keywords": [
+    "nextjs",
+    "precompute",
+    "static generation",
+    "feature flags"
+  ],
+  "license": "MIT",
+  "author": "Dominik Ferber <dominik@vercel.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vercel/flags.git",
+    "directory": "packages/precompute"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./plugin": {
+      "import": "./dist/plugin.js",
+      "require": "./dist/plugin.cjs"
+    }
+  },
+  "main": "./dist/index.js",
+  "typesVersions": {
+    "*": {
+      "*": [
+        "dist/*.d.ts",
+        "dist/*.d.cts"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "check": "biome check",
+    "type-check": "tsc --noEmit",
+    "test": "vitest --run"
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.7",
+    "jiti": "2.7.0"
+  },
+  "peerDependencies": {
+    "next": ">=16.0.0"
+  },
+  "devDependencies": {
+    "@babel/types": "7.29.7",
+    "@types/node": "22.14.0",
+    "next": "16.4.6",
+    "tsup": "8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "4.1.12"
+  }
+}
