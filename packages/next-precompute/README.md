@@ -2,9 +2,11 @@
 
 **Dynamic at the speed of static.**
 
-Run A/B tests on static Next.js pages. At build time, Next.js prerenders a page for each variant. When someone visits, your code chooses a variant and the CDN can serve the ready page from a nearby cache.
+Serve multiple versions of a static Next.js page at one URL. At build time, Next.js prerenders each variant. On each request, your code chooses which page to serve.
 
-Visitors see the right version on the first paint. The browser doesn't have to fetch an experiment result and swap content after the page loads. Your server doesn't have to render the page for every visit.
+Show prices in the visitor’s currency, honor a saved theme, or run an A/B test. Only the choice depends on the request.
+
+The CDN can serve the selected page from a nearby cache without asking your server to render it again. Visitors see the right content on the first paint, without waiting for the browser to fetch a decision and swap content.
 
 ## Features
 
@@ -16,7 +18,7 @@ Visitors see the right version on the first paint. The browser doesn't have to f
 
 ## Example
 
-Your US pricing page has an experiment. Some visitors get an annual discount. Your German pricing page always shows the standard price.
+Everyone visits `/pricing`. US visitors see prices in dollars and may see an annual offer. German visitors always see the standard price in euros.
 
 | Market | Discount | Page |
 | --- | --- | --- |
@@ -24,7 +26,7 @@ Your US pricing page has an experiment. Some visitors get an annual discount. Yo
 | US | On | US pricing with an annual offer |
 | DE | Off | Standard German pricing |
 
-Three pages cover every visitor. There's no fourth page for a German discount because your app never offers one.
+Next.js builds three pages. You can leave out the fourth combination because the offer is only available in the US.
 
 ## Quickstart
 
@@ -45,7 +47,7 @@ import { withPrecompute } from '@flags-sdk/next-precompute/plugin';
 export default withPrecompute({});
 ```
 
-**2. Declare the variants and choose one per request.** This example uses two headers so you can try it locally. In production, use your market data and experiment assignment.
+**2. Declare the variants and choose one per request.** This example uses two headers so you can try it locally. In production, use your own market and promotion rules.
 
 ```ts
 // app/pricing/[=pricing]/precompute.ts
