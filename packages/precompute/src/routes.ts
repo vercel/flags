@@ -57,19 +57,10 @@ export function checkedRewrites(
 
 export function discover(app: string, extensions: string[]) {
   const routes: Routes = Object.create(null);
-  const files = new Map<string, string>();
+  const files = new Map<string, { file: string; parents: string[] }>();
   const ordinary = new Set<string>();
   function visit(dir: string, parts: string[]) {
     const entries = readdirSync(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (
-        entry.isDirectory() &&
-        !entry.name.startsWith('_') &&
-        !entry.name.startsWith('.')
-      ) {
-        visit(join(dir, entry.name), [...parts, entry.name]);
-      }
-    }
     const name = code.exec(parts.at(-1) ?? '')?.[1];
     if (name) {
       if (files.has(name)) {
@@ -83,7 +74,21 @@ export function discover(app: string, extensions: string[]) {
           `precompute: Add one precompute.ts or precompute.js to app/${parts.join('/')}`,
         );
       }
-      files.set(name, join(dir, modules[0]!.name));
+      const parents = parts
+        .slice(0, -1)
+        .filter((part) => code.test(part))
+        .map((part) => part.slice(2, -1));
+      files.set(name, { file: join(dir, modules[0]!.name), parents });
+    }
+    // Register ancestors before any segment that depends on them.
+    for (const entry of entries) {
+      if (
+        entry.isDirectory() &&
+        !entry.name.startsWith('_') &&
+        !entry.name.startsWith('.')
+      ) {
+        visit(join(dir, entry.name), [...parts, entry.name]);
+      }
     }
     if (
       !extensions.some((ext) => entries.some((e) => e.name === `page.${ext}`))

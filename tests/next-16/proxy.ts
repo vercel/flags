@@ -11,6 +11,8 @@ export const config = {
     '/pages-router-static',
     '/variants/pricing',
     '/variants/:root/pricing/:pricing',
+    '/offers/plans',
+    '/offers/:session/plans/:offer',
   ],
 };
 

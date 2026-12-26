@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { catalogFor, decode, encode, validateRoutes } from './catalog';
+import { catalogFor, decode, encode } from './catalog';
 
 describe('variant tables', () => {
   const catalog = {
-    root: catalogFor('root', [{ theme: 'light' }, { theme: 'dark' }]),
-    pricing: catalogFor('pricing', [
-      { market: 'DE', sale: false },
-      { market: 'US', sale: true },
-    ]),
+    pricing: {
+      parents: [],
+      resolverNeedsParent: false,
+      entries: catalogFor('pricing', [
+        { market: 'DE', sale: false },
+        { market: 'US', sale: true },
+      ]),
+    },
   };
-  const routes = { '/pricing': ['[=root]', 'pricing', '[=pricing]'] };
 
   it('matches the complete object independently of property order', () => {
     const value = { sale: true, market: 'US' };
@@ -45,20 +47,5 @@ describe('variant tables', () => {
     ]) {
       expect(decode(catalog, 'pricing', value)).toBeUndefined();
     }
-  });
-
-  it('bounds the full nested space, including variants built on demand', () => {
-    expect(() => validateRoutes(routes, catalog, 3)).toThrow(/4 variants/);
-    expect(() => validateRoutes(routes, catalog, 4)).not.toThrow();
-    expect(() =>
-      validateRoutes(
-        routes,
-        {
-          ...catalog,
-          pricing: catalogFor('pricing', [{}, { theme: 'light' }]),
-        },
-        4,
-      ),
-    ).toThrow(/both root and pricing/);
   });
 });

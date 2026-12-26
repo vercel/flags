@@ -13,6 +13,7 @@ The CDN can serve the selected page from a nearby cache without asking your serv
 - **Static by default.** Prerender every variant, or build only the popular ones and let Next.js cache the rest on first request.
 - **One public URL.** Serve different versions of `/pricing` without a redirect or a visible variant ID.
 - **Typed variants.** Declare valid combinations once. TypeScript infers what your resolver can return and what your page can read.
+- **Fewer combinations.** [Restrict child variants](./docs/parent-variants.md) by parent values. For example, only signed-out visitors can see a trial offer.
 - **Your Proxy stays yours.** Keep your existing logic. The build checks that your matchers cover the routes you configured.
 - **Zero secrets.** No signing keys, environment variables, or Flags SDK installation required for precompute.
 
@@ -110,7 +111,7 @@ Only the second page shows the annual offer. Run `next dev` or `next build` to g
 
 ## When to use it
 
-Use precompute when many visitors share a small set of **public** pages. Every possible result must appear in `variants()`. Undeclared results throw. The default limit is 4,096 combinations per route, including parent segments. Each extra variant divides cache traffic, even if you skip it at build time.
+Use precompute when many visitors share a small set of **public** pages. Every possible result must appear in `variants()`. Undeclared results throw. The default limit is 4,096 valid combinations per route, including parent segments. Each extra variant divides cache traffic, even if you skip it at build time.
 
 Keep account data and access checks out of variants. Codes are short, unsigned indexes. Use literal paths and `[=name]` segments for these pages. Ordinary dynamic routes elsewhere in the app still work.
 

@@ -6,7 +6,7 @@ import {
   type NextRequest,
   NextResponse,
 } from 'next/server.js';
-import { encode } from './catalog';
+import { resolveRoute } from './resolve';
 
 type Continue = (
   init?: Parameters<typeof NextResponse.next>[0],
@@ -56,18 +56,13 @@ export function withPrecomputed(handler?: Handler): NextProxy {
       const names = template
         .filter((p) => p.startsWith('[='))
         .map((p) => p.slice(2, -1));
-      resolved ??= Promise.all(
-        names.map(async (name) => {
-          const { default: resolve } = await resolvers[name]!();
-          return [name, encode(catalog, name, await resolve(request))] as const;
-        }),
-      ).then((entries) => Object.fromEntries(entries));
+      resolved ??= resolveRoute(catalog, resolvers, names, request);
       const codes = await resolved;
       const parts = template.map((part) => {
         if (!part.startsWith('[=')) {
           return part;
         }
-        return codes[part.slice(2, -1)]!;
+        return codes[part.slice(1, -1)]!;
       });
       url.pathname = `/${parts.join('/')}`;
       destination = url.toString();

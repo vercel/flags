@@ -22,6 +22,8 @@ For a route without Cache Components you can return no paths at build time with 
 
 When a layout and page both export `generateStaticParams`, Next.js runs the page generator once per set of params the layout returns. If the layout selects two themes and the page selects two US prices, Next.js builds four pages. Apply the theme filter only in the layout.
 
+If the child declares [`variants(parent)`](./parent-variants.md), `staticParams` first selects the allowed child list for that parent. The build filter can only narrow that list. It cannot add an excluded variant.
+
 See [nested combinations](./nesting.md) for how to vary a child filter by parent or let each page choose its own parent variants.
 
 ## Check the result

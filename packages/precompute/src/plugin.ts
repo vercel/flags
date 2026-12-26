@@ -6,7 +6,7 @@ import {
   PHASE_DEVELOPMENT_SERVER,
   PHASE_PRODUCTION_BUILD,
 } from 'next/constants.js';
-import { type Catalog, catalogFor, validateRoutes } from './catalog';
+import { buildCatalog, type Definition } from './build-catalog';
 import { checkedRewrites, checkProxy, discover } from './routes';
 
 type ConfigFunction<T> = (
@@ -91,12 +91,13 @@ export function withPrecompute<T extends object>(
       moduleCache: false,
       alias: { '@': root },
     });
-    const catalog: Catalog = Object.create(null);
+    const definitions = new Map<string, Definition>();
+    const parentTypes: string[] = [];
     const types: string[] = [];
     const loaders: string[] = [];
-    for (const [name, file] of files) {
+    for (const [name, { file, parents }] of files) {
       const mod = await load.import<{
-        variants: () => unknown;
+        variants: Definition['variants'];
         default: unknown;
       }>(file);
       if (
@@ -107,21 +108,32 @@ export function withPrecompute<T extends object>(
           `precompute: ${file} must export variants() and a default resolver`,
         );
       }
-      catalog[name] = catalogFor(name, await mod.variants());
+      // Read arity here before Turbopack can remove unused arguments.
+      definitions.set(name, {
+        parents,
+        variants: mod.variants,
+        resolverNeedsParent: parents.length > 0 && mod.default.length >= 2,
+      });
       const key = JSON.stringify(name);
       const path = JSON.stringify(
         specifier(dir, file).replace(/\.(js|ts)$/, ''),
       );
+      const parentNames =
+        parents.map((parent) => JSON.stringify(parent)).join(' | ') || 'never';
+      parentTypes.push(`    ${key}: ${parentNames};`);
       types.push(`    ${key}: VariantOf<typeof import(${path}).variants>;`);
       loaders.push(
         `  [${key}]: () => import(${JSON.stringify(specifier(cache, file))}),`,
       );
     }
-    validateRoutes(routes, catalog, maxVariants);
+    const catalog = await buildCatalog(definitions, maxVariants);
     generate(
       join(dir, 'precompute-env.d.ts'),
       `import type { VariantOf } from '@flags-sdk/precompute';
 declare module '@flags-sdk/precompute' {
+  interface PrecomputeParents {
+${parentTypes.join('\n')}
+  }
   interface PrecomputeGroups {
 ${types.join('\n')}
   }

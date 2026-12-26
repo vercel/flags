@@ -4,6 +4,7 @@
 
 Declare valid variants separately for each segment. At build time, Next.js passes the parent’s generated params to the child. **Filter the parent once.** The child only needs to select its own variants.
 
+- [Restrict valid combinations by parent values](./parent-variants.md)
 - [Filter each level independently](#which-combinations-does-nextjs-build)
 - [Use a parent value in a child filter](#choose-different-prices-to-build-for-each-theme)
 - [Let each page choose its own parent variants](#choose-a-different-set-of-themes-for-each-page)
@@ -70,11 +71,11 @@ Use `matcher: ['/pricing', '/:root/pricing/:pricing']` in Proxy for this tree. P
 
 ## Which combinations are valid?
 
-Each `variants()` function declares its own list. It receives no parent or child values. The plugin reads the pricing list when it loads the configuration and reuses it for every theme. Two themes and three pricing variants give **six possible pages** for `/pricing`. The `maxVariants` limit counts all six, even if you build only one.
+In this example, both `variants()` functions take no arguments. Every theme can pair with every pricing variant. The plugin reads the pricing list once per configuration load. Two themes and three pricing variants give **six possible pages** for `/pricing`. The `maxVariants` limit counts all six, even if you build only one.
 
-At request time, Proxy passes the same request to both resolvers and runs them in parallel. Neither receives the other's result. The layout reads only `theme`. The pricing page reads `theme`, `market` and `discount`. Use unique segment names across the app and distinct property names along each path. Siblings can reuse property names.
+If a pairing must **never** occur, use [`variants(parent)` to restrict the child list](./parent-variants.md). The plugin counts the allowed children for each parent and adds those counts together. A build filter alone cannot enforce this rule.
 
-If a combination must **never** occur, declare the related values together. For example, the [pricing list](../README.md#example) keeps `market` and `discount` together and omits the German discount. Splitting them across segments would make all four pairings valid. A build filter cannot enforce this rule.
+Proxy runs independent resolvers in parallel. A resolver that declares `precompute(request, parent)` waits for its ancestors. The layout reads only `theme`. The pricing page reads `theme`, `market` and `discount`. Use unique segment names across the app and distinct property names along each path. Siblings can reuse property names.
 
 ## Which combinations does Next.js build?
 
@@ -124,7 +125,7 @@ export async function generateStaticParams({
     filter: ({ market }) => theme === 'light' || market === 'US',
   });
 
-  return generatePricing();
+  return generatePricing({ params });
 }
 ```
 
@@ -144,9 +145,9 @@ export function generateStaticParams() {
   const generatePricing = staticParams('pricing');
 
   return generateRoots().flatMap((root) =>
-    generatePricing().map((pricing) => ({ ...root, ...pricing })),
+    generatePricing({ params: root }).map((pricing) => ({ ...root, ...pricing })),
   );
 }
 ```
 
-This builds three light pricing pages. A sibling page that only needs the root segment can export `generateStaticParams = staticParams('root')` to build both themes.
+Pass the generated root params to the child helper so it can apply any parent constraints. This builds three light pricing pages. A sibling page that only needs the root segment can export `generateStaticParams = staticParams('root')` to build both themes.

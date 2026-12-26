@@ -1,7 +1,7 @@
 import { expectTypeOf, it } from 'vitest';
-import type { precomputed, staticParams, VariantOf } from './index';
+import type { Parent, precomputed, staticParams, VariantOf } from './index';
 
-const variants = async () =>
+const variants = async (_parent: Parent<'pricing'>) =>
   [
     { market: 'US', discount: false },
     { market: 'US', discount: true },
@@ -11,6 +11,11 @@ type Pricing = VariantOf<typeof variants>;
 type Root = { theme: 'light' | 'dark' };
 
 declare module './index' {
+  interface PrecomputeParents {
+    root: never;
+    pricing: 'root';
+    details: 'root' | 'pricing';
+  }
   interface PrecomputeGroups {
     root: Root;
     pricing: Pricing;
@@ -22,6 +27,8 @@ it('infers just the groups at this level and preserves variant correlations', ()
   type Page = Awaited<
     ReturnType<typeof precomputed<{ '=root': string; '=pricing': string }>>
   >;
+  expectTypeOf<Parent<'pricing'>>().toEqualTypeOf<Root>();
+  expectTypeOf<Parent<'details'>>().toEqualTypeOf<Root & Pricing>();
   expectTypeOf<Layout>().toEqualTypeOf<Root>();
   expectTypeOf<Page>().toEqualTypeOf<Root & Pricing>();
   expectTypeOf<

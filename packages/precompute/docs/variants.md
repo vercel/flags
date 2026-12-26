@@ -6,6 +6,8 @@ Each `precompute.ts` exports two functions. `variants()` returns a non-empty arr
 
 Use `as const` on a literal list and annotate the resolver with `VariantOf<typeof variants>`. This preserves relationships between properties. In the pricing example, when `market` is `'DE'`, TypeScript knows `discount` is `false`. The runtime checks the complete result even if TypeScript only knows the fields are strings and booleans.
 
+When a child depends on a layout decision, [declare `variants(parent)` and read `precompute(request, parent)`](./parent-variants.md). For example, you can exclude trial offers for signed-in visitors.
+
 ## Generate only valid variants
 
 Generate related options together. This example adds two offers only in markets where they are available. It never allocates an array of invalid combinations.

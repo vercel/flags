@@ -30,6 +30,8 @@ export default withPrecomputed(async (request, event, next) => {
 3. `await next()` selects the variant for the **original public path** and returns a rewrite. On unrelated paths it returns `NextResponse.next()`. You can pass Next.js response options to `next()` and add cookies or headers to the result.
 4. The wrapper checks for custom rewrites that supply a code. Return the response from `next()` to keep its rewrite and cache policy.
 
+If a child depends on the parent selection, [declare a second resolver parameter](./parent-variants.md). The wrapper validates both the child value and its pairing with the selected ancestors before rewriting.
+
 A direct `NextResponse.next()` bypasses selection. A custom rewrite to another public URL does not run Proxy a second time. Redirect to that URL if it needs its own selection. Keep internal paths out of `next.config` rewrites. The plugin rejects explicit code destinations and dynamic destinations it cannot verify near a code segment.
 
 ## Matchers

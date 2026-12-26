@@ -1,6 +1,6 @@
 import { catalog } from '@flags-sdk/precompute-data';
 import { notFound } from 'next/navigation.js';
-import { code, decode } from './catalog';
+import { code, indexes, type Params, readValues } from './catalog';
 
 export { withPrecomputed } from './proxy';
 
@@ -8,8 +8,18 @@ export { withPrecomputed } from './proxy';
 // biome-ignore lint/suspicious/noEmptyInterface: TypeScript merges the generated interface with this one.
 export interface PrecomputeGroups {}
 
+// biome-ignore lint/suspicious/noEmptyInterface: The plugin supplies each segment's ancestor names.
+export interface PrecomputeParents {}
+
+/** All ancestor variants of a segment, excluding its own values. */
+export type Parent<K extends keyof PrecomputeParents> = Selection<
+  PrecomputeParents[K] & Name
+>;
+
 export type VariantOf<
-  F extends () => readonly object[] | Promise<readonly object[]>,
+  F extends (
+    ...args: never[]
+  ) => readonly object[] | Promise<readonly object[]>,
 > = Awaited<ReturnType<F>>[number];
 
 type Name = keyof PrecomputeGroups & string;
@@ -28,25 +38,17 @@ type Selection<K extends Name> = {
 export async function precomputed<P extends object>(
   params: P | Promise<P>,
 ): Promise<Selection<NamesOf<P>>> {
-  const values: Record<string, unknown>[] = [];
-  for (const [key, value] of Object.entries(await params)) {
-    if (!key.startsWith('=')) {
-      continue;
-    }
-    const variant = decode(catalog, key.slice(1), value);
-    if (!variant) {
-      notFound();
-    }
-    values.push(variant);
-  }
-  if (!values.length) {
+  const resolved = await params;
+  if (!Object.keys(resolved).some((key) => key.startsWith('='))) {
     throw new Error(
       'precompute: Pass params from a route with a [=name] segment',
     );
   }
-  return Object.fromEntries(
-    values.flatMap((value) => Object.entries(value)),
-  ) as Selection<NamesOf<P>>;
+  const values = readValues(catalog, resolved as Params);
+  if (!values) {
+    notFound();
+  }
+  return values as Selection<NamesOf<P>>;
 }
 
 /** Choose which declared variants Next.js should generate at build time. */
@@ -54,15 +56,25 @@ export function staticParams<K extends Name>(
   name: K,
   options?: { filter?: (variant: PrecomputeGroups[K]) => boolean },
 ) {
-  return function generateStaticParams(): Array<Record<`=${K}`, string>> {
+  return function generateStaticParams({
+    params = {},
+  }: {
+    params?: Params;
+  } = {}): Array<Record<`=${K}`, string>> {
     if (!Object.hasOwn(catalog, name)) {
       throw new Error(`precompute: Unknown segment ${name}`);
     }
-    return catalog[name]!.flatMap((entry, index) => {
-      if (options?.filter && !options.filter(JSON.parse(entry))) {
-        return [];
+    const group = catalog[name]!;
+    const paths: Array<Record<`=${K}`, string>> = [];
+    for (const index of indexes(group, params)) {
+      if (
+        options?.filter &&
+        !options.filter(JSON.parse(group.entries[index]!))
+      ) {
+        continue;
       }
-      return [{ [`=${name}`]: code(index) } as Record<`=${K}`, string>];
-    });
+      paths.push({ [`=${name}`]: code(index) } as Record<`=${K}`, string>);
+    }
+    return paths;
   };
 }
