@@ -1,4 +1,5 @@
 import { withFlags } from '@flags-sdk/next/plugin';
+import { withPrecompute } from '@flags-sdk/next-precompute/plugin';
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
@@ -6,4 +7,4 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
 };
 
-export default withFlags(nextConfig);
+export default withPrecompute(withFlags(nextConfig));
