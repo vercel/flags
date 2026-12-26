@@ -18,6 +18,12 @@ Next.js prerenders the two US pages at build time. With on-demand static generat
 
 For a route without Cache Components you can return no paths at build time with `filter: () => false`. With Cache Components, generate at least one path. Leave dynamic params enabled for on-demand generation. Setting `dynamicParams = false` where supported makes excluded paths return 404.
 
+## Nested segments
+
+When a layout and page both export `generateStaticParams`, Next.js runs the page generator once per set of params the layout returns. If the layout selects two themes and the page selects two US prices, Next.js builds four pages. Apply the theme filter only in the layout.
+
+See [nested combinations](./nesting.md) for how to vary a child filter by parent or let each page choose its own parent variants.
+
 ## Check the result
 
 1. Run `next build` and check the concrete paths under the dynamic route.

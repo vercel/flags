@@ -1,6 +1,6 @@
 # Define the set of possible results
 
-[Quickstart](../README.md) · [Build filters](./static-generation.md)
+[Quickstart](../README.md) · [Build filters](./static-generation.md) · [Nested combinations](./nesting.md#which-combinations-are-valid)
 
 Each `precompute.ts` exports two functions. `variants()` returns a non-empty array of distinct JSON objects. The default export takes a Web `Request` and returns one of those objects. Both functions can be async.
 

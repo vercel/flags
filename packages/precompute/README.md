@@ -117,7 +117,7 @@ Keep account data and access checks out of variants. Codes are short, unsigned i
 ## Guides
 
 - [Choose what to prerender and use ISR](./docs/static-generation.md)
-- [Share variants across layouts and nested pages](./docs/nesting.md)
+- [Control nested variants and choose which combinations to build](./docs/nesting.md)
 - [Keep your existing Proxy and configure matchers](./docs/proxy.md)
 - [Generate variants and use the Flags SDK](./docs/variants.md)
 - [How discovery, types, and caching work](./docs/architecture.md)
