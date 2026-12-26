@@ -1,5 +1,12 @@
 # @flags-sdk/sveltekit
 
+## 0.1.0-standard.12
+
+### Patch Changes
+
+- Updated dependencies [[`6d6f7a7`](https://github.com/vercel/flags/commit/6d6f7a7b8d39735659d8b713220906f5b9564f49)]:
+  - flags@5.0.0-standard.12
+
 ## 0.1.0-standard.11
 
 ### Minor Changes
