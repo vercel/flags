@@ -1,6 +1,5 @@
 import type {
   BundledDefinitions,
-  ControllerInterface,
   Datafile,
   DatafileInput,
   InitializeOptions,
@@ -115,7 +114,7 @@ type ReadResult = [TaggedData, Metrics['cacheStatus']];
  * - Init fallback: constructor datafile → bundled → one-time fetch → throw
  * - Read fallback: in-memory value → constructor datafile → bundled → one-time fetch → throw
  */
-export class Controller implements ControllerInterface {
+export class Controller {
   private options: NormalizedOptions;
 
   // State machine

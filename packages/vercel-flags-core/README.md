@@ -2,7 +2,13 @@
 
 The core evaluation engine for [Vercel Flags](https://vercel.com/docs/flags/vercel-flags), the feature flag platform built into Vercel. This package provides direct access to the flag evaluation client, data fetching, and an [OpenFeature](https://openfeature.dev/) provider.
 
-For Next.js and SvelteKit applications, use the [Flags SDK](https://flags-sdk.dev/) with [`@flags-sdk/vercel`](https://flags-sdk.dev/providers/vercel) provider instead. Use `@vercel/flags-core` when you need lower-level control, are working with an unsupported framework, or want to use the OpenFeature standard.
+For Next.js applications, use the [Flags SDK](https://flags-sdk.dev/) with `@flags-sdk/next` and `VercelProvider` from `@vercel/flags-core/openfeature`. For SvelteKit, use `@flags-sdk/sveltekit`.
+
+## Next.js with Cache Components
+
+The Flags SDK waits for a request before it evaluates a flag. If you call core or the OpenFeature server SDK directly in a Server Component, call `await connection()` from `next/server` before evaluation. Evaluate flags outside cached functions. Pass the result to the cached function as an argument.
+
+Core uses `waitUntil` from `@vercel/functions` for background work. To use Next.js `after`, import it from `next/server` and pass `{ waitUntil: after }` to `createClient`.
 
 ## Installation
 

@@ -3,7 +3,7 @@ import {
   type BundledDefinitions,
   createClient,
   type FlagsClient,
-} from './index.default';
+} from './index';
 import { readBundledDefinitions } from './utils/read-bundled-definitions';
 
 vi.mock('./utils/read-bundled-definitions', () => ({

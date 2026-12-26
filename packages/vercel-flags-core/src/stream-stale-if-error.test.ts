@@ -5,7 +5,7 @@ import {
   type CreateClientOptions,
   createClient,
   type FlagsClient,
-} from './index.default';
+} from './index';
 import { readBundledDefinitions } from './utils/read-bundled-definitions';
 
 vi.mock('@vercel/oidc', () => ({ getVercelOidcToken: vi.fn() }));

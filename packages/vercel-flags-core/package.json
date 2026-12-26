@@ -19,44 +19,36 @@
   "type": "module",
   "exports": {
     ".": {
-      "next-js": {
-        "types": "./dist/index.next-js.d.ts",
-        "default": "./dist/index.next-js.js"
-      },
       "import": {
-        "types": "./dist/index.default.d.ts",
-        "default": "./dist/index.default.js"
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
       },
       "require": {
-        "types": "./dist/index.default.d.cts",
-        "default": "./dist/index.default.cjs"
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
       }
     },
     "./openfeature": {
-      "next-js": {
-        "types": "./dist/openfeature.next-js.d.ts",
-        "default": "./dist/openfeature.next-js.js"
-      },
       "import": {
-        "types": "./dist/openfeature.default.d.ts",
-        "default": "./dist/openfeature.default.js"
+        "types": "./dist/openfeature.d.ts",
+        "default": "./dist/openfeature.js"
       },
       "require": {
-        "types": "./dist/openfeature.default.d.cts",
-        "default": "./dist/openfeature.default.cjs"
+        "types": "./dist/openfeature.d.cts",
+        "default": "./dist/openfeature.cjs"
       }
     }
   },
-  "main": "./dist/index.default.js",
+  "main": "./dist/index.js",
   "typesVersions": {
     "*": {
       ".": [
-        "dist/index.default.d.ts",
-        "dist/index.default.d.cts"
+        "dist/index.d.ts",
+        "dist/index.d.cts"
       ],
       "openfeature": [
-        "dist/openfeature.default.d.ts",
-        "dist/openfeature.default.d.cts"
+        "dist/openfeature.d.ts",
+        "dist/openfeature.d.cts"
       ]
     }
   },
@@ -83,21 +75,16 @@
     "@arethetypeswrong/cli": "0.18.5",
     "@openfeature/server-sdk": "^1.17.1",
     "@types/node": "22.14.0",
-    "next": "16.4.6",
     "tsup": "8.5.1",
     "typescript": "^5.9.3",
     "vite": "8.1.7",
     "vitest": "4.1.12"
   },
   "peerDependencies": {
-    "@openfeature/server-sdk": "^1.17.1",
-    "next": "*"
+    "@openfeature/server-sdk": "^1.17.1"
   },
   "peerDependenciesMeta": {
     "@openfeature/server-sdk": {
-      "optional": true
-    },
-    "next": {
       "optional": true
     }
   },

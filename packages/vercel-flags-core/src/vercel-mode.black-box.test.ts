@@ -4,7 +4,7 @@ import {
   type BundledDefinitions,
   createClient,
   type FlagsClient,
-} from './index.default';
+} from './index';
 import { setRequestContext } from './test-utils';
 import { readBundledDefinitions } from './utils/read-bundled-definitions';
 

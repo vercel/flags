@@ -6,15 +6,12 @@ Core feature flag evaluation engine for Vercel. Handles flag evaluation, real-ti
 
 ```
 src/
-├── index.default.ts      # Default exports
-├── index.next-js.ts      # Next.js exports (with 'use cache')
-├── index.common.ts       # Shared exports
-├── index.make.ts         # Client factory
+├── index.ts              # Public exports
+├── client.ts             # Client lifecycle and exposure reporting
 ├── types.ts              # Type definitions
 ├── errors.ts             # Error classes
 ├── evaluate.ts           # Core evaluation logic
-├── controller-fns.ts     # Controller function wrappers + instance map
-├── create-raw-client.ts  # Raw client factory (ID-based indirection for 'use cache')
+├── client-evaluation.ts  # Read, evaluate and report one flag or a batch
 ├── controller/           # Controller (state machine) and I/O sources
 │   ├── index.ts              # Controller class
 │   ├── stream-source.ts      # StreamSource (wraps stream-connection)
@@ -26,7 +23,7 @@ src/
 │   ├── tagged-data.ts        # Data origin tagging types/helpers
 │   ├── normalized-options.ts # Option normalization
 │   └── typed-emitter.ts      # Lightweight typed event emitter
-├── openfeature.*.ts      # OpenFeature provider
+├── openfeature.ts        # OpenFeature provider
 ├── test-utils.ts         # Shared test helpers
 ├── utils/                # Utilities
 │   ├── usage-tracker.ts
@@ -45,8 +42,7 @@ src/
 createClient(sdkKey, options)
   → Controller (state machine, selects data origin and coordinates sources/cache)
     → StreamSource / PollingSource / HeaderSource / BundledSource (raw DatafileInput)
-  → create-raw-client (ID-based indirection for 'use cache' support)
-    → controller-fns (lookup by ID, evaluate, report)
+  → client-evaluation (evaluate and report with the client's controller)
   → FlagsClient (public API)
 ```
 
@@ -64,8 +60,7 @@ The Controller's `unauthorized` flag gates usage tracking and skips the final bl
 
 - **Sources emit raw data** — StreamSource, PollingSource, and BundledSource return/emit raw `DatafileInput`. The Controller selects the source origin. For live updates, `DatafileCache.updateFromSource()` checks version acceptance before tagging and storing data; the Controller tags initial/fallback snapshots passed to `seed()`.
 - **BundledSource is a plain class** — unlike StreamSource and PollingSource which extend TypedEmitter, BundledSource has no event listeners. The Controller calls its methods directly and uses return values.
-- **Tests are black-box** — all behavioral tests go through the public API (`createClient` from `./index.default`). Mock `readBundledDefinitions` and `internalReportValue` as observable I/O. Use `fetchMock` for network assertions.
-- **ID-based indirection** — `controller-fns.ts` holds a `controllerInstanceMap` (Map<number, ControllerInstance>) so that `'use cache'` wrappers in Next.js can pass serializable IDs instead of function references.
+- **Tests are black-box** — all behavioral tests go through the public API (`createClient` from `./index`). Mock `readBundledDefinitions` and `internalReportValue` as observable I/O. Use `fetchMock` for network assertions.
 
 ## Key Concepts
 
@@ -96,7 +91,7 @@ type FlagsClient = {
 On an `experiment` outcome, `resolveOutcome` reads the unit from `experiment.base`. A missing or non-string unit gets control with reason `not-enrolled`.
 
 - Without `experiment.layerId`: the `enrollmentSeed` ramp check (`rampPercentage`) decides enrollment. A unit outside the ramp gets control with reason `not-enrolled`.
-- With `experiment.layerId`: the layer comes from the top-level `layers` of the datafile, like `segments`. Each layer is `{ salt, allocations }`, and `allocations` maps an owner ID (for example the experiment ID) to its slot list. The datafile has one definition per layer, so all experiments of a layer read the same allocations. `evaluate` receives `layers` in `EvaluationParams` (`controller-fns.ts` passes `datafile.layers`, and `bulkEvaluate` shares it across flags).
+- With `experiment.layerId`: the layer comes from the top-level `layers` of the datafile, like `segments`. Each layer is `{ salt, allocations }`, and `allocations` maps an owner ID (for example the experiment ID) to its slot list. The datafile has one definition per layer, so all experiments of a layer read the same allocations. `evaluate` receives `layers` in `EvaluationParams` (`client-evaluation.ts` passes `datafile.layers`, and `bulkEvaluate` shares it across flags).
 - The unit is in slot `floor(xxHash32(unit, salt) * 1000 / 2**32)`. A layer has 1,000 slots. A slot list holds single slots and inclusive `[start, end]` ranges, in any order. If `allocations[experiment.id]` does not own the slot, the unit gets control with reason `not-in-layer`. The ramp check does not apply, because the owned slots are the ramp.
 - Layer data that is missing or not valid fails closed: control with reason `not-in-layer`. This includes no `layers`, an unknown `layerId` or a `layerId` that is not a string, a `salt` that is not an integer, `allocations` that is not an object, no own entry for the experiment, or a slot list entry that is not a slot from 0 to 999 or an ascending range of two slots. Lookups use own properties only. Evaluation never throws for it. Unknown fields are ignored.
 - An enrolled unit gets a variant from the flag `seed` and the experiment `weights`, with reason `experiment`.
@@ -237,11 +232,10 @@ Internal compact format for flag definitions:
 
 ## Entry Points
 
-The package has conditional exports based on environment:
+All frameworks use the same entry points:
 
-- **Default**: `./dist/index.default.js` - Standard usage
-- **Next.js**: `./dist/index.next-js.js` - Wraps functions with `'use cache'`
-- **OpenFeature**: `./openfeature` - OpenFeature server SDK provider
+- **Client**: `@vercel/flags-core`
+- **OpenFeature**: `@vercel/flags-core/openfeature`
 
 ## Commands
 
@@ -370,17 +364,14 @@ data, but every successful source response resets age and clears the failure.
 - At runtime: deduplicates by request context (per-instance WeakSet in UsageTracker)
 - During builds: deduplicates all reads to a single event (buildReadTracked flag in Controller), since there is no request context available
 - Uses a custom `waitUntil()` passed to `createClient`, or defaults to `@vercel/functions` (wrapped in try/catch for resilience)
-- The Next.js conditional export defaults to `after()` from `next/server`; an explicit `waitUntil` option always takes precedence
 - Exposure reporting does not block evaluation; `shutdown()` drains pending exposure reports for graceful shutdown in long-lived processes
 - On flush failure, events are re-queued for retry with a max queue size of 500 events (oldest events are dropped when exceeded)
 - `flush()` directly flushes queued events even when no scheduled flush is pending, ensuring events are not lost during `shutdown()`
 
 ### Client Management
 
-- Each client gets unique incrementing ID
-- Stored in `controllerInstanceMap` in `controller-fns.ts`
-- Supports multiple simultaneous clients
-- Necessary as we can't pass functions to `'use cache'` wrappers
+Each client owns its controller. Concurrent reads share initialization. A failed
+attempt or shutdown lets the next evaluation start a new attempt.
 
 ### configUpdatedAt Guard
 
@@ -388,7 +379,7 @@ The DatafileCache rejects incoming data (from stream or poll) if its `configUpda
 
 ### Evaluation Reporting
 
-- `internalReportValue` (defined in `lib/report-value.ts`, called from `controller-fns.ts`) reports flag evaluations to the Vercel request context
+- `internalReportValue` (defined in `lib/report-value.ts`, called from `client-evaluation.ts`) reports flag evaluations to the Vercel request context
 - Reports are sent for all evaluations where `datafile.projectId` exists, including error cases (e.g., FLAG_NOT_FOUND)
 
 ### Cache read policy
