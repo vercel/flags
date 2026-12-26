@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
-  beforeSyncIO,
+  type FrameworkBinding,
   loadFrameworkEnv,
   requireFramework,
 } from './lib/framework';
@@ -236,10 +236,14 @@ class RuntimeImpl {
    * @internal
    */
   async currentScope(
+    framework: FrameworkBinding | undefined,
     request?: FlagsRequestInit,
     secret?: string,
   ): Promise<RequestScope> {
     const stored = this.#storage.getStore();
+    if (framework?.beforeEvaluation) {
+      await framework.beforeEvaluation();
+    }
     if (request) {
       // The same request as the one of onInvoke: its state, with its secret
       if (
@@ -256,14 +260,7 @@ class RuntimeImpl {
     }
     // Each call reads the request of the framework, e.g. headers() of
     // Next.js, which makes the page dynamic, as expected for a flag
-    const scope = this.scopeOf(await requireFramework().getRequest());
-    // The code of the flag runs after the request: getEvaluationContext,
-    // the provider and decide. It can read the clock or
-    // randomness, e.g. Math.random(), which aborts a runtime prerender of
-    // Next.js with Cache Components. The framework can suspend the
-    // prerender here instead, e.g. with io() of Next.js.
-    await beforeSyncIO();
-    return scope;
+    return this.scopeOf(await (framework ?? requireFramework()).getRequest());
   }
 
   /**

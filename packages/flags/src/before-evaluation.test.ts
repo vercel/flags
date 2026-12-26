@@ -9,10 +9,6 @@ afterEach(() => {
   setFramework(undefined);
 });
 
-/**
- * A binding which records the order of its calls, as Next.js does it: the
- * request first, then io(), which suspends a runtime prerender.
- */
 function recordingBinding(order: string[]): FrameworkBinding {
   const headers = new Headers({ cookie: 'user=u1' });
   return {
@@ -25,14 +21,14 @@ function recordingBinding(order: string[]): FrameworkBinding {
       return { headers: headers as never };
     },
     isFrameworkSignal: () => false,
-    async beforeSyncIO() {
-      order.push('beforeSyncIO');
+    async beforeEvaluation() {
+      order.push('beforeEvaluation');
     },
   };
 }
 
-describe('beforeSyncIO of the framework', () => {
-  it('runs after the request is read and before the code of the flag', async () => {
+describe('beforeEvaluation of the framework', () => {
+  it('runs before the request is read and before the code of the flag', async () => {
     const order: string[] = [];
     setFramework(recordingBinding(order));
     const clock = defineSource({
@@ -54,8 +50,8 @@ describe('beforeSyncIO of the framework', () => {
     await expect(random()).resolves.toBe(true);
 
     expect(order).toEqual([
+      'beforeEvaluation',
       'getRequest',
-      'beforeSyncIO',
       'getEvaluationContext',
       'decide',
     ]);
@@ -75,6 +71,6 @@ describe('beforeSyncIO of the framework', () => {
 
     await expect(evaluate([a])).resolves.toEqual([true]);
 
-    expect(order).toEqual(['getRequest', 'beforeSyncIO', 'decide a']);
+    expect(order).toEqual(['beforeEvaluation', 'getRequest', 'decide a']);
   });
 });

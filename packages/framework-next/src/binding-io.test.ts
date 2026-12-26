@@ -1,4 +1,5 @@
-import { encryptOverrides, flag } from 'flags';
+import { encryptOverrides, evaluate, flag } from 'flags';
+import { runtime } from 'flags/runtime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { codeSource } from './__fixtures__/code-source';
 
@@ -8,8 +9,11 @@ const mocks = vi.hoisted(() => ({
   /** What ran, in order */
   order: [] as string[],
   cookie: undefined as string | undefined,
+  connection: vi.fn(async () => {}),
   io: vi.fn(async () => {}),
 }));
+
+vi.mock('next/server', () => ({ connection: mocks.connection }));
 
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(),
@@ -34,6 +38,10 @@ vi.mock('next/cache', () => ({
 beforeEach(() => {
   mocks.order.length = 0;
   mocks.cookie = undefined;
+  mocks.connection.mockReset();
+  mocks.connection.mockImplementation(async () => {
+    mocks.order.push('connection');
+  });
   mocks.io.mockReset();
   mocks.io.mockImplementation(async () => {
     mocks.order.push('io');
@@ -66,9 +74,7 @@ describe('a flag with an override cookie in the App Router', () => {
 
     await expect(ioFlag()).resolves.toBe(true);
 
-    // After the request, and again before the token is read
-    expect(mocks.io).toHaveBeenCalledTimes(2);
-    expect(mocks.order[0]).toBe('io');
+    expect(mocks.order.slice(0, 2)).toEqual(['connection', 'io']);
     expect(mocks.order).toContain('clock');
   });
 
@@ -85,14 +91,57 @@ describe('a flag with an override cookie in the App Router', () => {
     expect(mocks.io).toHaveBeenCalledTimes(1);
     expect(settled).not.toHaveBeenCalled();
   });
+});
 
-  it('calls io() after the request, before the code of the flag, also without an override cookie', async () => {
-    const ioFlag = createFlag();
+describe('request boundary', () => {
+  it('suspends a batch before a provider runs during a runtime prefetch', async () => {
+    let resume!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    mocks.connection.mockReturnValueOnce(pending);
+    const decide = vi.fn(() => true);
+    const feature = flag<boolean>({
+      source: codeSource,
+      key: 'feature',
+      decide,
+    });
+    const values = evaluate([feature]);
+    await vi.waitFor(() => expect(mocks.connection).toHaveBeenCalledOnce());
+    expect(decide).not.toHaveBeenCalled();
+    resume();
+    await expect(values).resolves.toEqual([true]);
+    expect(mocks.io).not.toHaveBeenCalled();
+  });
 
-    await expect(ioFlag()).resolves.toBe(false);
+  it('rejects private caches even with a known request and a previous value', async () => {
+    const request = new Request('https://example.com');
+    const feature = createFlag();
+    await expect(feature(request)).resolves.toBe(false);
+    const error = new Error(
+      'connection() cannot run inside "use cache: private"',
+    );
+    mocks.connection.mockRejectedValue(error);
+    for (const call of [
+      () => feature(),
+      () => feature(request),
+      () => runtime.onInvoke(request, () => evaluate([feature])),
+    ]) {
+      await expect(call()).rejects.toMatchObject({
+        name: 'FlagInCacheError',
+        cause: error,
+      });
+    }
+  });
 
-    // The code of a flag can read the clock or randomness, e.g. Math.random()
-    expect(mocks.io).toHaveBeenCalledTimes(1);
+  it('propagates errors from connection even for a supplied request', async () => {
+    const error = new Error('Unexpected request error');
+    mocks.connection.mockRejectedValue(error);
+    const feature = createFlag();
+    await expect(feature(new Request('https://example.com'))).rejects.toBe(
+      error,
+    );
+    await expect(feature()).rejects.toBe(error);
   });
 });
 
@@ -107,23 +156,6 @@ describe('beforeSyncIO of the binding', () => {
 
   afterEach(() => {
     vi.doUnmock('next/cache');
-  });
-
-  it('does nothing before the request was read', async () => {
-    const binding = await loadBinding({ io: mocks.io });
-
-    await binding.beforeSyncIO?.();
-
-    expect(mocks.io).not.toHaveBeenCalled();
-  });
-
-  it('calls io() after the request was read', async () => {
-    const binding = await loadBinding({ io: mocks.io });
-
-    await binding.getRequest();
-    await binding.beforeSyncIO?.();
-
-    expect(mocks.io).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing in Next.js before 16.3.0, which has no io()', async () => {

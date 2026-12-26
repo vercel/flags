@@ -34,8 +34,12 @@
       "require": "./dist/index.cjs"
     },
     "./binding": {
-      "import": "./dist/binding.js",
-      "require": "./dist/binding.cjs"
+      "react-server": {
+        "import": "./dist/binding.js",
+        "require": "./dist/binding.cjs"
+      },
+      "import": "./dist/binding.shared.js",
+      "require": "./dist/binding.shared.cjs"
     },
     "./manifest": {
       "import": "./dist/manifest.js",

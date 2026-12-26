@@ -7,7 +7,7 @@ import type {
   FlagRequest,
   FlagWithInput,
 } from './flag-types';
-import { isFrameworkSignal } from './lib/framework';
+import { getFramework, isFrameworkSignal } from './lib/framework';
 import { getLogger, setEvaluationError } from './lib/logging';
 import { internalReportValue, reportValue } from './lib/report-value';
 import {
@@ -37,7 +37,9 @@ function scopeOf(
   request: { readonly headers: unknown } | undefined,
   secret?: string,
 ) {
+  // The runtime is shared. Use the binding of the calling layer.
   return runtime.currentScope(
+    getFramework(),
     request
       ? ({ headers: request.headers } as Parameters<typeof runtime.scopeOf>[0])
       : undefined,

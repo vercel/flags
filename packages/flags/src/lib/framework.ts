@@ -50,6 +50,12 @@ export interface FrameworkBinding {
    */
   isFrameworkSignal(error: unknown): boolean;
   /**
+   * Wait for a live request before the SDK reads a flag, including a value
+   * already evaluated in this request. The caller can supply the request
+   * directly or through onInvoke, even outside the framework's request scope.
+   */
+  beforeEvaluation?(): Promise<void>;
+  /**
    * The SDK calls and awaits it before a synchronous read of the clock which
    * follows the request data, e.g. the check of the expiry of an override
    * token. A framework which prerenders with the request data, e.g. Next.js
@@ -73,9 +79,8 @@ interface FrameworkState {
   envLoaded?: Promise<void>;
 }
 
-// All copies of the package in one process share the binding, e.g. the
-// copies of the layers of Next.js. A copy without the alias, e.g. in the
-// process of the build tool, must not hide the binding of a copy with it.
+// Copies without an alias can use the first binding in this process.
+// Copies with an alias use their own layer's binding.
 const key = Symbol.for('flags.v5.framework');
 const store = globalThis as unknown as Record<
   symbol,
@@ -102,7 +107,8 @@ export function setFramework(binding: FrameworkBinding | undefined): void {
  * @internal
  */
 export function getFramework(): FrameworkBinding | undefined {
-  return state.override ?? state.aliased;
+  // Different layers can resolve different exports of the same binding.
+  return state.override ?? aliasedBinding ?? state.aliased;
 }
 
 /**
