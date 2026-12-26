@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@flags-sdk/next": "workspace:*",
-    "@flags-sdk/next-precompute": "workspace:*",
+    "@flags-sdk/precompute": "workspace:*",
     "flags": "workspace:*",
     "next": "16.4.6",
     "react": "19.2.4",

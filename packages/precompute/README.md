@@ -1,4 +1,4 @@
-# @flags-sdk/next-precompute
+# @flags-sdk/precompute
 
 **Dynamic at the speed of static.**
 
@@ -32,17 +32,17 @@ Next.js builds three pages. You can leave out the fourth combination because the
 
 Use Next.js 16 with the App Router and Turbopack. Start with an app that has a root layout. If you have a pricing page, move it into `app/pricing/[=pricing]/`.
 
-Before the first release, run `pnpm build` and `pnpm pack` in `packages/next-precompute`. Install the resulting tarball in your app with `pnpm add /path/to/package.tgz`. After release, use:
+Before the first release, run `pnpm build` and `pnpm pack` in `packages/precompute`. Install the resulting tarball in your app with `pnpm add /path/to/package.tgz`. After release, use:
 
 ```sh
-pnpm add @flags-sdk/next-precompute
+pnpm add @flags-sdk/precompute
 ```
 
 **1. Enable discovery.** The plugin finds each `[=name]` folder and reads its `precompute.ts`.
 
 ```ts
 // next.config.ts
-import { withPrecompute } from '@flags-sdk/next-precompute/plugin';
+import { withPrecompute } from '@flags-sdk/precompute/plugin';
 
 export default withPrecompute({});
 ```
@@ -51,7 +51,7 @@ export default withPrecompute({});
 
 ```ts
 // app/pricing/[=pricing]/precompute.ts
-import type { VariantOf } from '@flags-sdk/next-precompute';
+import type { VariantOf } from '@flags-sdk/precompute';
 
 export function variants() {
   return [
@@ -74,7 +74,7 @@ export default function precompute(request: Request): VariantOf<typeof variants>
 
 ```ts
 // proxy.ts
-import { withPrecomputed } from '@flags-sdk/next-precompute';
+import { withPrecomputed } from '@flags-sdk/precompute';
 
 export const config = { matcher: ['/pricing', '/pricing/:pricing'] };
 export default withPrecomputed();
@@ -84,7 +84,7 @@ export default withPrecomputed();
 
 ```tsx
 // app/pricing/[=pricing]/page.tsx
-import { precomputed, staticParams } from '@flags-sdk/next-precompute';
+import { precomputed, staticParams } from '@flags-sdk/precompute';
 
 export const generateStaticParams = staticParams('pricing');
 

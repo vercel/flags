@@ -1,5 +1,5 @@
 {
-  "name": "@flags-sdk/next-precompute",
+  "name": "@flags-sdk/precompute",
   "description": "Prerender variants of Next.js pages and choose one per request",
   "version": "0.1.0-standard.0",
   "keywords": [
@@ -13,7 +13,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vercel/flags.git",
-    "directory": "packages/next-precompute"
+    "directory": "packages/precompute"
   },
   "type": "module",
   "sideEffects": false,

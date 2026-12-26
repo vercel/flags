@@ -1,4 +1,4 @@
-import { catalog } from '@flags-sdk/next-precompute-data';
+import { catalog } from '@flags-sdk/precompute-data';
 import { notFound } from 'next/navigation.js';
 import { code, decode } from './catalog';
 

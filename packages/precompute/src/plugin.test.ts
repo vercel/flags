@@ -19,7 +19,7 @@ function write(path: string, body: string) {
 function proxy(matcher: unknown[], entry = 'withPrecomputed()') {
   write(
     'src/proxy.ts',
-    `import {withPrecomputed} from '@flags-sdk/next-precompute';
+    `import {withPrecomputed} from '@flags-sdk/precompute';
 export const config={matcher:${JSON.stringify(matcher)}};
 export default ${entry};`,
   );
@@ -31,7 +31,7 @@ function build() {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'next-precompute-'));
+  dir = mkdtempSync(join(tmpdir(), 'precompute-'));
   const path = 'src/app/(site)/pricing/[=pricing]';
   mkdirSync(join(dir, path), { recursive: true });
   write(`${path}/page.tsx`, '');

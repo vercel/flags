@@ -8,7 +8,7 @@ Next.js already knows how to generate and cache a separate page for each set of 
 
 At development startup and during builds, `withPrecompute` scans `app/` or `src/app/`. It reads `precompute.ts` or `precompute.js` in each marked folder, validates Proxy coverage and evaluates `variants()`. Next.js may load the config more than once. Keep module initialization and enumeration deterministic, free of request data and safe to repeat.
 
-Turbopack aliases point to generated modules in `node_modules/.cache/@flags-sdk/next-precompute`. One contains the route templates and variant tables. The other contains dynamic imports for the resolvers. Only the request path invokes resolvers. Restart the dev server after changing routes or variant lists.
+Turbopack aliases point to generated modules in `node_modules/.cache/@flags-sdk/precompute`. One contains the route templates and variant tables. The other contains dynamic imports for the resolvers. Only the request path invokes resolvers. Restart the dev server after changing routes or variant lists.
 
 ## Types
 

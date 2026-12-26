@@ -1471,7 +1471,7 @@ importers:
 
   packages/framework-vite: {}
 
-  packages/next-precompute:
+  packages/precompute:
     dependencies:
       '@babel/parser':
         specifier: 7.29.7
@@ -1580,9 +1580,9 @@ importers:
       '@flags-sdk/next':
         specifier: workspace:*
         version: link:../../packages/framework-next
-      '@flags-sdk/next-precompute':
+      '@flags-sdk/precompute':
         specifier: workspace:*
-        version: link:../../packages/next-precompute
+        version: link:../../packages/precompute
       flags:
         specifier: workspace:*
         version: link:../../packages/flags

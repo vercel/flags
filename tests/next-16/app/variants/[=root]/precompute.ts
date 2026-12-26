@@ -1,4 +1,4 @@
-import type { VariantOf } from '@flags-sdk/next-precompute';
+import type { VariantOf } from '@flags-sdk/precompute';
 
 export function variants() {
   return [{ theme: 'light' }, { theme: 'dark' }] as const;

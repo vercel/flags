@@ -30,7 +30,7 @@ If your app already uses the Flags SDK on the `standard` branch, compose the plu
 
 ```ts
 import { withFlags } from '@flags-sdk/next/plugin';
-import { withPrecompute } from '@flags-sdk/next-precompute/plugin';
+import { withPrecompute } from '@flags-sdk/precompute/plugin';
 
 export default withPrecompute(withFlags({}));
 ```

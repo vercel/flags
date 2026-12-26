@@ -1,4 +1,4 @@
-import { precomputed, staticParams } from '@flags-sdk/next-precompute';
+import { precomputed, staticParams } from '@flags-sdk/precompute';
 
 export const generateStaticParams = staticParams('root');
 

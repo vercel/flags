@@ -1,5 +1,5 @@
 import { withFlags } from '@flags-sdk/next/plugin';
-import { withPrecompute } from '@flags-sdk/next-precompute/plugin';
+import { withPrecompute } from '@flags-sdk/precompute/plugin';
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {

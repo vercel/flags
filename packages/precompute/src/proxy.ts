@@ -1,5 +1,5 @@
-import { catalog, routes } from '@flags-sdk/next-precompute-data';
-import { resolvers } from '@flags-sdk/next-precompute-resolvers';
+import { catalog, routes } from '@flags-sdk/precompute-data';
+import { resolvers } from '@flags-sdk/precompute-resolvers';
 import {
   type NextFetchEvent,
   type NextProxy,

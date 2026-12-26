@@ -19,7 +19,7 @@ Keep the pricing resolver from the quickstart. Add the theme resolver and a layo
 
 ```ts
 // app/[=root]/precompute.ts
-import type { VariantOf } from '@flags-sdk/next-precompute';
+import type { VariantOf } from '@flags-sdk/precompute';
 
 export function variants() {
   return [{ theme: 'light' }, { theme: 'dark' }] as const;
@@ -32,7 +32,7 @@ export default function precompute(request: Request): VariantOf<typeof variants>
 
 ```tsx
 // app/[=root]/layout.tsx
-import { precomputed, staticParams } from '@flags-sdk/next-precompute';
+import { precomputed, staticParams } from '@flags-sdk/precompute';
 
 export const generateStaticParams = staticParams('root');
 
@@ -46,7 +46,7 @@ If this is your outermost layout, include `<html>` and `<body>`. The pricing pag
 
 ```tsx
 // app/[=root]/pricing/[=pricing]/page.tsx
-import { precomputed, staticParams } from '@flags-sdk/next-precompute';
+import { precomputed, staticParams } from '@flags-sdk/precompute';
 
 export const generateStaticParams = staticParams('pricing');
 

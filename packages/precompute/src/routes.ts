@@ -202,10 +202,10 @@ export async function checkProxy(
       : undefined;
   if (
     binding?.name !== 'withPrecomputed' ||
-    binding.source !== '@flags-sdk/next-precompute'
+    binding.source !== '@flags-sdk/precompute'
   ) {
     throw new Error(
-      'precompute: Export withPrecomputed(...) from @flags-sdk/next-precompute directly in proxy.ts',
+      'precompute: Export withPrecomputed(...) from @flags-sdk/precompute directly in proxy.ts',
     );
   }
   const matcher = properties(

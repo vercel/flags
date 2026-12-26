@@ -5,7 +5,7 @@
 Keep the app's `proxy.ts` next to `app/`, or use `src/proxy.ts` for `src/app/`. Wrap your existing handler. Use the supplied `next()` wherever the request should continue to a precomputed page.
 
 ```ts
-import { withPrecomputed } from '@flags-sdk/next-precompute';
+import { withPrecomputed } from '@flags-sdk/precompute';
 import { NextResponse } from 'next/server';
 
 export const config = {
