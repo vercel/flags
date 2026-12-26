@@ -1,5 +1,11 @@
 # @vercel/flags-core
 
+## 2.0.0-standard.7
+
+### Major Changes
+
+- [#801](https://github.com/vercel/flags/pull/801) [`9cc890d`](https://github.com/vercel/flags/commit/9cc890de572f9857ee3ff69ad83ae5a8ac6a9b96) Thanks [@dferber90](https://github.com/dferber90)! - Remove the Next.js entry points from the client and OpenFeature provider. In Next.js, use the Flags SDK with `@flags-sdk/next`. If you call core or OpenFeature directly in a Server Component, await `connection()` before evaluation. Background work now uses `@vercel/functions` by default. Set `waitUntil: after` to keep the previous Next.js behavior.
+
 ## 1.13.0-standard.6
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@vercel/flags-core",
-  "version": "1.13.0-standard.6",
+  "version": "2.0.0-standard.7",
   "description": "A server-side client for Vercel Flags",
   "keywords": [
     "vercel",

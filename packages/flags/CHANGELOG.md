@@ -1,5 +1,11 @@
 # @vercel/flags
 
+## 5.0.0-standard.12
+
+### Patch Changes
+
+- [#800](https://github.com/vercel/flags/pull/800) [`6d6f7a7`](https://github.com/vercel/flags/commit/6d6f7a7b8d39735659d8b713220906f5b9564f49) Thanks [@dferber90](https://github.com/dferber90)! - Wait for a live Next.js request before flag evaluation. Reject flag evaluation in private cache scopes, even when the caller supplies a request.
+
 ## 5.0.0-standard.11
 
 ### Minor Changes
