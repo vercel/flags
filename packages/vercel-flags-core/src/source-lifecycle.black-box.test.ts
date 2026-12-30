@@ -421,6 +421,49 @@ it('does not reconnect or start polling when shutdown races a ping timeout', asy
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it('does not start polling on initialize retry while a timed-out stream is still connecting', async () => {
+  const pendingStream = deferred<Response>();
+  streamFetch.mockReturnValueOnce(pendingStream.promise);
+  dataFetch
+    .mockResolvedValueOnce(new Response(null, { status: 400 }))
+    .mockResolvedValueOnce(Response.json(data(2, false)));
+
+  const instance = client({
+    datafile: undefined,
+    stream: { initTimeoutMs: 100 },
+  });
+
+  // First initialize times out on stream (leaving it connecting in the background)
+  // and fails the cold-start datafile fetch so runtimeInitialized stays false.
+  const firstInit = instance.initialize();
+  const firstInitRejection = expect(firstInit).rejects.toThrow();
+  await vi.advanceTimersByTimeAsync(100);
+  await firstInitRejection;
+  expect(warnSpy).toHaveBeenCalledTimes(1);
+  warnSpy.mockClear();
+
+  // Retrying initialize while the stream is still connecting must fetch the datafile
+  // without starting the polling interval concurrently with the active stream.
+  await instance.initialize();
+  expect(dataFetch).toHaveBeenCalledTimes(2);
+  expect((await instance.getDatafile()).metrics.mode).toBe('offline');
+
+  // Advancing past the polling interval must not trigger background polling fetches.
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(dataFetch).toHaveBeenCalledTimes(2);
+
+  // When the background stream finally connects, the client transitions to streaming.
+  const live = stream();
+  pendingStream.resolve(live.response);
+  await vi.advanceTimersByTimeAsync(0);
+  live.push({ type: 'datafile', data: data(3, true) });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await instance.evaluate('feature')).toMatchObject({
+    value: true,
+    metrics: { mode: 'streaming', cacheStatus: 'HIT' },
+  });
+});
+
 it('resumes polling after suspension and shares the pending poll with expired reads', async () => {
   const instance = client({ stream: false, staleIfError: 0 });
   await instance.initialize();

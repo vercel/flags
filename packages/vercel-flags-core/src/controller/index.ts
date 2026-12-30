@@ -813,6 +813,12 @@ export class Controller implements ControllerInterface {
       }
     }
 
+    if (this.streamSource.active) {
+      // A previous startup left the stream connecting in the background;
+      // polling waits until the stream gives up.
+      return;
+    }
+
     if (this.options.polling.enabled) {
       // A retried initialization keeps the active polling source and waits for its poll again.
       if (this.state !== 'polling') {
