@@ -201,4 +201,64 @@ describe('Scheduler', () => {
     await shutdownPromise;
     expect(shutdownResolved).toBe(true);
   });
+
+  it('shutdown awaits an already-triggered idle_timeout flush that is still in-flight', async () => {
+    const flushDeferred = deferred();
+    const onFlush = vi.fn(() => flushDeferred.promise);
+    const scheduler = new Scheduler(onFlush);
+
+    scheduler.scheduleFlush();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onFlush).toHaveBeenCalledTimes(1);
+    expect(onFlush).toHaveBeenCalledWith('idle_timeout');
+
+    let shutdownResolved = false;
+    const shutdownPromise = scheduler.shutdown().then(() => {
+      shutdownResolved = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shutdownResolved).toBe(false);
+
+    flushDeferred.resolve();
+    await shutdownPromise;
+    expect(shutdownResolved).toBe(true);
+  });
+
+  it('shutdown awaits both an in-flight flush and a newly scheduled batch', async () => {
+    const firstFlush = deferred();
+    const secondFlush = deferred();
+    const onFlush = vi
+      .fn()
+      .mockReturnValueOnce(firstFlush.promise)
+      .mockReturnValueOnce(secondFlush.promise);
+    const scheduler = new Scheduler(onFlush);
+
+    scheduler.scheduleFlush();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onFlush).toHaveBeenCalledTimes(1);
+    expect(onFlush).toHaveBeenNthCalledWith(1, 'idle_timeout');
+
+    // New events arrive while the first ingest is still in-flight.
+    scheduler.scheduleFlush();
+
+    let shutdownResolved = false;
+    const shutdownPromise = scheduler.shutdown().then(() => {
+      shutdownResolved = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onFlush).toHaveBeenCalledTimes(2);
+    expect(onFlush).toHaveBeenNthCalledWith(2, 'shutdown');
+    expect(shutdownResolved).toBe(false);
+
+    // Resolving only the second batch must not complete shutdown while the first is still running.
+    secondFlush.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shutdownResolved).toBe(false);
+
+    firstFlush.resolve();
+    await shutdownPromise;
+    expect(shutdownResolved).toBe(true);
+  });
 });
