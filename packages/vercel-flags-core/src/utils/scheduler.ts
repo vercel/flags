@@ -27,6 +27,7 @@ export type FlushReason =
 export class Scheduler {
   private resolveWait: ((reason: FlushReason) => void) | null = null;
   private pending: null | Promise<void> = null;
+  private readonly inflight = new Set<Promise<void>>();
   private idleTimeout: null | ReturnType<typeof setTimeout> = null;
   private maxTimeout: null | ReturnType<typeof setTimeout> = null;
 
@@ -37,21 +38,29 @@ export class Scheduler {
 
   scheduleFlush(): void {
     if (!this.pending) {
-      this.pending = (async () => {
-        // wait for a timeout or the event count to reach the batch size
-        const reason = await new Promise<FlushReason>((res) => {
-          this.resolveWait = res;
-        });
+      let task!: Promise<void>;
+      task = (async () => {
+        try {
+          // wait for a timeout or the event count to reach the batch size
+          const reason = await new Promise<FlushReason>((res) => {
+            this.resolveWait = res;
+          });
 
-        // free state so new events start a fresh batch while ingest runs
-        this.reset();
+          // free state so new events start a fresh batch while ingest runs
+          this.reset();
 
-        // genuinely await ingest (incl. retries) so waitUntil covers the send
-        await this.onFlush(reason);
+          // genuinely await ingest (incl. retries) so waitUntil covers the send
+          await this.onFlush(reason);
+        } finally {
+          this.inflight.delete(task);
+        }
       })();
 
+      this.pending = task;
+      this.inflight.add(task);
+
       try {
-        this.scheduleTask(this.pending);
+        this.scheduleTask(task);
       } catch {
         // waitUntil is best-effort; falling through leaves a floating promise
       }
@@ -72,9 +81,10 @@ export class Scheduler {
    */
   async shutdown(): Promise<void> {
     this.clearTimeouts();
-    const pending = this.pending;
     this.resolveScheduledFlush('shutdown');
-    if (pending) await pending;
+    if (this.inflight.size > 0) {
+      await Promise.all([...this.inflight]);
+    }
   }
 
   private resetIdleTimeout(): void {
