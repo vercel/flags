@@ -37,8 +37,8 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "check": "biome check",
     "test": "vitest --run",
     "test:watch": "vitest",
@@ -52,7 +52,7 @@
     "flags": "workspace:*",
     "msw": "2.6.4",
     "next": "16.4.6",
-    "tsup": "8.5.1",
+    "tsdown": "0.23.11",
     "typescript": "^5.9.3",
     "vite": "8.1.7",
     "vitest": "4.1.12"

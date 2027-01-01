@@ -55,8 +55,8 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "rimraf dist && tsup",
-    "dev": "tsup --watch --clean=false",
+    "build": "rimraf dist && tsdown",
+    "dev": "tsdown --watch --no-clean",
     "check": "biome check",
     "test": "vitest --run",
     "test:watch": "vitest",
@@ -73,7 +73,7 @@
     "flags": "workspace:*",
     "msw": "2.6.4",
     "rimraf": "6.1.2",
-    "tsup": "8.5.1",
+    "tsdown": "0.23.11",
     "typescript": "^5.9.3",
     "vite": "8.1.7",
     "vitest": "4.1.12"

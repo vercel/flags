@@ -1,13 +1,12 @@
-import { defineConfig } from 'tsup';
+import { defineConfig } from 'tsdown';
 
 export default defineConfig({
   entry: ['src/index.ts'],
   format: ['esm', 'cjs'],
-  splitting: true,
+  fixedExtension: false,
   sourcemap: true,
   minify: false,
   clean: false,
-  skipNodeModulesBundle: true,
-  dts: true,
-  external: ['node_modules'],
+  dts: { sourcemap: false },
+  deps: { neverBundle: true },
 });
